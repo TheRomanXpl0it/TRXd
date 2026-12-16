@@ -2,6 +2,9 @@ import { screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+const password = crypto.randomUUID();
+const verificationToken = crypto.randomUUID();
+
 const {
 	register,
 	requestRegistrationVerification,
@@ -36,13 +39,14 @@ vi.mock('$lib/auth', () => ({
 	completeVerifiedRegistration
 }));
 
-vi.mock('@/stores/auth', () => ({
+vi.mock('$lib/stores/auth', () => ({
 	authState,
 	loadUser
 }));
 
 vi.mock('$app/navigation', () => ({
-	goto
+	goto,
+	replaceState: vi.fn()
 }));
 
 vi.mock('svelte-sonner', () => ({
@@ -88,6 +92,29 @@ describe('Sign Up Page', () => {
 		expect(screen.getByRole('button', { name: /complete sign up/i })).toBeInTheDocument();
 	});
 
+	it('keeps the email step open on failure and supports retrying and changing the address', async () => {
+		authState.emailVerification = true;
+		requestRegistrationVerification.mockRejectedValueOnce(new Error('Please try again later.'));
+		const user = userEvent.setup();
+		renderWithProviders(Page);
+		const submit = screen.getByRole('button', { name: 'Send verification email' });
+		await user.type(screen.getByLabelText('Email'), 'tester@example.org');
+		await user.click(submit);
+		expect(await screen.findByRole('alert')).toHaveTextContent('Please try again later.');
+		expect(sessionStorage.getItem('pending-signup')).toBeNull();
+		expect(screen.queryByLabelText('Verification token')).not.toBeInTheDocument();
+
+		await user.click(submit);
+		await waitFor(() => expect(screen.getByLabelText('Verification token')).toHaveFocus());
+		expect(JSON.parse(sessionStorage.getItem('pending-signup')!)).toEqual({
+			email: 'tester@example.org'
+		});
+		await user.click(screen.getByRole('button', { name: 'Change email' }));
+		await waitFor(() => expect(screen.getByLabelText('Email')).toHaveFocus());
+		expect(screen.getByLabelText('Email')).toHaveValue('tester@example.org');
+		expect(sessionStorage.getItem('pending-signup')).toBeNull();
+	});
+
 	it('restores pending signup data so the user can complete verification manually', async () => {
 		authState.emailVerification = true;
 		sessionStorage.setItem(
@@ -95,7 +122,7 @@ describe('Sign Up Page', () => {
 			JSON.stringify({
 				email: 'tester@example.com',
 				name: 'tester',
-				password: 'password123'
+				password
 			})
 		);
 		const user = userEvent.setup();
@@ -106,16 +133,16 @@ describe('Sign Up Page', () => {
 		);
 
 		expect(screen.getByDisplayValue('tester')).toBeInTheDocument();
-		expect(screen.getByDisplayValue('tester@example.com')).toBeDisabled();
-		await user.type(screen.getByLabelText(/verification token/i), 'test-token');
+		expect(screen.getByRole('status')).toHaveTextContent('tester@example.com');
+		await user.type(screen.getByLabelText(/verification token/i), verificationToken);
 
 		await user.click(screen.getByRole('button', { name: /complete sign up/i }));
 
 		await waitFor(() =>
 			expect(completeVerifiedRegistration).toHaveBeenCalledWith(
-				'test-token',
+				verificationToken,
 				'tester',
-				'password123'
+				password
 			)
 		);
 
@@ -132,12 +159,12 @@ describe('Sign Up Page', () => {
 
 		await user.type(screen.getByLabelText(/username/i), 'tester');
 		await user.type(screen.getByLabelText(/^email$/i), 'tester@example.com');
-		await user.type(screen.getByLabelText(/^password$/i), 'password123');
-		await user.type(screen.getByLabelText(/confirm password/i), 'password123');
+		await user.type(screen.getByLabelText(/^password$/i), password);
+		await user.type(screen.getByLabelText(/confirm password/i), password);
 		await user.click(screen.getByRole('button', { name: /^sign up$/i }));
 
 		await waitFor(() =>
-			expect(register).toHaveBeenCalledWith('tester@example.com', 'password123', 'tester')
+			expect(register).toHaveBeenCalledWith('tester@example.com', password, 'tester')
 		);
 
 		expect(requestRegistrationVerification).not.toHaveBeenCalled();
@@ -153,12 +180,12 @@ describe('Sign Up Page', () => {
 
 		await user.type(screen.getByLabelText(/username/i), 'tester');
 		await user.type(screen.getByLabelText(/^email$/i), 'tester@example.com');
-		await user.type(screen.getByLabelText(/^password$/i), 'password123');
-		await user.type(screen.getByLabelText(/confirm password/i), 'password123');
+		await user.type(screen.getByLabelText(/^password$/i), password);
+		await user.type(screen.getByLabelText(/confirm password/i), password);
 		await user.click(screen.getByRole('button', { name: /^sign up$/i }));
 
 		await waitFor(() =>
-			expect(register).toHaveBeenCalledWith('tester@example.com', 'password123', 'tester')
+			expect(register).toHaveBeenCalledWith('tester@example.com', password, 'tester')
 		);
 
 		expect(goto).toHaveBeenCalledWith('/challenges');
@@ -172,11 +199,12 @@ describe('Sign Up Page', () => {
 
 		await user.type(screen.getByLabelText(/username/i), 'bad\u200bname');
 		await user.type(screen.getByLabelText(/^email$/i), 'tester@example.com');
-		await user.type(screen.getByLabelText(/^password$/i), 'password123');
-		await user.type(screen.getByLabelText(/confirm password/i), 'password123');
+		await user.type(screen.getByLabelText(/^password$/i), password);
+		await user.type(screen.getByLabelText(/confirm password/i), password);
 		await user.click(screen.getByRole('button', { name: /^sign up$/i }));
 
 		await waitFor(() => expect(screen.getByText('Invalid user name')).toBeInTheDocument());
-		expect(toast.error).toHaveBeenCalledWith('Invalid user name');
+		expect(screen.getByRole('alert')).toHaveTextContent('Invalid user name');
+		expect(toast.error).not.toHaveBeenCalled();
 	});
 });

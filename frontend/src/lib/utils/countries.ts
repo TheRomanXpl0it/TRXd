@@ -1,4 +1,4 @@
-import countries from '$lib/data/countries.json';
+declare const __COUNTRY_DATA__: [iso3: string, iso2: string, name: string, flag: string][];
 
 export type Country = { name: string; iso2: string; iso3?: string; emoji?: string };
 
@@ -8,24 +8,17 @@ export type CountryItem = {
 	iso2: string;
 };
 
-const sortedCountryItems: CountryItem[] = (countries as Country[])
-	.filter((c) => c.iso3)
-	.map((c) => ({
-		value: c.iso3!.toUpperCase(),
-		label: c.name,
-		iso2: c.iso2.toUpperCase()
-	}))
+const countries = __COUNTRY_DATA__;
+const sortedCountryItems: CountryItem[] = countries
+	.map(([value, iso2, label]) => ({ value, iso2, label }))
 	.sort((a, b) => a.label.localeCompare(b.label));
+const flagsByIso2 = new Map(countries.map(([, code, , flag]) => [code, flag]));
 
-const countryMapByIso3 = new Map<string, CountryItem>(
-	sortedCountryItems.map((c) => [c.value, c])
-);
+export function getCountryFlag(code: string) {
+	return flagsByIso2.get(code.toUpperCase());
+}
 
-const countryIso2MapByIso3 = new Map<string, string>(
-	(countries as Country[])
-		.filter((c) => c.iso3)
-		.map((c) => [c.iso3!.toUpperCase(), c.iso2.toUpperCase()])
-);
+const countryMapByIso3 = new Map<string, CountryItem>(sortedCountryItems.map((c) => [c.value, c]));
 
 export function getCountryItems(): CountryItem[] {
 	return sortedCountryItems;
@@ -34,7 +27,7 @@ export function getCountryItems(): CountryItem[] {
 export function filterCountries(items: CountryItem[], search: string): CountryItem[] {
 	if (!search.trim()) return items;
 
-	const lowerSearch = search.toLowerCase();
+	const lowerSearch = search.trim().toLowerCase();
 	return items.filter(
 		(c) =>
 			c.label.toLowerCase().includes(lowerSearch) || c.value.toLowerCase().includes(lowerSearch)
@@ -47,6 +40,5 @@ export function getCountryByIso3(iso3: string): CountryItem | null {
 }
 
 export function getCountryIso2(iso3: string): string | null {
-	if (!iso3) return null;
-	return countryIso2MapByIso3.get(iso3.toUpperCase()) ?? null;
+	return getCountryByIso3(iso3)?.iso2 ?? null;
 }

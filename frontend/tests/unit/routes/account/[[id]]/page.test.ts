@@ -62,6 +62,7 @@ describe('Account Profile Page', () => {
 		authState.user = { id: 1, role: 'User' } as any;
 		authState.ready = true;
 		authState.startTime = null;
+		authState.userMode = true;
 
 		// Default mock for user query
 		(createQuery as any).mockReturnValue({
@@ -79,6 +80,30 @@ describe('Account Profile Page', () => {
 
 		expect(screen.queryByText("You're not signed in.")).not.toBeInTheDocument();
 		expect(screen.getByText('Test User')).toBeInTheDocument();
+	});
+
+	it('keeps the profile visible while cached data is refreshing', () => {
+		vi.mocked(createQuery).mockReturnValueOnce({
+			data: { id: 1, name: 'Paper Lantern Society', solves: [] },
+			isFetching: true,
+			isLoading: false
+		} as any);
+		renderWithProviders(Page);
+		expect(screen.getByText('Paper Lantern Society')).toBeInTheDocument();
+		expect(screen.queryByRole('status', { name: 'Loading profile' })).not.toBeInTheDocument();
+	});
+
+	it('lets visitors retry when a profile is unavailable', async () => {
+		const user = userEvent.setup();
+		const refetch = vi.fn();
+		vi.mocked(createQuery).mockReturnValueOnce({
+			error: new Error('Try later'),
+			refetch
+		} as any);
+		renderWithProviders(Page);
+		expect(screen.getByRole('alert')).toHaveTextContent('Error loading profile');
+		await user.click(screen.getByRole('button', { name: 'Retry' }));
+		expect(refetch).toHaveBeenCalledOnce();
 	});
 
 	it('hides statistics cards when competition is upcoming', () => {

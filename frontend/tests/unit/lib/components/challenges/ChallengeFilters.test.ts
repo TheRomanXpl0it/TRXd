@@ -8,8 +8,7 @@ describe('ChallengeFilters Component', () => {
 	const defaultProps = {
 		search: '',
 		filterTags: [],
-		allTags: ['easy', 'medium', 'hard'],
-		activeFiltersCount: 0
+		allTags: ['easy', 'medium', 'hard']
 	};
 
 	beforeEach(() => {
@@ -76,20 +75,22 @@ describe('ChallengeFilters Component', () => {
 		expect(await screen.findByRole('button', { name: /filter by tags/i })).toBeInTheDocument();
 	});
 
-	it('shows clear filters button when activeFiltersCount > 0', async () => {
+	it('clears selected tags and search together, then restores focus to search', async () => {
+		const user = userEvent.setup();
 		renderWithProviders(ChallengeFilters, {
-			props: { ...defaultProps, activeFiltersCount: 3 }
+			props: { ...defaultProps, filterTags: ['easy'], search: 'web' }
 		});
 
-		expect(
-			await screen.findByRole('button', { name: /clear all filters/i })
-		).toBeInTheDocument();
+		await user.click(await screen.findByRole('button', { name: /clear all filters/i }));
+		const input = screen.getByRole('textbox', { name: /search challenges/i });
+		expect(input).toHaveValue('');
+		expect(input).toHaveFocus();
+		expect(screen.getByRole('button', { name: 'Filter by tags' })).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: /clear all filters/i })).not.toBeInTheDocument();
 	});
 
-	it('does not show clear filters button when activeFiltersCount is 0', async () => {
-		renderWithProviders(ChallengeFilters, {
-			props: { ...defaultProps, activeFiltersCount: 0 }
-		});
+	it('hides the clear filters button when no tags are selected', async () => {
+		renderWithProviders(ChallengeFilters, { props: defaultProps });
 
 		// Wait for component to fully render
 		await screen.findByRole('textbox', { name: /search challenges/i });
@@ -154,10 +155,11 @@ describe('ChallengeFilters Component', () => {
 		expect(showHidden).toBe(false);
 	});
 
-	it('renders grid and sidebar view toggle buttons', async () => {
+	it('keeps the toolbar focused on searching and filtering', () => {
 		renderWithProviders(ChallengeFilters, { props: defaultProps });
 
-		expect(await screen.findByTestId('toggle-view-grid')).toBeInTheDocument();
-		expect(await screen.findByTestId('toggle-view-sidebar')).toBeInTheDocument();
+		expect(screen.getByRole('textbox', { name: 'Search challenges' })).toBeVisible();
+		expect(screen.getByRole('button', { name: 'Filter by tags' })).toBeVisible();
+		expect(screen.queryByRole('button', { name: /grid view|split view/i })).toBeNull();
 	});
 });

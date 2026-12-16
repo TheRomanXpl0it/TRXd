@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authState } from '$lib/stores/auth';
 import Page from '../../../../src/routes/admin/+page.svelte';
@@ -53,14 +53,36 @@ describe('Admin dashboard page', () => {
 		expect(screen.getByText('7')).toBeInTheDocument();
 	});
 
+	it('keeps stat labels visible while loading and waits for an explicit retry after an error', async () => {
+		authState.user = { name: 'Admin User', role: 'Admin' } as any;
+		authState.ready = true;
+		let reject!: (err: Error) => void;
+		getAdminStatsMock.mockReturnValueOnce(new Promise((_, fail) => (reject = fail)));
+		render(Page);
+		const loading = await screen.findByRole('status', { name: 'Loading dashboard' });
+		const heading = screen.getByText('Instances');
+		expect(heading).toBeVisible();
+		expect(loading.parentElement?.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(8);
+		reject(new Error('Statistics unavailable'));
+		const retry = await screen.findByRole('button', { name: 'Retry' });
+		expect(loading).not.toBeInTheDocument();
+		expect(screen.getByText('Instances')).toBe(heading);
+		expect(getAdminStatsMock).toHaveBeenCalledTimes(1);
+		await fireEvent.click(retry);
+		expect(await screen.findByText('6/8')).toBeInTheDocument();
+		expect(getAdminStatsMock).toHaveBeenCalledTimes(2);
+	});
+
 	it('renders Submissions card before Instances card', async () => {
 		authState.user = { name: 'Admin User', role: 'Admin' } as any;
 		authState.ready = true;
 		render(Page);
 
 		await waitFor(() => expect(getAdminStatsMock).toHaveBeenCalledTimes(1));
-		const submissionsTitle = screen.getByText('Submissions');
+		const submissionsTitle = await screen.findByText('Submissions');
 		const instancesTitle = screen.getByText('Instances');
-		expect(submissionsTitle.compareDocumentPosition(instancesTitle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect(
+			submissionsTitle.compareDocumentPosition(instancesTitle) & Node.DOCUMENT_POSITION_FOLLOWING
+		).toBeTruthy();
 	});
 });

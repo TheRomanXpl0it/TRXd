@@ -73,7 +73,7 @@ describe('Admin Challenge Create Page', () => {
 		await user.type(screen.getByLabelText(/challenge name/i), 'Container Test');
 
 		const categorySelect = screen.getByLabelText('Category');
-		const instanceTypeSelect = screen.getAllByRole('combobox')[1];
+		const instanceTypeSelect = screen.getByLabelText('Instance type');
 
 		expect(categorySelect).toHaveClass('rounded-lg');
 		await fireEvent.keyDown(categorySelect, { key: 'ArrowDown' });
@@ -91,8 +91,7 @@ describe('Admin Challenge Create Page', () => {
 		await user.type(screen.getByLabelText(/connecting host/i), 'container.trxd.cc');
 		await user.type(screen.getByLabelText(/^port$/i), '31337');
 
-		const comboboxes = screen.getAllByRole('combobox');
-		const connTypeSelect = comboboxes[comboboxes.length - 1];
+		const connTypeSelect = screen.getByLabelText('Connection type');
 		await user.click(connTypeSelect);
 		const tcpOptions = await screen.findAllByText('TCP');
 		await user.click(tcpOptions[tcpOptions.length - 1]);

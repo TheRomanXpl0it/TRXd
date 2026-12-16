@@ -1,45 +1,147 @@
 <script lang="ts">
-	import { Users, ShieldPlus, ArrowRight } from '@lucide/svelte';
+	import { goto } from '$app/navigation';
+	import { useQueryClient } from '@tanstack/svelte-query';
+	import { MailOpen, Shield, ShieldPlus, Users } from '@lucide/svelte';
+	import { toast } from 'svelte-sonner';
+	import { authState, loadUser } from '$lib/stores/auth';
+	import { createTeam, joinTeam } from '$lib/team';
+	import EntryPanel from '$lib/components/entry/EntryPanel.svelte';
+	import EntryField from '$lib/components/entry/EntryField.svelte';
+	import EntrySubmit from '$lib/components/entry/EntrySubmit.svelte';
+	import NewPasswordFields from '$lib/components/entry/NewPasswordFields.svelte';
+	import GeneratedAvatar from '$lib/components/ui/avatar/generated-avatar.svelte';
+	import NotFound from '$lib/components/NotFound.svelte';
+
+	let { mode = 'join' }: { mode?: 'join' | 'create' } = $props();
+
+	const choices = [
+		{ id: 'join', label: 'Join team', icon: Users },
+		{ id: 'create', label: 'Create team', icon: ShieldPlus }
+	] as const;
+	const creating = $derived(mode === 'create');
+	const queryClient = useQueryClient();
+	let name = $state('');
+	let password = $state('');
+	let confirm = $state('');
+	let error = $state('');
+	let busy = $state(false);
+
+	$effect(() => {
+		if (authState.ready && !authState.userMode && authState.user?.team_id && !busy) {
+			void goto('/team', { replaceState: true });
+		}
+	});
+
+	async function onSubmit(event: SubmitEvent) {
+		event.preventDefault();
+		if (busy || authState.userMode || authState.user?.team_id) return;
+		error = '';
+		if (!password.trim()) {
+			error = 'Enter a team password.';
+			return;
+		}
+
+		busy = true;
+		try {
+			const action = creating ? createTeam : joinTeam;
+			await action(name.trim(), password);
+			await loadUser(true);
+			for (const key of ['team', 'teams', 'users', 'challenges']) {
+				void queryClient.invalidateQueries({ queryKey: [key] });
+			}
+			toast.success(creating ? 'Team created.' : 'You joined the team.');
+			await goto('/team', { replaceState: true });
+		} catch (cause) {
+			error =
+				cause instanceof Error && cause.message
+					? cause.message
+					: creating
+						? 'Could not create your team. Please try again.'
+						: 'Could not join this team. Please try again.';
+		} finally {
+			busy = false;
+		}
+	}
 </script>
 
-<div class="my-10 grid w-full gap-6 md:grid-cols-2 lg:gap-8 xl:max-w-6xl">
-	<!-- Join card -->
-	<a
-		href="/team/join"
-		aria-label="Join Team"
-		class="group relative flex w-full flex-col overflow-hidden rounded-xl border-2 border-transparent bg-card text-left transition-all duration-300 hover:border-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+{#if authState.userMode}
+	<NotFound status={404} />
+{:else if !authState.user?.team_id}
+	<EntryPanel
+		team
+		title="Team setup"
+		description="Join a team with its password or create your own."
 	>
-		<div class="flex flex-1 flex-col items-center justify-center p-8 text-center sm:p-12">
-			<div class="mb-6 inline-flex h-20 w-20 items-center justify-center rounded-2xl bg-primary/10 text-primary transition-transform duration-300">
-				<Users strokeWidth={1.5} class="h-10 w-10" />
-			</div>
-			
-			<h2 class="mb-6 text-2xl font-black tracking-tighter text-zinc-900 dark:text-zinc-100">Join Existing Team</h2>
-			
-			<div class="mt-auto flex items-center text-sm font-bold uppercase tracking-wider text-primary">
-				<span>Join</span>
-				<ArrowRight class="ml-2 h-4 w-4 transition-transform duration-300" />
-			</div>
-		</div>
-	</a>
+		<nav
+			aria-label="Team setup"
+			class="grid grid-cols-2 gap-1 rounded-xl border border-border/70 bg-muted/70 p-1 dark:bg-background/50"
+		>
+			{#each choices as choice}
+				<a
+					href={'/team/' + choice.id}
+					aria-current={mode === choice.id ? 'page' : undefined}
+					aria-disabled={busy || undefined}
+					onclick={(event) => {
+						if (busy || mode === choice.id) event.preventDefault();
+					}}
+					class="flex h-10 items-center justify-center gap-1.5 rounded-lg text-[13px] font-semibold text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-[current=page]:bg-background aria-[current=page]:text-foreground aria-[current=page]:shadow-sm sm:gap-2 sm:text-sm dark:aria-[current=page]:bg-muted"
+				>
+					<choice.icon
+						class="size-4 {mode === choice.id ? 'text-teal-700 dark:text-teal-300' : ''}"
+						aria-hidden="true"
+					/>
+					{choice.label}
+				</a>
+			{/each}
+		</nav>
 
-	<!-- Create card -->
-	<a
-		href="/team/create"
-		aria-label="Create Team"
-		class="group relative flex w-full flex-col overflow-hidden rounded-xl border-2 border-transparent bg-card text-left transition-all duration-300 hover:border-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-	>
-		<div class="flex flex-1 flex-col items-center justify-center p-8 text-center sm:p-12">
-			<div class="mb-6 inline-flex h-20 w-20 items-center justify-center rounded-2xl bg-primary/10 text-primary transition-transform duration-300">
-				<ShieldPlus strokeWidth={1.5} class="h-10 w-10" />
-			</div>
-			
-			<h2 class="mb-6 text-2xl font-black tracking-tighter text-zinc-900 dark:text-zinc-100">Create New Team</h2>
-			
-			<div class="mt-auto flex items-center text-sm font-bold uppercase tracking-wider text-primary">
-				<span>Create</span>
-				<ArrowRight class="ml-2 h-4 w-4 transition-transform duration-300" />
-			</div>
-		</div>
-	</a>
-</div>
+		<form onsubmit={onSubmit} oninput={() => (error = '')} aria-busy={busy}>
+			<fieldset disabled={busy} class="min-w-0 space-y-4">
+				<EntryField
+					id={creating ? 'reg-name' : 'join-name'}
+					label="Team name"
+					placeholder={creating ? 'Choose a name' : 'Team name'}
+					autocomplete="organization"
+					bind:value={name}
+				>
+					{#snippet leading()}
+						{#if name.trim()}
+							<GeneratedAvatar seed={name.trim()} size={20} class="-ml-0.5 size-5 rounded-full" />
+						{:else}
+							<Shield class="size-4" />
+						{/if}
+					{/snippet}
+				</EntryField>
+				{#if creating}
+					<NewPasswordFields team bind:password bind:confirm />
+				{:else}
+					<EntryField
+						id="join-pass"
+						label="Team password"
+						type="password"
+						placeholder="Team password"
+						autocomplete="off"
+						bind:value={password}
+					/>
+				{/if}
+				<EntrySubmit
+					label={creating ? 'Create team' : 'Join team'}
+					busyLabel={creating ? 'Creating team...' : 'Joining team...'}
+					{busy}
+					{error}
+				/>
+				{#if !creating}
+					<div class="flex min-h-18 items-center gap-3 border-t border-border/70 pt-2">
+						<MailOpen class="size-5 shrink-0 text-teal-700 dark:text-teal-300" aria-hidden="true" />
+						<div class="space-y-1">
+							<p class="text-sm font-semibold">Have an invite link?</p>
+							<p class="text-xs leading-relaxed text-muted-foreground">
+								Open it to join without a team password.
+							</p>
+						</div>
+					</div>
+				{/if}
+			</fieldset>
+		</form>
+	</EntryPanel>
+{/if}

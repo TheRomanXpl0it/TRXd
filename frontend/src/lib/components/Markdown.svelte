@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { renderMarkdown } from '$lib/utils/markdown';
+	import { Skeleton } from '$lib/components/ui/skeleton';
 
 	interface Props {
 		content: string;
@@ -8,12 +8,21 @@
 
 	let { content, class: className, ...rest }: Props = $props();
 
-	// Memoize the HTML rendering to avoid re-rendering on every reactivity cycle
-	let html = $derived.by(() => renderMarkdown(content));
+	// Most visits to the home page and challenge grid need no Markdown at all.
+	const renderer = import('$lib/utils/markdown');
 </script>
 
-<div class="markdown-content {className || ''}" {...rest}>
-	{@html html}
+<div class="markdown-content min-w-0 wrap-anywhere {className || ''}" {...rest}>
+	{#await renderer}
+		<div role="status" aria-label="Loading description" class="space-y-3 py-3">
+			<Skeleton class="h-3.5 w-11/12" />
+			<Skeleton class="h-3.5 w-2/3" />
+		</div>
+	{:then module}
+		<div class="content-reveal">{@html module.renderMarkdown(content)}</div>
+	{:catch}
+		<div class="whitespace-pre-wrap">{content}</div>
+	{/await}
 </div>
 
 <style>
@@ -133,6 +142,8 @@
 	}
 
 	.markdown-content :global(table) {
+		display: block;
+		overflow-x: auto;
 		width: 100%;
 		border-collapse: collapse;
 		margin: 0.75rem 0;

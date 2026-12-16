@@ -104,9 +104,9 @@
 	}
 </script>
 
-<div class="flex min-h-[350px] w-full items-center justify-center p-4">
+<div class="flex w-full items-center justify-center p-4">
 	{#if chartItems.length >= 3}
-		<div class="relative h-[350px] w-full max-w-[390px]">
+		<div class="relative aspect-square w-full max-w-[350px]">
 			<svg
 				class="h-full w-full overflow-visible"
 				viewBox={`0 0 ${size} ${size}`}
@@ -183,10 +183,10 @@
 
 			{#if hovered}
 				<div
-					class="bg-muted text-foreground border-border pointer-events-none absolute z-50 min-w-[120px] rounded-lg border px-3 py-2 text-xs shadow-xl"
+					class="pointer-events-none absolute z-50 min-w-[120px] rounded-lg border border-border bg-muted px-3 py-2 text-xs text-foreground shadow-xl"
 					style={`left: ${tooltipLeft(hovered)}%; top: ${tooltipTop(hovered)}%; transform: translate(-50%, -125%);`}
 				>
-					<div class="text-muted-foreground mb-1 font-bold uppercase tracking-widest">
+					<div class="mb-1 font-bold tracking-widest text-muted-foreground uppercase">
 						{hovered.item.label}
 					</div>
 					<div class="font-mono text-base font-black">{hovered.item.value}%</div>
@@ -201,14 +201,17 @@
 						<span>{item.label}</span>
 						<span class="font-mono text-muted-foreground">{item.value}%</span>
 					</div>
-					<div class="h-2 w-full rounded-full bg-muted overflow-hidden">
-						<div class="h-full bg-primary transition-all duration-300" style="width: {item.value}%"></div>
+					<div class="h-2 w-full overflow-hidden rounded-full bg-muted">
+						<div
+							class="h-full bg-primary transition-all duration-300"
+							style="width: {item.value}%"
+						></div>
 					</div>
 				</div>
 			{/each}
 		</div>
 	{:else}
-		<div class="text-muted-foreground font-mono text-xs uppercase tracking-widest opacity-50">
+		<div class="py-4 text-center font-mono text-xs tracking-widest text-muted-foreground uppercase">
 			No category solve data available
 		</div>
 	{/if}

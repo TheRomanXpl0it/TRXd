@@ -28,7 +28,7 @@
     "prizes": []
   },
   "auth": {
-    "signUpDescription": "Sign in and start hacking"
+    "signUpDescription": "Choose a username for the scoreboard."
   },
   "settings": {
     "appearanceDescription": "Customize how TRX CTF looks for you."

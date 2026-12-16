@@ -1,24 +1,24 @@
 import { browser } from '$app/environment';
 
 class UIStore {
-	challengeView = $state<'normal' | 'sidebar'>('normal');
 	collapsedCategories = $state<string[]>([]);
 	collapsedAdminCategories = $state<string[]>([]);
 	showAuthorTags = $state<boolean>(true);
 
 	constructor() {
-		if (browser) {
-			const saved = localStorage.getItem('challenge-view-preference');
-			if (saved === 'normal' || saved === 'sidebar') {
-				this.challengeView = saved;
-			}
+		if (!browser) return;
+		try {
+			// Retire the layout preference for returning players.
+			localStorage.removeItem('challenge-view-preference');
 			const savedAuthorTags = localStorage.getItem('show-author-tags');
 			if (savedAuthorTags !== null) {
 				this.showAuthorTags = savedAuthorTags === 'true';
 			}
-			this.collapsedCategories = this.loadList('collapsed-categories');
-			this.collapsedAdminCategories = this.loadList('collapsed-admin-categories');
+		} catch {
+			// Preferences are optional when storage is disabled.
 		}
+		this.collapsedCategories = this.loadList('collapsed-categories');
+		this.collapsedAdminCategories = this.loadList('collapsed-admin-categories');
 	}
 
 	private loadList(key: string): string[] {
@@ -44,17 +44,14 @@ class UIStore {
 		}
 	}
 
-	setChallengeView(view: 'normal' | 'sidebar') {
-		this.challengeView = view;
-		if (browser) {
-			localStorage.setItem('challenge-view-preference', view);
-		}
-	}
-
 	toggleAuthorTags() {
 		this.showAuthorTags = !this.showAuthorTags;
 		if (browser) {
-			localStorage.setItem('show-author-tags', String(this.showAuthorTags));
+			try {
+				localStorage.setItem('show-author-tags', String(this.showAuthorTags));
+			} catch {
+				// Keep the in-memory preference.
+			}
 		}
 	}
 

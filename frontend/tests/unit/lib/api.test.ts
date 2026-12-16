@@ -35,6 +35,16 @@ describe('api transport client', () => {
 		expect(result).toEqual({ ok: true, data: 123 });
 	});
 
+	it('uses the supplied route fetcher for a page load', async () => {
+		const routeFetch = vi
+			.fn<typeof fetch>()
+			.mockResolvedValueOnce(Response.json({ name: 'Paper Planes' }));
+		const result = await api('/challenges/42', {}, routeFetch);
+		expect(result).toEqual({ name: 'Paper Planes' });
+		expect(routeFetch).toHaveBeenCalledWith('/api/challenges/42', expect.any(Object));
+		expect(mockFetch).not.toHaveBeenCalled();
+	});
+
 	it('leaves absolute urls intact without prepending /api', async () => {
 		mockFetch.mockResolvedValueOnce(
 			new Response(JSON.stringify({}), {

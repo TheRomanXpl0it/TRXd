@@ -31,17 +31,13 @@ function readBrowserTitle() {
 function syncAppHtmlTitle() {
 	const title = readBrowserTitle();
 	const html = readFileSync(APP_HTML_PATH, 'utf8');
-	const managedBlock = `${TITLE_START}\n\t\t<title>${escapeHtml(title)}</title>\n\t\t${TITLE_END}`;
+	const managedBlock = `${TITLE_START}\n\t\t<title>${escapeHtml(title)}</title>\n${TITLE_END}`;
 
-	let nextHtml;
-	if (html.includes(TITLE_START) && html.includes(TITLE_END)) {
-		const blockPattern = new RegExp(
-			`${TITLE_START.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\$&')}[\\s\\S]*?${TITLE_END.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\$&')}`
-		);
-		nextHtml = html.replace(blockPattern, managedBlock);
-	} else {
-		nextHtml = html.replace('\t\t%sveltekit.head%', `${managedBlock}\n\t\t%sveltekit.head%`);
-	}
+	// Match the markers even after formatting or changing the template indentation.
+	const block = /^[\t ]*<!-- app-title:start -->[\s\S]*?<!-- app-title:end -->/m;
+	const nextHtml = block.test(html)
+		? html.replace(block, () => managedBlock)
+		: html.replace(/^[\t ]*%sveltekit\.head%/m, (head) => `${managedBlock}\n${head}`);
 
 	if (nextHtml !== html) {
 		writeFileSync(APP_HTML_PATH, nextHtml);

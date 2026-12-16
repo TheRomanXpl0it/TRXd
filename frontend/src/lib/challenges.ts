@@ -10,8 +10,11 @@ export async function getChallenges(): Promise<Challenge[]> {
 	return api<Challenge[]>('/challenges');
 }
 
-export async function getChallenge(chall_id: string | number): Promise<Challenge> {
-	const challenge = await api<Omit<Challenge, 'id'>>(`/challenges/${chall_id}`);
+export async function getChallenge(
+	chall_id: string | number,
+	fetcher: typeof fetch = fetch
+): Promise<Challenge> {
+	const challenge = await api<Omit<Challenge, 'id'>>(`/challenges/${chall_id}`, {}, fetcher);
 	return { ...challenge, id: Number(chall_id) };
 }
 
@@ -115,11 +118,51 @@ export async function getAdminStats(): Promise<{
 	return api('/stats');
 }
 
-export function groupByCategory<T extends { category?: string }>(list: T[]): [string, T[]][] {
-	const map: Record<string, T[]> = {};
-	for (const c of list) {
-		const label = c.category ?? 'Uncategorized';
-		(map[label] ??= []).push(c);
+// The list endpoint already applies the event's ordering policy. Player responses
+// omit sort_order, so preserve the received sequence, including category order.
+export function groupByCategory<T extends { category?: string; sort_order?: number }>(
+	list: T[],
+	fixedOrder = false
+): [string, T[]][] {
+	const groups = new Map<string, T[]>();
+	for (const item of list) {
+		const category = item.category ?? 'Uncategorized';
+		const items = groups.get(category);
+		if (items) items.push(item);
+		else groups.set(category, [item]);
 	}
-	return Object.entries(map).sort(([a], [b]) => a.localeCompare(b));
+	if (fixedOrder) {
+		for (const items of groups.values()) {
+			const position = (item: T) =>
+				item.sort_order && item.sort_order > 0 ? item.sort_order : Infinity;
+			items.sort((a, b) => position(a) - position(b));
+		}
+	}
+	return Array.from(groups);
+}
+
+// Keep every other category in its original slots and update all displaced
+// positions together. Assigning only the moved card would create duplicate ranks.
+export function moveChallenge<T extends { id: number; sort_order?: number }>(
+	list: T[],
+	categoryItems: T[],
+	sourceId: number,
+	targetId: number
+) {
+	const from = categoryItems.findIndex((item) => item.id === sourceId);
+	const to = categoryItems.findIndex((item) => item.id === targetId);
+	if (from < 0 || to < 0 || from === to) return null;
+	const targetOrder = categoryItems[to].sort_order;
+	const order = targetOrder && targetOrder > 0 ? targetOrder : to + 1;
+	const ids = new Set(categoryItems.map((item) => item.id));
+	const moved = [...categoryItems];
+	const [source] = moved.splice(from, 1);
+	moved.splice(to, 0, source);
+	let index = 0;
+	const updated = list.map((item) => {
+		if (!ids.has(item.id)) return item;
+		const current = index++;
+		return { ...moved[current], sort_order: current + 1 };
+	});
+	return { updated, order };
 }

@@ -221,16 +221,21 @@
 		const newCols = Math.ceil(viewportW / TARGET_CELL_SIZE);
 		const newRows = Math.ceil(viewportH / TARGET_CELL_SIZE);
 
-		if (newCols === COLS && newRows === ROWS && grid.length) return;
+		if (newCols !== COLS || newRows !== ROWS || !grid.length) {
+			COLS = newCols;
+			ROWS = newRows;
+			grid = Array.from({ length: ROWS }, () =>
+				Array.from({ length: COLS }, () => randomCell(0.03))
+			);
+			nextGrid = Array.from({ length: ROWS }, () =>
+				Array.from({ length: COLS }, () => createCell(0, 0, 0))
+			);
+			seedInitialPatterns();
+			recentActivity = [];
+		}
 
-		COLS = newCols;
-		ROWS = newRows;
-
-		grid = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => randomCell(0.03)));
-		nextGrid = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => createCell(0, 0, 0)));
-
-		seedInitialPatterns();
-		recentActivity = [];
+		// Resizing clears the canvas, including when reduced motion stops the animation.
+		drawGrid();
 	}
 
 	function seedInitialPatterns() {
@@ -492,7 +497,6 @@
 		motionMedia?.addEventListener?.('change', handleMotionChange);
 
 		resizeCanvas();
-		drawGrid();
 		startAnimation();
 		window.addEventListener('resize', resizeCanvas);
 		document.addEventListener('visibilitychange', handleVisibilityChange);
@@ -509,7 +513,11 @@
 	});
 </script>
 
-<canvas bind:this={canvas} id="pixel-bg" style="opacity: {opacity}; --bg-blur: {blurAmount}px"
+<canvas
+	bind:this={canvas}
+	id="pixel-bg"
+	aria-hidden="true"
+	style="opacity: {opacity}; --bg-blur: {blurAmount}px"
 ></canvas>
 <div
 	id="bg-overlay"

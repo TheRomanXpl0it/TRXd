@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { authState } from '$lib/stores/auth';
-	import { EyeOff, Clock } from '@lucide/svelte';
+	import { EyeOff, Clock, CheckCircle, Droplet } from '@lucide/svelte';
 	import { fmtTimeLeft } from '$lib/utils/time';
 	import AuthorTags from './AuthorTags.svelte';
 
@@ -21,23 +21,27 @@
 
 <button
 	type="button"
-	class="relative flex min-h-[136px] w-full cursor-pointer flex-col overflow-hidden rounded-[10px] border-2 border-transparent p-4 text-left shadow-md transition-all duration-300 hover:border-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400 dark:hover:border-zinc-800 {challenge.solved
-		? 'solve-surface'
-		: 'bg-[#fafafa] dark:bg-zinc-900'} {challenge.hidden && isPrivileged ? 'opacity-75' : ''}"
+	class="relative flex h-full min-h-[136px] w-full flex-col overflow-hidden rounded-[10px] border p-4 text-left shadow-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none {challenge.solved
+		? 'solve-surface solve-surface-hover border-emerald-500/25'
+		: 'border-border/65 bg-zinc-50 hover:border-zinc-400 dark:bg-zinc-900 dark:hover:border-zinc-600'} {challenge.hidden &&
+	isPrivileged
+		? 'opacity-75'
+		: ''}"
 	{onclick}
-	aria-label="View details for {challenge.name}"
+	aria-label="View details for {challenge.name}{challenge.solved ? ', solved' : ''}"
 >
-	<div class="mb-2 flex items-start justify-between gap-4">
+	<div class="mb-2 flex w-full items-start justify-between gap-2">
 		<h3
-			class="min-w-0 truncate py-0.5 text-[18px] font-black leading-normal text-zinc-900 dark:text-zinc-100"
+			class="line-clamp-2 min-w-0 py-0.5 text-lg leading-snug font-black tracking-tight wrap-anywhere text-zinc-900 dark:text-zinc-100"
+			title={challenge.name}
 		>
 			{challenge.name}
 		</h3>
 
-		<div class="flex shrink-0 items-center gap-2 pt-1">
+		<div class="flex shrink-0 flex-col items-end gap-1 pt-1">
 			{#if countdown > 0}
 				<div
-					class="flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-black uppercase tracking-tighter text-emerald-500 dark:bg-emerald-500/20"
+					class="flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-bold text-emerald-700 tabular-nums dark:bg-emerald-500/20 dark:text-emerald-300"
 				>
 					<Clock class="h-3 w-3" />
 					{fmtTimeLeft(countdown)}
@@ -45,7 +49,7 @@
 			{/if}
 			{#if challenge.hidden && isPrivileged}
 				<div
-					class="flex items-center gap-1 rounded-full bg-zinc-500/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:bg-zinc-400/10 dark:text-zinc-400"
+					class="flex items-center gap-1 rounded-full bg-zinc-500/10 px-2 py-0.5 text-[10px] font-bold tracking-wider text-zinc-500 uppercase dark:bg-zinc-400/10 dark:text-zinc-400"
 				>
 					<EyeOff class="h-3 w-3" />
 					Hidden
@@ -56,11 +60,11 @@
 
 	<!-- Tags -->
 	{#if (challenge.tags && challenge.tags.length > 0) || (isPrivileged && challenge.author_tags?.length)}
-		<div class="mb-3 flex flex-wrap items-center gap-1.5">
+		<div class="mb-3 flex max-w-full flex-wrap items-center gap-1.5">
 			{#if challenge.tags}
 				{#each challenge.tags as tag}
 					<span
-						class="bg-muted/75 text-muted-foreground inline-flex items-center rounded-full border border-border/60 px-2.5 py-0.5 text-[11px] font-medium"
+						class="inline-flex max-w-full items-center rounded-full border border-border/60 bg-muted/75 px-2.5 py-0.5 text-[11px] font-medium wrap-anywhere text-muted-foreground"
 					>
 						{tag}
 					</span>
@@ -70,17 +74,28 @@
 				<AuthorTags tags={challenge.author_tags} />
 			{/if}
 		</div>
-	{:else}
-		<div class="mb-3"></div>
 	{/if}
 
-	<div class="mt-auto flex items-center justify-between">
-		<span class="text-[14px] font-semibold tracking-tight text-zinc-900 dark:text-zinc-300">
+	<div class="mt-auto flex w-full items-center justify-between gap-2">
+		<span
+			class="flex items-center gap-1.5 text-sm font-semibold tracking-tight tabular-nums {challenge.solved
+				? 'solve-text-strong'
+				: 'text-zinc-900 dark:text-zinc-300'}"
+		>
+			{#if challenge.solved}
+				<CheckCircle class="size-4" aria-hidden="true" />
+			{/if}
 			{challenge.points} pts
 		</span>
 		{#if challenge.solves !== undefined}
-			<span class="text-[11px] font-medium uppercase tracking-widest text-zinc-400">
-				{challenge.solves} solves
+			<span
+				class="flex items-center gap-1 text-[11px] font-medium tracking-wider text-muted-foreground uppercase tabular-nums"
+			>
+				{#if challenge.solves === 0}
+					<Droplet class="size-3.5 text-red-500" aria-hidden="true" />
+				{/if}
+				{challenge.solves}
+				{challenge.solves === 1 ? 'solve' : 'solves'}
 			</span>
 		{/if}
 	</div>

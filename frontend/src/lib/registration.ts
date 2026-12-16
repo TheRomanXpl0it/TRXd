@@ -1,3 +1,5 @@
+import { replaceState } from '$app/navigation';
+
 export const PENDING_SIGNUP_KEY = 'pending-signup';
 
 export type PendingSignup = {
@@ -8,12 +10,11 @@ export type PendingSignup = {
 
 export function readPendingSignup(): PendingSignup | null {
 	if (typeof window === 'undefined') return null;
-	const raw = sessionStorage.getItem(PENDING_SIGNUP_KEY);
-	if (!raw) return null;
-
 	try {
+		const raw = sessionStorage.getItem(PENDING_SIGNUP_KEY);
+		if (!raw) return null;
 		const parsed = JSON.parse(raw) as Partial<PendingSignup>;
-		if (!parsed.email) return null;
+		if (typeof parsed.email !== 'string' || !parsed.email) return null;
 
 		return {
 			email: parsed.email,
@@ -21,24 +22,33 @@ export function readPendingSignup(): PendingSignup | null {
 			password: typeof parsed.password === 'string' ? parsed.password : undefined
 		};
 	} catch {
-		sessionStorage.removeItem(PENDING_SIGNUP_KEY);
+		clearPendingSignup();
 		return null;
 	}
 }
 
-export function savePendingSignup(data: PendingSignup) {
+export function savePendingSignup({ email }: Pick<PendingSignup, 'email'>) {
 	if (typeof window === 'undefined') return;
-	sessionStorage.setItem(PENDING_SIGNUP_KEY, JSON.stringify(data));
+	try {
+		sessionStorage.setItem(PENDING_SIGNUP_KEY, JSON.stringify({ email }));
+	} catch {
+		// The verification form still works without browser storage.
+	}
 }
 
 export function clearPendingSignup() {
 	if (typeof window === 'undefined') return;
-	sessionStorage.removeItem(PENDING_SIGNUP_KEY);
+	try {
+		sessionStorage.removeItem(PENDING_SIGNUP_KEY);
+	} catch {
+		// Nothing to clear when browser storage is unavailable.
+	}
 }
 
 export function clearVerificationTokenFromUrl() {
 	if (typeof window === 'undefined') return;
 	const nextUrl = new URL(window.location.href);
+	if (!nextUrl.searchParams.has('token')) return;
 	nextUrl.searchParams.delete('token');
-	window.history.replaceState({}, '', `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`);
+	replaceState(nextUrl, {});
 }

@@ -1,16 +1,12 @@
 <script lang="ts">
 	import { authState } from '$lib/stores/auth';
+	import { untrack } from 'svelte';
+	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { siteContent } from '$lib/site-content';
 	import * as Card from '$lib/components/ui/card';
 	import { Badge } from '$lib/components/ui/badge';
-	import { Button } from '$lib/components/ui/button';
 	import ErrorMessage from '$lib/components/ui/error-message.svelte';
-	import {
-		Cpu,
-		Flag,
-		Users as UsersIcon,
-		Activity
-	} from '@lucide/svelte';
+	import { Cpu, Flag, Users as UsersIcon, Activity } from '@lucide/svelte';
 	import { getAdminStats } from '$lib/challenges';
 	import { getInstances } from '$lib/instances';
 
@@ -47,11 +43,11 @@
 
 	$effect(() => {
 		if (!ready || !canViewStats) return;
-		void loadStats();
+		untrack(() => void loadStats());
 	});
 
-	const fallbackValue = $derived(statsError ? '—' : '…');
-	const fallbackSub = $derived(statsError ? 'unavailable' : 'loading…');
+	const fallbackValue = 'N/A';
+	const fallbackSub = 'Unavailable';
 
 	const stats = $derived([
 		{
@@ -91,9 +87,10 @@
 			href: '/admin/instances',
 			adminOnly: true,
 			value: instancesData !== null ? `${instancesData.length}` : fallbackValue,
-			sub: instancesData !== null
-				? `${instancesData.length === 1 ? '1 active instance' : `${instancesData.length} active instances`}`
-				: fallbackSub,
+			sub:
+				instancesData !== null
+					? `${instancesData.length === 1 ? '1 active instance' : `${instancesData.length} active instances`}`
+					: fallbackSub,
 			icon: Cpu,
 			color: 'text-amber-500',
 			bgColor: 'bg-amber-500/10'
@@ -108,30 +105,34 @@
 <div class="space-y-6">
 	<div>
 		<h1 class="text-3xl font-bold tracking-tight">Admin dashboard</h1>
-		<p class="text-muted-foreground mt-1">
-			Welcome back, <span class="text-foreground font-medium">{user?.name}</span>. You are logged in
+		<p class="mt-1 text-muted-foreground">
+			Welcome back, <span class="font-medium text-foreground">{user?.name}</span>. You are logged in
 			as <Badge variant="secondary" class="ml-1 capitalize">{user?.role}</Badge>
 		</p>
 	</div>
 
 	{#if statsError}
-		<div class="space-y-3">
-			<ErrorMessage title="Error loading dashboard stats" message={statsError} />
-			<Button variant="outline" size="sm" onclick={() => loadStats(true)} disabled={statsLoading}>
-				Retry
-			</Button>
-		</div>
+		<ErrorMessage
+			title="Error loading dashboard stats"
+			message={statsError}
+			onRetry={() => loadStats(true)}
+		/>
 	{/if}
 
-	<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+	<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-busy={statsLoading}>
+		{#if statsLoading && !statsData}
+			<span class="sr-only" role="status" aria-label="Loading dashboard">Loading dashboard</span>
+		{/if}
 		{#each stats as stat}
 			{@const isLink = !stat.adminOnly || isAdmin}
 			<svelte:element
 				this={isLink ? 'a' : 'div'}
 				href={isLink ? stat.href : undefined}
-				class="no-underline text-inherit block transition-transform {isLink ? 'hover:-translate-y-0.5' : ''}"
+				class="block text-inherit no-underline transition-transform {isLink
+					? 'hover:-translate-y-0.5'
+					: ''}"
 			>
-				<Card.Root class="h-full {isLink ? 'hover:border-primary/50 transition-colors' : ''}">
+				<Card.Root class="h-full {isLink ? 'transition-colors hover:border-primary/50' : ''}">
 					<Card.Header class="flex flex-row items-center justify-between space-y-0 pb-2">
 						<Card.Title class="text-sm font-medium">{stat.title}</Card.Title>
 						<div class="{stat.bgColor} {stat.color} rounded-md p-2">
@@ -139,8 +140,15 @@
 						</div>
 					</Card.Header>
 					<Card.Content>
-						<div class="text-2xl font-bold">{stat.value}</div>
-						<p class="text-muted-foreground mt-1 text-xs">{stat.sub ?? 'Total count in database'}</p>
+						{#if statsLoading && !statsData}
+							<div class="flex h-8 items-center"><Skeleton class="h-6 w-14" /></div>
+							<div class="mt-1 flex h-4 items-center"><Skeleton class="h-3 w-3/4" /></div>
+						{:else}
+							<div class="content-reveal text-2xl font-bold">{stat.value}</div>
+							<p class="mt-1 text-xs text-muted-foreground">
+								{stat.sub ?? 'Total count in database'}
+							</p>
+						{/if}
 					</Card.Content>
 				</Card.Root>
 			</svelte:element>

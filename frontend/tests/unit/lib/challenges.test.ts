@@ -9,6 +9,8 @@ import {
 	getChallenge,
 	getChallenges,
 	getSolves,
+	groupByCategory,
+	moveChallenge,
 	updateChallenge,
 	updateChallengeOrder
 } from '$lib/challenges';
@@ -17,6 +19,34 @@ describe('frontend challenge requests', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		api.mockResolvedValue(undefined);
+	});
+
+	it('keeps API category and item order, including numeric category names', () => {
+		const rows = [
+			{ id: 8, category: 'Web', sort_order: 2 },
+			{ id: 9, category: '2', sort_order: 1 },
+			{ id: 1, category: 'Web', sort_order: 1 },
+			{ id: 2, category: 'Crypto', sort_order: 1 }
+		];
+		const groups = groupByCategory(rows);
+		expect(groups.map(([category]) => category)).toEqual(['Web', '2', 'Crypto']);
+		expect(groups[0][1].map((row) => row.id)).toEqual([8, 1]);
+		expect(groupByCategory(rows, true)[0][1].map((row) => row.id)).toEqual([1, 8]);
+	});
+
+	it('moves in both directions without changing other categories or duplicating positions', () => {
+		const items = [1, 2, 3].map((id) => ({ id, category: 'Web', sort_order: id }));
+		const other = { id: 4, category: 'Logic', sort_order: 1 };
+		const rows = [items[0], other, items[1], items[2]];
+		const down = moveChallenge(rows, items, 1, 3)!;
+		expect(down.order).toBe(3);
+		expect(down.updated.map((item) => item.id)).toEqual([2, 4, 3, 1]);
+		expect(down.updated[1]).toBe(other);
+		const ordered = groupByCategory(down.updated, true)[0][1];
+		expect(ordered.map((item) => item.sort_order)).toEqual([1, 2, 3]);
+		expect(moveChallenge(down.updated, ordered, 1, 2)?.updated).toEqual(rows);
+		expect(moveChallenge(rows, items, 1, other.id)).toBeNull();
+		expect(rows.map((item) => item.id)).toEqual([1, 4, 2, 3]);
 	});
 
 	it('sends a numeric challenge ID when deleting a challenge', async () => {
@@ -31,15 +61,16 @@ describe('frontend challenge requests', () => {
 	});
 
 	it('preserves author tags and the requested ID from the admin detail endpoint', async () => {
+		const routeFetch = vi.fn<typeof fetch>();
 		api.mockResolvedValue({ name: 'Web Challenge', tags: ['web'], author_tags: ['review'] });
 
-		expect(await getChallenge('42')).toEqual({
+		expect(await getChallenge('42', routeFetch)).toEqual({
 			id: 42,
 			name: 'Web Challenge',
 			tags: ['web'],
 			author_tags: ['review']
 		});
-		expect(api).toHaveBeenCalledWith('/challenges/42');
+		expect(api).toHaveBeenCalledWith('/challenges/42', {}, routeFetch);
 	});
 
 	it('keeps author tags optional in the challenge list for players', async () => {

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import DirectorySearch from '$lib/components/admin/DirectorySearch.svelte';
+	import LoadingRows from '$lib/components/LoadingRows.svelte';
 	import {
 		getUsers,
 		resetUserPassword,
@@ -14,26 +16,23 @@
 	import * as Card from '$lib/components/ui/card';
 	import * as Table from '$lib/components/ui/table';
 	import * as Select from '$lib/components/ui/select';
-	import * as Pagination from '$lib/components/ui/pagination';
+	import TablePagination from '$lib/components/TablePagination.svelte';
 	import ErrorMessage from '$lib/components/ui/error-message.svelte';
 	import { Select as SelectPrimitive } from 'bits-ui';
 	import { Spinner } from '$lib/components/ui/spinner/index.js';
-	import { Search, KeyRound, User as UserIcon, ExternalLink, ShieldAlert } from '@lucide/svelte';
+	import { KeyRound, User as UserIcon, ExternalLink, ShieldAlert } from '@lucide/svelte';
 	import { showSuccess, showError } from '$lib/utils/toast';
 	import * as Dialog from '$lib/components/ui/dialog';
 
 	const perPage = 20;
 
-	let query = $state('');
-	let searchType = $state<'name' | 'email'>('name');
-	let loading = $state(false);
 	let results = $state<any[]>([]);
-	let searched = $state(false);
+	let searchPending = $state(false);
 
 	let browseUsers = $state<any[]>([]);
 	let browseTotal = $state(0);
 	let browsePage = $state(1);
-	let browseLoading = $state(false);
+	let browseLoading = $state(true);
 	let browseError = $state<string | null>(null);
 	let fetchedInitial = $state(false);
 
@@ -42,14 +41,13 @@
 	let showResetDialog = $state(false);
 	let resetting = $state(false);
 	let changingRoleIds = $state<Set<number>>(new Set());
-	let searchRequestId = 0;
 	let browseRequestId = 0;
 
 	const userMode = $derived(authState.userMode);
 	const isAdmin = $derived(authState.user?.role === 'Admin');
-	const isSearching = $derived(query.trim().length > 0);
+	let isSearching = $state(false);
 	const displayedUsers = $derived(isSearching ? results : browseUsers);
-	const browsePages = $derived(Math.ceil(browseTotal / perPage));
+	const pending = $derived(isSearching ? searchPending : browseLoading);
 	const resetTargetId = $derived(
 		selectedUser ? (userMode ? (selectedUser.user_id ?? null) : selectedUser.id) : null
 	);
@@ -78,6 +76,7 @@
 		} catch (err: any) {
 			if (reqId !== browseRequestId) return;
 			browseError = err?.message ?? 'Failed to load users';
+			if (browseUsers.length) showError(err, 'Could not refresh users.');
 		} finally {
 			if (reqId === browseRequestId) browseLoading = false;
 		}
@@ -88,43 +87,6 @@
 		fetchedInitial = true;
 		loadUsers(1);
 	});
-
-	// Debounced auto-search: fires 400ms after the user stops typing
-	$effect(() => {
-		const q = query; // track reactively
-		if (!q.trim()) {
-			searchRequestId += 1;
-			loading = false;
-			results = [];
-			searched = false;
-			return;
-		}
-		const timer = setTimeout(() => search(), 400);
-		return () => clearTimeout(timer);
-	});
-
-	async function search() {
-		const q = query.trim();
-		if (!q) return;
-		const reqId = ++searchRequestId;
-		loading = true;
-		results = [];
-		searched = true;
-		try {
-			const users = searchType === 'email' ? await getUserByEmail(q) : await getUserByName(q);
-			if (reqId !== searchRequestId) return;
-			results = users;
-		} catch (err: any) {
-			if (reqId !== searchRequestId) return;
-			const msg: string = err?.message?.toLowerCase() ?? '';
-			const isNotFound =
-				msg.includes('not found') || msg.includes('invalid') || msg.includes('404');
-			if (!isNotFound) showError(err, 'Failed to search users');
-			results = [];
-		} finally {
-			if (reqId === searchRequestId) loading = false;
-		}
-	}
 
 	function openReset(user: any) {
 		selectedUser = user;
@@ -185,247 +147,179 @@
 <div class="space-y-6">
 	<div>
 		<h1 class="text-3xl font-bold tracking-tight">Manage users</h1>
-		<p class="text-muted-foreground mt-1">Manage users, roles, and account security</p>
+		<p class="mt-1 text-muted-foreground">Manage users, roles, and account security</p>
 	</div>
 
-	<Card.Root>
-		<Card.Header>
-			<Card.Title class="text-lg">Search users</Card.Title>
-			<Card.Description>Look up a user by name or email address</Card.Description>
-		</Card.Header>
-		<Card.Content>
-			<form
-				class="flex flex-col gap-3 sm:flex-row sm:items-center"
-				onsubmit={(e) => {
-					e.preventDefault();
-					search();
-				}}
-			>
-				<!-- Type selector -->
-				<div
-					class="bg-muted text-muted-foreground inline-flex shrink-0 items-center gap-1 rounded-lg p-1"
-				>
-					<button
-						type="button"
-						class="inline-flex items-center gap-1.5 rounded-md px-4 py-1.5 text-xs font-bold uppercase tracking-wider transition-all {searchType ===
-						'name'
-							? 'bg-background text-foreground shadow-sm'
-							: 'hover:bg-background/50 hover:text-foreground'}"
-						onclick={() => {
-							searchType = 'name';
-							query = '';
-							results = [];
-							searched = false;
-						}}
-					>
-						Name
-					</button>
-					<button
-						type="button"
-						class="inline-flex items-center gap-1.5 rounded-md px-4 py-1.5 text-xs font-bold uppercase tracking-wider transition-all {searchType ===
-						'email'
-							? 'bg-background text-foreground shadow-sm'
-							: 'hover:bg-background/50 hover:text-foreground'}"
-						onclick={() => {
-							searchType = 'email';
-							query = '';
-							results = [];
-							searched = false;
-						}}
-					>
-						Email
-					</button>
-				</div>
-				<!-- Query input -->
-				<div class="relative flex-1">
-					{#if loading}
-						<Spinner class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" />
-					{:else}
-						<Search
-							class="text-muted-foreground absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2"
-						/>
-					{/if}
-					<Input
-						bind:value={query}
-						placeholder={searchType === 'name' ? 'Name' : 'Email'}
-						class="pl-9"
-					/>
-				</div>
-				<Button type="submit" disabled={loading} class="shrink-0">Search</Button>
-			</form>
-		</Card.Content>
-	</Card.Root>
+	<DirectorySearch
+		entity="user"
+		byName={getUserByName}
+		byEmail={getUserByEmail}
+		bind:results
+		bind:pending={searchPending}
+		bind:active={isSearching}
+	/>
 
-	{#if !isSearching && browseLoading && browseUsers.length === 0}
-		<div class="flex flex-col items-center justify-center py-12">
-			<Spinner class="mb-4 h-8 w-8" />
-			<p class="text-muted-foreground">Loading users...</p>
-		</div>
-	{:else if !isSearching && browseError && browseUsers.length === 0}
-		<ErrorMessage title="Error loading users" message={browseError} />
-	{:else if displayedUsers.length > 0}
-		<Card.Root class="overflow-hidden border-0 shadow-sm">
+	{#if !isSearching && browseError && browseUsers.length === 0}
+		<ErrorMessage
+			title="Error loading users"
+			message={browseError}
+			onRetry={() => loadUsers(browsePage)}
+		/>
+	{:else if !isSearching || pending || displayedUsers.length > 0}
+		<Card.Root id="admin-users" class="content-reveal overflow-hidden border-0 shadow-sm">
 			<Card.Content class="p-0">
 				<div class="relative mx-4 overflow-auto sm:mx-6">
-					<Table.Root>
-						<Table.Header class="bg-transparent [&_tr]:border-b-0">
+					<Table.Root class="@max-3xl/admin:block @3xl/admin:table-fixed" aria-busy={pending}>
+						<Table.Header class="bg-transparent @max-3xl/admin:sr-only [&_tr]:border-b-0">
 							<Table.Row class="border-none hover:bg-transparent">
 								<Table.Head
-									class="text-muted-foreground/70 w-[80px] bg-transparent text-[10px] font-bold uppercase tracking-wider"
+									class="w-[80px] bg-transparent text-[10px] font-bold tracking-wider text-muted-foreground/70 uppercase"
 									>ID</Table.Head
 								>
 								<Table.Head
-									class="text-muted-foreground/70 bg-transparent text-[10px] font-bold uppercase tracking-wider"
+									class="bg-transparent text-[10px] font-bold tracking-wider text-muted-foreground/70 uppercase"
 									>User</Table.Head
 								>
 								<Table.Head
-									class="text-muted-foreground/70 bg-transparent text-[10px] font-bold uppercase tracking-wider"
+									class="w-34 bg-transparent text-[10px] font-bold tracking-wider text-muted-foreground/70 uppercase"
 									>Role</Table.Head
 								>
 								<Table.Head
-									class="text-muted-foreground/70 bg-transparent text-right text-[10px] font-bold uppercase tracking-wider"
+									class="w-52 bg-transparent text-right text-[10px] font-bold tracking-wider text-muted-foreground/70 uppercase"
 									>Actions</Table.Head
 								>
 							</Table.Row>
 						</Table.Header>
-						<Table.Body>
-							{#each displayedUsers as user (user.id)}
-								{@const roleTargetId = getRoleTargetId(user)}
-								{@const editableRole = getEditableRole(user)}
-								<Table.Row class="hover:bg-muted/50 group border-none transition-colors">
-									<Table.Cell class="font-mono text-xs">{user.id}</Table.Cell>
-									<Table.Cell>
-										<div class="flex flex-col">
-											<span class="text-sm font-medium">{user.name}</span>
-											{#if user.email}
-												<span class="text-muted-foreground text-xs">{user.email}</span>
-											{/if}
-										</div>
-									</Table.Cell>
-									<Table.Cell>
-										<Select.Root
-											type="single"
-											value={editableRole}
-											disabled={roleTargetId === null || changingRoleIds.has(roleTargetId)}
-											onValueChange={(newRole) => handleRoleChange(user, newRole)}
+						<Table.Body class="@max-3xl/admin:block @max-3xl/admin:divide-y">
+							{#if pending && !displayedUsers.length}
+								<LoadingRows
+									label="Loading users"
+									layout="users"
+									columns={['id', 'detail', 'badge', 'actions']}
+									height="h-13"
+								/>
+							{:else if !displayedUsers.length}
+								<Table.Row class="hover:bg-transparent @max-3xl/admin:block">
+									<Table.Cell
+										colspan={4}
+										class="h-39 text-center whitespace-normal text-muted-foreground @max-3xl/admin:flex @max-3xl/admin:h-46 @max-3xl/admin:items-center @max-3xl/admin:justify-center"
+										>No users found.</Table.Cell
+									>
+								</Table.Row>
+							{:else}
+								{#each displayedUsers as user (user.id)}
+									{@const roleTargetId = getRoleTargetId(user)}
+									{@const editableRole = getEditableRole(user)}
+									<Table.Row
+										class="group transition-colors @max-3xl/admin:grid @max-3xl/admin:grid-cols-[minmax(0,1fr)_auto] @max-3xl/admin:items-center @max-3xl/admin:py-2 @3xl/admin:border-none @max-3xl/admin:[&>td]:px-0"
+									>
+										<Table.Cell
+											class="font-mono text-xs text-muted-foreground @max-3xl/admin:col-start-2 @max-3xl/admin:row-start-1 @max-3xl/admin:self-start @max-3xl/admin:text-right"
+											><span class="@3xl/admin:hidden">#</span>{user.id}</Table.Cell
 										>
-											<Select.Trigger
-												aria-label={`Role for ${user.name}`}
-												title={userMode && roleTargetId === null
-													? 'Search by name or email to edit role'
-													: undefined}
-												class="border-border/80 bg-card hover:bg-accent/60 focus-visible:ring-primary/30 h-9 min-w-29 rounded-lg px-3 text-xs font-semibold shadow-xs transition-all"
-											>
-												<SelectPrimitive.Value />
-											</Select.Trigger>
-											<Select.Content
-												class="border-border/80 bg-popover/98 min-w-(--bits-select-anchor-width) rounded-lg p-1.5 shadow-xl backdrop-blur-sm"
-											>
-												<Select.Item
-													value="Player"
-													class="data-[selected]:bg-primary/10 data-[selected]:text-primary data-[highlighted]:bg-primary data-[highlighted]:text-primary-foreground rounded-md px-2.5 py-2 text-xs font-semibold transition-colors"
-												>
-													<div class="flex items-center gap-2"><UserIcon class="size-3.5" />Player</div>
-												</Select.Item>
-												<Select.Item
-													value="Author"
-													class="data-[selected]:bg-primary/10 data-[selected]:text-primary data-[highlighted]:bg-primary data-[highlighted]:text-primary-foreground rounded-md px-2.5 py-2 text-xs font-semibold transition-colors"
-												>
-													<div class="flex items-center gap-2"><KeyRound class="size-3.5" />Author</div>
-												</Select.Item>
-												{#if editableRole === 'Admin'}
-													<Select.Item
-														value="Admin"
-														disabled
-														class="rounded-md px-2.5 py-2 text-xs font-semibold"
-													>
-														<div class="flex items-center gap-2"><ShieldAlert class="size-3.5" />Admin</div>
-													</Select.Item>
+										<Table.Cell
+											class="min-w-0 wrap-anywhere whitespace-normal @max-3xl/admin:col-span-full @max-3xl/admin:row-start-1 @max-3xl/admin:pr-14!"
+										>
+											<div class="flex flex-col">
+												<span class="text-sm font-medium">{user.name}</span>
+												{#if user.email}
+													<span class="text-xs text-muted-foreground">{user.email}</span>
 												{/if}
-											</Select.Content>
-										</Select.Root>
-									</Table.Cell>
-									<Table.Cell class="text-right">
-										<div class="flex items-center justify-end gap-1">
-											{#if !userMode || user.user_id}
+											</div>
+										</Table.Cell>
+										<Table.Cell>
+											<Select.Root
+												type="single"
+												value={editableRole}
+												disabled={roleTargetId === null || changingRoleIds.has(roleTargetId)}
+												onValueChange={(newRole) => handleRoleChange(user, newRole)}
+											>
+												<Select.Trigger
+													aria-label={`Role for ${user.name}`}
+													title={userMode && roleTargetId === null
+														? 'Search by name or email to edit role'
+														: undefined}
+													class="h-9 min-w-29 rounded-lg border-border/80 bg-card px-3 text-xs font-semibold shadow-xs transition-colors hover:bg-accent/60 focus-visible:ring-primary/30 @max-sm/admin:min-w-0 @max-sm/admin:gap-1 @max-sm/admin:px-2"
+												>
+													<SelectPrimitive.Value />
+												</Select.Trigger>
+												<Select.Content
+													class="min-w-(--bits-select-anchor-width) rounded-lg border-border/80 bg-popover/98 p-1.5 shadow-xl backdrop-blur-sm"
+												>
+													<Select.Item
+														value="Player"
+														class="rounded-md px-2.5 py-2 text-xs font-semibold transition-colors data-[highlighted]:bg-primary data-[highlighted]:text-primary-foreground data-[selected]:bg-primary/10 data-[selected]:text-primary"
+													>
+														<div class="flex items-center gap-2">
+															<UserIcon class="size-3.5" />Player
+														</div>
+													</Select.Item>
+													<Select.Item
+														value="Author"
+														class="rounded-md px-2.5 py-2 text-xs font-semibold transition-colors data-[highlighted]:bg-primary data-[highlighted]:text-primary-foreground data-[selected]:bg-primary/10 data-[selected]:text-primary"
+													>
+														<div class="flex items-center gap-2">
+															<KeyRound class="size-3.5" />Author
+														</div>
+													</Select.Item>
+													{#if editableRole === 'Admin'}
+														<Select.Item
+															value="Admin"
+															disabled
+															class="rounded-md px-2.5 py-2 text-xs font-semibold"
+														>
+															<div class="flex items-center gap-2">
+																<ShieldAlert class="size-3.5" />Admin
+															</div>
+														</Select.Item>
+													{/if}
+												</Select.Content>
+											</Select.Root>
+										</Table.Cell>
+										<Table.Cell class="text-right">
+											<div class="flex items-center justify-end gap-1">
+												{#if !userMode || user.user_id}
+													<Button
+														variant="ghost"
+														size="sm"
+														class="h-8 gap-1.5 px-2.5 text-xs text-muted-foreground transition-colors hover:text-foreground @max-sm/admin:px-1!"
+														onclick={() => openReset(user)}
+													>
+														<KeyRound class="h-3.5 w-3.5" />
+														Reset
+													</Button>
+												{/if}
 												<Button
 													variant="ghost"
 													size="sm"
-													class="text-muted-foreground hover:text-foreground h-8 gap-1.5 px-2.5 text-xs transition-colors"
-													onclick={() => openReset(user)}
+													href="/account/{user.id}"
+													target="_blank"
+													rel="noopener noreferrer"
+													class="h-8 gap-1.5 px-2.5 text-xs text-muted-foreground transition-colors hover:text-foreground @max-sm/admin:px-1!"
 												>
-													<KeyRound class="h-3.5 w-3.5" />
-													Reset
+													<ExternalLink class="h-3.5 w-3.5" />
+													Profile
 												</Button>
-											{/if}
-											<Button
-												variant="ghost"
-												size="sm"
-												href="/account/{user.id}"
-												target="_blank"
-												rel="noopener noreferrer"
-												class="text-muted-foreground hover:text-foreground h-8 gap-1.5 px-2.5 text-xs transition-colors"
-											>
-												<ExternalLink class="h-3.5 w-3.5" />
-												Profile
-											</Button>
-										</div>
-									</Table.Cell>
-								</Table.Row>
-							{/each}
+											</div>
+										</Table.Cell>
+									</Table.Row>
+								{/each}
+							{/if}
 						</Table.Body>
 					</Table.Root>
 				</div>
 			</Card.Content>
 		</Card.Root>
 
-		{#if !isSearching && browsePages > 1}
-			<div class="mt-4 flex justify-center">
-				<Pagination.Root
-					count={browseTotal}
-					{perPage}
-					page={browsePage}
-					onPageChange={(p) => loadUsers(p)}
-					siblingCount={1}
-				>
-					{#snippet children({ pages, currentPage })}
-						<Pagination.Content>
-							<Pagination.Item>
-								<Pagination.PrevButton />
-							</Pagination.Item>
-							{#each pages as page (page.key)}
-								{#if page.type === 'ellipsis'}
-									<Pagination.Item>
-										<Pagination.Ellipsis />
-									</Pagination.Item>
-								{:else}
-									<Pagination.Item>
-										<Pagination.Link {page} isActive={currentPage === page.value}>
-											{page.value}
-										</Pagination.Link>
-									</Pagination.Item>
-								{/if}
-							{/each}
-							<Pagination.Item>
-								<Pagination.NextButton />
-							</Pagination.Item>
-						</Pagination.Content>
-					{/snippet}
-				</Pagination.Root>
-			</div>
+		{#if !isSearching}
+			<TablePagination
+				count={browseTotal}
+				{perPage}
+				currentPage={browsePage}
+				tableId="admin-users"
+				onPageChange={loadUsers}
+			/>
 		{/if}
-	{:else if isSearching && searched && !loading}
-		<div
-			class="bg-muted/20 flex flex-col items-center justify-center rounded-lg border border-dashed py-12"
-		>
-			<UserIcon class="text-muted-foreground mb-2 h-10 w-10 opacity-20" />
-			<p class="text-muted-foreground text-sm">
-				No user found with {searchType === 'name' ? 'name' : 'email'}
-				<span class="text-foreground font-medium">"{query}"</span>
-			</p>
-		</div>
-	{:else if !isSearching && !browseLoading}
-		<Card.Root class="text-muted-foreground p-8 text-center">No users found.</Card.Root>
 	{/if}
 </div>
 
@@ -434,18 +328,18 @@
 	<Dialog.Content class="sm:max-w-[425px]">
 		<Dialog.Header>
 			<Dialog.Title class="flex items-center gap-2">
-				<ShieldAlert class="text-destructive h-5 w-5" />
+				<ShieldAlert class="h-5 w-5 text-destructive" />
 				Change password
 			</Dialog.Title>
 			<Dialog.Description>
-				Updating password for <span class="text-foreground font-bold">{selectedUser?.name}</span>.
+				Updating password for <span class="font-bold text-foreground">{selectedUser?.name}</span>.
 			</Dialog.Description>
 		</Dialog.Header>
 		<div class="grid gap-4 py-4">
 			<div class="space-y-2">
 				<Label for="new-password">New password</Label>
 				<Input id="new-password" type="password" bind:value={newPassword} placeholder="••••••••" />
-				<p class="text-muted-foreground text-xs">Minimum 8 characters</p>
+				<p class="text-xs text-muted-foreground">Minimum 8 characters</p>
 			</div>
 		</div>
 		<Dialog.Footer>

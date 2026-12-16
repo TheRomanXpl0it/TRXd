@@ -1,17 +1,10 @@
-<script lang="ts">
-	const flags = import.meta.glob('/node_modules/country-flag-icons/3x2/*.svg', {
-		eager: true,
-		query: '?url',
-		import: 'default'
-	}) as Record<string, string>;
-
-	const normalizeCode = (iso2: string) => {
-		const code = iso2?.trim().toUpperCase() ?? '';
-		return /^[A-Z]{2}$/.test(code) ? code : '';
-	};
+<script module lang="ts">
+	import { getCountryFlag } from '$lib/utils/countries';
 
 	const cssSize = (value: number | string) => (typeof value === 'number' ? `${value}px` : value);
+</script>
 
+<script lang="ts">
 	let {
 		country,
 		class: className = '',
@@ -37,14 +30,17 @@
 		className ? undefined : `width: ${widthValue}; height: ${heightValue};`
 	);
 	const flagUrl = $derived.by(() => {
-		const code = normalizeCode(country);
-		return code ? (flags[`/node_modules/country-flag-icons/3x2/${code}.svg`] ?? '') : '';
+		const code = country?.trim().toUpperCase();
+		if (!code || !/^[A-Z]{2}$/.test(code)) return '';
+		const svg = getCountryFlag(code);
+		return svg ? `data:image/svg+xml,${encodeURIComponent(svg)}` : '';
 	});
 </script>
 
 {#if flagUrl}
 	<img
 		src={flagUrl}
+		decoding="async"
 		alt={`${country} flag`}
 		class={className}
 		width={widthAttr}

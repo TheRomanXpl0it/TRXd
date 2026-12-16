@@ -12,9 +12,10 @@
 
 <th
 	bind:this={ref}
+	scope="col"
 	data-slot="table-head"
 	class={cn(
-		'text-foreground h-10 whitespace-nowrap bg-clip-padding px-2 text-left align-middle font-medium [&:has([role=checkbox])]:pr-0',
+		'h-10 bg-clip-padding px-2 text-left align-middle font-medium whitespace-nowrap text-foreground [&:has([role=checkbox])]:pr-0',
 		className
 	)}
 	{...restProps}

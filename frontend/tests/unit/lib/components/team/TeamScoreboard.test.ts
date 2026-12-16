@@ -46,8 +46,11 @@ describe('TeamScoreboard', () => {
 		expect(rowsBefore.some((r) => r.textContent?.includes('A'))).toBe(true);
 
 		// Click Points header to sort by points asc->desc
-		fireEvent.click(screen.getByText(/points/i));
-		fireEvent.click(screen.getByText(/points/i));
+		const points = screen.getByRole('button', { name: 'Points' });
+		await fireEvent.click(points);
+		expect(points.closest('th')).toHaveAttribute('aria-sort', 'ascending');
+		await fireEvent.click(points);
+		expect(points.closest('th')).toHaveAttribute('aria-sort', 'descending');
 		// Now the 200 should be before 100
 		const tbody = document.querySelector('tbody');
 		const firstRowText = tbody?.querySelector('tr')?.textContent || '';

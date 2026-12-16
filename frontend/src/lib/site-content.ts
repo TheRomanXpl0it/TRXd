@@ -1,5 +1,7 @@
 import { writable } from 'svelte/store';
-import rawContent from '../../static/site-content.json';
+
+// Vite reads the editable public JSON at build time, before the first route loads.
+declare const __SITE_CONTENT__: unknown;
 
 export interface SponsorContent {
 	name: string;
@@ -251,5 +253,5 @@ export function normalizeSiteContent(value: unknown): SiteContent {
 	};
 }
 
-export const siteContent = writable<SiteContent>(normalizeSiteContent(rawContent));
+export const siteContent = writable<SiteContent>(normalizeSiteContent(__SITE_CONTENT__));
 export const siteContentDefaults = defaultSiteContent;

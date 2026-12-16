@@ -1,21 +1,18 @@
 <script lang="ts">
 	import * as Dialog from '$lib/components/ui/dialog/index.js';
 	import { Button } from '$lib/components/ui/button';
-	import { Download, Droplet, Info, Pen, Trash2, Trophy, UserCog } from '@lucide/svelte';
+	import { Download, Droplet, Pen, Trash2, UserCog } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import InstanceControls from './InstanceControls.svelte';
 	import FlagSubmission from './FlagSubmission.svelte';
-	import ChallengeSolvesTable from './ChallengeSolvesTable.svelte';
+	import ChallengeTabs from './ChallengeTabs.svelte';
 	import Markdown from '$lib/components/Markdown.svelte';
-	import { getSolves } from '$lib/challenges';
-	import { Spinner } from '$lib/components/ui/spinner/index.js';
 	import {
 		getAttachmentHref,
 		getChallengeConnectionString,
 		isDynamicChallenge
 	} from '$lib/utils/connection';
 	import { copyToClipboard as copy } from '$lib/utils/clipboard';
-	import type { Solve } from '$lib/types';
 	import AuthorTags from './AuthorTags.svelte';
 
 	let {
@@ -45,64 +42,10 @@
 	} = $props();
 
 	let activeTab = $state<'details' | 'solves'>('details');
-	let solves = $state<Solve[]>([]);
-	let loadingSolves = $state(false);
-	let solvesError = $state<string | null>(null);
-	let loadedSolvesChallengeId = $state<number | null>(null);
-	let lastChallengeId = $state<number | null>(null);
-	let solvesRequestId = 0;
-
-	async function loadSolves(id: number) {
-		const requestId = ++solvesRequestId;
-		loadingSolves = true;
-		solvesError = null;
-
-		try {
-			const data = await getSolves(id);
-			if (requestId === solvesRequestId && open && challenge?.id === id) {
-				solves = data ?? [];
-				loadedSolvesChallengeId = id;
-			}
-		} catch (err: any) {
-			if (requestId === solvesRequestId && open && challenge?.id === id) {
-				solves = [];
-				solvesError = err?.message ?? 'Failed to load solves';
-				loadedSolvesChallengeId = id;
-				toast.error(solvesError ?? 'Failed to load solves');
-			}
-		} finally {
-			if (requestId === solvesRequestId) {
-				loadingSolves = false;
-			}
-		}
-	}
-
-	function openSolvesTab() {
-		activeTab = 'solves';
-	}
+	const challengeId = $derived(challenge?.id);
 
 	$effect(() => {
-		const currentId = challenge?.id ?? null;
-		if (!open || currentId !== lastChallengeId) {
-			activeTab = 'details';
-			solves = [];
-			solvesError = null;
-			loadedSolvesChallengeId = null;
-			lastChallengeId = currentId;
-		}
-	});
-
-	$effect(() => {
-		const currentId = challenge?.id;
-		if (
-			open &&
-			activeTab === 'solves' &&
-			currentId &&
-			loadedSolvesChallengeId !== currentId &&
-			!loadingSolves
-		) {
-			loadSolves(currentId);
-		}
+		if (challengeId && open) activeTab = 'details';
 	});
 
 	async function copyToClipboard(text: string) {
@@ -120,14 +63,14 @@
 
 <Dialog.Root bind:open>
 	<Dialog.Content
-		class="max-h-[95vh] max-w-[95vw] overflow-y-auto overflow-x-hidden p-4 sm:max-w-[800px] sm:p-6"
+		class="max-h-[calc(100dvh-2rem)] grid-cols-1 gap-5 overflow-y-auto p-4 sm:max-w-[800px] sm:p-6"
 		aria-describedby="challenge-description"
 	>
-		<Dialog.Header class="pb-4 sm:pb-6">
+		<Dialog.Header>
 			<div class="min-w-0 flex-1">
 				<div class="mb-3 flex items-start gap-2 pr-8">
 					<Dialog.Title
-						class="min-w-0 break-words text-2xl font-black tracking-tighter sm:text-3xl"
+						class="min-w-0 text-2xl font-black tracking-tighter wrap-anywhere sm:text-3xl"
 					>
 						{challenge?.name ?? 'Challenge'}
 					</Dialog.Title>
@@ -147,11 +90,14 @@
 
 				<!-- Tags & Metadata -->
 				<div class="flex flex-wrap items-center gap-2">
+					{#if challenge?.points != null}
+						<span class="text-sm font-bold tabular-nums">{challenge.points} pts</span>
+					{/if}
 					{#if challenge?.tags && challenge.tags.length > 0}
 						<div role="list" aria-label="Challenge tags" class="contents">
 							{#each challenge.tags as tag}
 								<span
-									class="bg-muted/75 text-muted-foreground inline-flex items-center rounded-full border border-border/60 px-2.5 py-0.5 text-xs font-medium"
+									class="inline-flex max-w-full items-center rounded-full border border-border/60 bg-muted/75 px-2.5 py-0.5 text-xs font-medium wrap-anywhere text-muted-foreground"
 									role="listitem"
 								>
 									{tag}
@@ -170,7 +116,7 @@
 					{:else if challenge?.solves}
 						<button
 							type="button"
-							onclick={openSolvesTab}
+							onclick={() => (activeTab = 'solves')}
 							class="cursor-pointer text-xs font-medium opacity-70 transition-opacity hover:underline hover:opacity-100 focus:underline focus:outline-none"
 							aria-label="View {challenge.solves} solve{challenge.solves === 1 ? '' : 's'}"
 						>
@@ -180,7 +126,7 @@
 					{/if}
 					{#if challenge?.solved}
 						<span
-							class="solve-surface solve-text-strong inline-flex items-center rounded-md px-2.5 py-0.5 text-[10px] font-black uppercase tracking-widest"
+							class="solve-surface solve-text-strong inline-flex items-center rounded-md px-2.5 py-0.5 text-[10px] font-black tracking-widest uppercase"
 						>
 							Solved
 						</span>
@@ -189,14 +135,11 @@
 
 				<!-- Authors -->
 				{#if challenge?.authors && challenge.authors.length > 0}
-					<div class="mt-2 flex items-center gap-1 text-xs font-medium opacity-70">
+					<div
+						class="mt-2 flex items-center gap-1 text-xs font-medium wrap-anywhere text-muted-foreground"
+					>
 						<UserCog class="h-4 w-4" aria-hidden="true" />
-						<span>
-							By {#each challenge.authors as author, i (author)}{author}{i <
-								challenge.authors.length - 1
-									? ', '
-									: ''}{/each}
-						</span>
+						<span>By {challenge.authors.join(', ')}</span>
 					</div>
 				{/if}
 
@@ -231,47 +174,15 @@
 			</Dialog.Description>
 		</Dialog.Header>
 
-		<div class="mb-6 flex justify-center border-b pb-4">
-			<div
-				role="tablist"
-				aria-label="Challenge views"
-				class="bg-muted text-muted-foreground inline-flex h-10 items-center justify-center gap-1 rounded-lg p-1"
-			>
-				<button
-					type="button"
-					role="tab"
-					aria-selected={activeTab === 'details'}
-					class="ring-offset-background focus-visible:ring-ring inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md px-6 py-1.5 text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 {activeTab ===
-					'details'
-						? 'bg-background text-foreground shadow-sm'
-						: 'hover:bg-background/50 hover:text-foreground'}"
-					onclick={() => (activeTab = 'details')}
-				>
-					<Info class="h-4 w-4" />
-					Details
-				</button>
-				<button
-					type="button"
-					role="tab"
-					aria-selected={activeTab === 'solves'}
-					class="ring-offset-background focus-visible:ring-ring inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md px-6 py-1.5 text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 {activeTab ===
-					'solves'
-						? 'bg-background text-foreground shadow-sm'
-						: 'hover:bg-background/50 hover:text-foreground'}"
-					onclick={openSolvesTab}
-				>
-					<Trophy class="h-4 w-4" />
-					Solves
-				</button>
-			</div>
-		</div>
-
-		{#if activeTab === 'details'}
+		<ChallengeTabs {challengeId} solveCount={challenge?.solves} bind:value={activeTab}>
 			<!-- Description -->
-			<section class="mb-6" aria-labelledby="description-heading">
+			<section aria-labelledby="description-heading">
 				<h3 id="description-heading" class="mb-2 text-sm font-semibold opacity-70">Description</h3>
 				{#if challenge?.description}
-					<Markdown content={challenge.description} class="break-words text-base leading-relaxed" />
+					<Markdown
+						content={challenge.description}
+						class="text-base leading-relaxed wrap-anywhere"
+					/>
 				{:else}
 					<div class="text-base leading-relaxed opacity-60">No description available.</div>
 				{/if}
@@ -279,7 +190,7 @@
 
 			<!-- Attachments -->
 			{#if challenge?.attachments && challenge.attachments.length > 0}
-				<section class="mb-6" aria-labelledby="attachments-heading">
+				<section aria-labelledby="attachments-heading">
 					<h3 id="attachments-heading" class="mb-3 text-sm font-semibold opacity-70">
 						Attachments
 					</h3>
@@ -289,7 +200,7 @@
 								href={getAttachmentHref(challenge.id || challenge.chall_id, attachment)}
 								target="_blank"
 								rel="noopener noreferrer"
-								class="border-input bg-background hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring inline-flex h-9 items-center justify-center gap-2 rounded-md border px-3 text-sm font-medium shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2"
+								class="inline-flex min-h-9 max-w-full items-center justify-center gap-2 rounded-md border border-input bg-background px-3 py-1 text-sm font-medium wrap-anywhere shadow-sm transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 								aria-label="Download {attachment.split('/').pop()}"
 							>
 								<Download class="h-4 w-4" aria-hidden="true" />
@@ -302,13 +213,13 @@
 
 			<!-- Connection Info (only for non-instance/static challenges) -->
 			{#if !isDynamicType && challenge?.host && !challenge.instance && connectionString}
-				<section class="mb-6" aria-labelledby="connection-heading">
+				<section aria-labelledby="connection-heading">
 					<h3 id="connection-heading" class="mb-3 text-sm font-semibold opacity-70">Connection</h3>
 					<div class="flex items-center gap-3">
 						<button
 							type="button"
 							onclick={() => copyToClipboard(connectionString)}
-							class="focus:ring-primary inline-flex h-10 min-w-0 flex-1 items-center gap-2 rounded-md bg-gray-100 px-4 font-mono text-sm font-medium transition-colors hover:bg-gray-200 focus:outline-none focus:ring-2 dark:bg-gray-800 dark:hover:bg-gray-700"
+							class="inline-flex h-10 min-w-0 flex-1 items-center gap-2 rounded-md bg-gray-100 px-4 font-mono text-sm font-medium transition-colors hover:bg-gray-200 focus:ring-2 focus:ring-primary focus:outline-none dark:bg-gray-800 dark:hover:bg-gray-700"
 							aria-label="Copy connection string: {connectionString}"
 						>
 							<span class="block max-w-full truncate">{connectionString}</span>
@@ -318,7 +229,7 @@
 								href={connectionString}
 								target="_blank"
 								rel="noopener noreferrer"
-								class="text-primary text-sm font-semibold hover:underline"
+								class="text-sm font-semibold text-primary hover:underline"
 							>
 								Open
 							</a>
@@ -329,12 +240,12 @@
 
 			<!-- Instance Controls -->
 			{#if challenge?.instance || isDynamicType}
-				<section class="mb-4">
+				<section>
 					<h3
-						class="mb-3 flex items-center gap-3 text-[10px] font-bold uppercase tracking-widest opacity-60"
+						class="mb-3 flex items-center gap-3 text-[10px] font-bold tracking-widest uppercase opacity-60"
 					>
 						<span class="shrink-0">Instance Management</span>
-						<div class="bg-border h-px flex-1"></div>
+						<div class="h-px flex-1 bg-border"></div>
 					</h3>
 					<InstanceControls
 						{challenge}
@@ -355,30 +266,12 @@
 				<FlagSubmission
 					{challenge}
 					{submissionsClosed}
-					onSolved={() => {
-						if (challenge) challenge.solved = true;
-						if (onSolved) onSolved();
+					onSolved={(id) => {
+						if (challenge?.id === id) challenge = { ...challenge, solved: true };
+						onSolved?.();
 					}}
 				/>
 			{/key}
-		{:else if activeTab === 'solves'}
-			<section class="mb-2" aria-labelledby="solves-heading">
-				<h3 id="solves-heading" class="sr-only">Challenge solves</h3>
-				<div class="overflow-hidden rounded-xl border">
-					{#if loadingSolves}
-						<div class="flex flex-col items-center gap-4 p-12 text-center">
-							<Spinner class="h-8 w-8" />
-							<p class="text-muted-foreground text-sm">Loading solves...</p>
-						</div>
-					{:else if solvesError}
-						<div class="text-destructive p-8 text-center text-sm">{solvesError}</div>
-					{:else}
-						<div class="p-4">
-							<ChallengeSolvesTable {solves} />
-						</div>
-					{/if}
-				</div>
-			</section>
-		{/if}
+		</ChallengeTabs>
 	</Dialog.Content>
 </Dialog.Root>

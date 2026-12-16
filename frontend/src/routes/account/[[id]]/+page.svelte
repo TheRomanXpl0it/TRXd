@@ -6,14 +6,8 @@
 	import { getUserData, updateUser } from '$lib/user';
 	import Solvelist from '$lib/components/account/AccountScoreboard.svelte';
 	import { Button } from '$lib/components/ui/button/index.js';
-	import { goto } from '$app/navigation';
-	import {
-		Mail,
-		Users,
-		Pencil,
-		Medal,
-		Calendar
-	} from '@lucide/svelte';
+	import { Skeleton } from '$lib/components/ui/skeleton';
+	import { Mail, Users, Pencil, Medal, Calendar } from '@lucide/svelte';
 	import ErrorMessage from '$lib/components/ui/error-message.svelte';
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import * as Card from '$lib/components/ui/card/index.js';
@@ -22,17 +16,14 @@
 	import { Input } from '$lib/components/ui/input/index.js';
 	import { Label } from '$lib/components/ui/label/index.js';
 	import CountrySelect from '$lib/components/ui/country-select.svelte';
-	import { Separator } from '$lib/components/ui/separator/index.js';
+	import ProfileSkeleton from '$lib/components/ProfileSkeleton.svelte';
 	import GeneratedAvatar from '$lib/components/ui/avatar/generated-avatar.svelte';
-	import RadarChart from '$lib/components/RadarChart.svelte';
-	import CategoryBreakdown from '$lib/components/CategoryBreakdown.svelte';
+	import ProfileDetails from '$lib/components/ProfileDetails.svelte';
 	import CountryFlag from '$lib/components/ui/country-flag.svelte';
 	import { getCountryByIso3 } from '$lib/utils/countries';
 	import { showSuccess, showError } from '$lib/utils/toast';
 	import { formatDateTime24h } from '$lib/utils/formatting';
 	import { siteContent } from '$lib/site-content';
-
-	let activeTab = $state<'overview' | 'solves'>('overview');
 
 	// Derive currentUserId from params/user
 	const currentUserId = $derived.by(() => {
@@ -85,11 +76,10 @@
 
 	const team = $derived(teamQuery.data ?? null);
 
-	const loading = $derived(
-		(currentUserId !== null && !userQuery.isError && (userQuery.isFetching || !userVerboseData)) ||
-			(currentTeamId !== null && !teamQuery.isError && (teamQuery.isFetching || !team))
-	);
-	const teamError = $derived(userQuery.error?.message ?? teamQuery.error?.message ?? null);
+	// A slower team lookup should only block the information that depends on it.
+	const loading = $derived(currentUserId !== null && userQuery.isLoading && !userVerboseData);
+	const teamLoading = $derived(currentTeamId !== null && teamQuery.isLoading && !team);
+	const teamError = $derived(teamQuery.error?.message);
 
 	const isOwnProfile = $derived.by(() => {
 		if (!authState.user || !userVerboseData) return false;
@@ -99,23 +89,18 @@
 		return String(authState.user.id) === String(userVerboseData.id);
 	});
 
-	const solveCount = $derived.by(() => {
-		if (authState.userMode) return userVerboseData?.solves?.length ?? 0;
-		return (
-			team?.solves?.filter((s) => String(s.user_id) === String(userVerboseData?.id)).length ?? 0
-		);
-	});
+	const solves = $derived(
+		authState.userMode
+			? (userVerboseData?.solves ?? [])
+			: (team?.solves?.filter((solve) => String(solve.user_id) === String(userVerboseData?.id)) ??
+					[])
+	);
 
 	const displayBadges = $derived.by(() => {
 		if (authState.userMode && userVerboseData?.badges && userVerboseData.badges.length > 0)
 			return userVerboseData.badges;
 		if (!authState.userMode && team?.badges && team.badges.length > 0) return team.badges;
 		return [];
-	});
-
-	const notStarted = $derived.by(() => {
-		if (!authState.ready || !authState.startTime) return false;
-		return new Date(authState.startTime).getTime() > Date.now();
 	});
 
 	const queryClient = useQueryClient();
@@ -137,8 +122,7 @@
 		try {
 			await updateUser(authState.user.id, editName.trim(), editCountryCode.trim());
 			await loadUser(true);
-			await userQuery.refetch();
-			queryClient.invalidateQueries({ queryKey: ['user'] });
+			await queryClient.invalidateQueries({ queryKey: ['user'] });
 			queryClient.invalidateQueries({ queryKey: ['scoreboard'] });
 			queryClient.invalidateQueries({ queryKey: ['users'] });
 			queryClient.invalidateQueries({ queryKey: ['team'] });
@@ -153,31 +137,35 @@
 </script>
 
 <svelte:head>
-	<title>{userVerboseData?.name ? `${userVerboseData.name} - ` : 'Account - '}{$siteContent.brand.browserTitle}</title>
+	<title
+		>{userVerboseData?.name ? `${userVerboseData.name} - ` : 'Account - '}{$siteContent.brand
+			.browserTitle}</title
+	>
 </svelte:head>
 
 {#if !authState.ready || loading}
-	<div class="mx-auto max-w-5xl space-y-6 px-4 sm:px-6 lg:px-8 py-8">
-		<!-- Skeleton Header -->
-		<div class="space-y-4">
-			<div class="bg-muted h-8 w-48 animate-pulse rounded"></div>
-			<Separator />
-			<div class="flex flex-col items-center justify-center py-12">
-				<Spinner class="mb-4 h-8 w-8" />
-				<p class="text-muted-foreground">Loading profile...</p>
-			</div>
-		</div>
-	</div>
+	<ProfileSkeleton
+		label="Loading profile"
+		own={currentUserId === (authState.userMode ? authState.user?.team_id : authState.user?.id)}
+	/>
 {:else if !currentUserId && !authState.user}
-	<div class="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 py-8">
+	<div class="mx-auto max-w-5xl py-2 sm:py-6">
 		<Card.Root>
 			<Card.Content class="py-10 text-center">
 				<p>You're not signed in.</p>
 			</Card.Content>
 		</Card.Root>
 	</div>
+{:else if userQuery.error && !userVerboseData}
+	<div class="mx-auto max-w-5xl py-2 sm:py-6">
+		<ErrorMessage
+			title="Error loading profile"
+			message={userQuery.error.message}
+			onRetry={() => userQuery.refetch()}
+		/>
+	</div>
 {:else if !userVerboseData}
-	<div class="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 py-8">
+	<div class="mx-auto max-w-5xl py-2 sm:py-6">
 		<Card.Root>
 			<Card.Content class="py-10 text-center">
 				<p>Profile not found.</p>
@@ -185,17 +173,17 @@
 		</Card.Root>
 	</div>
 {:else}
-	<div class="mx-auto max-w-5xl space-y-6 px-4 sm:px-6 lg:px-8 py-8">
+	<div class="content-reveal mx-auto max-w-5xl space-y-6 py-2 sm:py-6">
 		<!-- Hero Card -->
 		<Card.Root
-			class="from-muted/20 to-background overflow-hidden border-0 bg-gradient-to-br shadow-sm"
+			class="overflow-hidden border-0 bg-gradient-to-br from-muted/20 to-background py-0 shadow-sm"
 		>
 			<Card.Content class="p-5 sm:p-6">
-				<div class="flex flex-col items-start gap-6 sm:flex-row sm:items-center">
+				<div class="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:gap-6">
 					<!-- Avatar with Country Badge -->
 					<div class="relative h-20 w-20 shrink-0">
 						<div
-							class="border-background bg-background h-full w-full overflow-hidden rounded-full border-4 shadow-md"
+							class="h-full w-full overflow-hidden rounded-full border-4 border-background bg-background shadow-md"
 						>
 							<GeneratedAvatar seed={userVerboseData?.name ?? 'user'} class="h-full w-full" />
 						</div>
@@ -203,7 +191,7 @@
 							{@const country = getCountryByIso3(userVerboseData.country)}
 							{#if country?.iso2}
 								<div
-									class="absolute -bottom-1 -right-1 h-7 w-7 overflow-hidden rounded-full border-2 border-white shadow-md dark:border-gray-800"
+									class="absolute -right-1 -bottom-1 h-7 w-7 overflow-hidden rounded-full border-2 border-white shadow-md dark:border-gray-800"
 								>
 									<CountryFlag
 										country={country.iso2}
@@ -216,37 +204,44 @@
 						{/if}
 					</div>
 
-					<div class="min-w-0 flex-1 space-y-1.5">
-						<!-- Team and Role Tags above name -->
-						<div class="flex flex-wrap items-center gap-2">
-							{#if !authState.userMode && team}
-								<a
-									href="/team/{team.id}"
-									class="bg-primary/10 hover:bg-primary/15 text-primary inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wider transition-colors"
-								>
-									<Users class="h-3 w-3" />
-									<span>{team.name}</span>
-								</a>
-							{/if}
+					<div
+						class="w-full min-w-0 flex-1 space-y-1.5 wrap-anywhere {isOwnProfile
+							? 'min-h-36 sm:min-h-37'
+							: 'min-h-21 sm:min-h-22'}"
+					>
+						<!-- Keep the role and name in place while the team loads. -->
+						<div class="flex min-w-0 items-center gap-2">
 							{#if userVerboseData?.role}
 								<span
-									class="bg-primary/10 text-primary inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wider"
+									class="inline-flex shrink-0 items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold tracking-wider text-primary uppercase"
 								>
 									{userVerboseData.role}
 								</span>
+							{/if}
+							{#if teamLoading}
+								<Skeleton class="h-5 w-24 rounded-full bg-muted" label="Loading team" />
+							{:else if !authState.userMode && team}
+								<a
+									href="/team/{team.id}"
+									title={team.name}
+									class="inline-flex min-w-0 items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold tracking-wider text-primary uppercase transition-colors hover:bg-primary/15"
+								>
+									<Users class="size-3 shrink-0" />
+									<span class="truncate">{team.name}</span>
+								</a>
 							{/if}
 						</div>
 
 						<!-- Player Name + Pencil Button -->
 						<div class="flex items-center gap-2">
-							<h1 class="truncate text-2xl font-bold sm:text-3xl">
+							<h1 class="min-w-0 text-2xl font-bold sm:text-3xl">
 								{userVerboseData?.name ?? 'Unknown User'}
 							</h1>
 							{#if isOwnProfile}
 								<Button
 									variant="ghost"
 									size="icon"
-									class="h-7 w-7 text-muted-foreground hover:text-foreground shrink-0 cursor-pointer"
+									class="h-7 w-7 shrink-0 cursor-pointer text-muted-foreground hover:text-foreground"
 									onclick={openEditProfile}
 									aria-label="Edit profile"
 								>
@@ -258,7 +253,7 @@
 						<!-- Country (normal row below player name) -->
 						{#if userVerboseData?.country}
 							{@const country = getCountryByIso3(userVerboseData.country)}
-							<div class="text-muted-foreground flex items-center gap-1.5 text-sm">
+							<div class="flex items-center gap-1.5 text-sm text-muted-foreground">
 								{#if country?.iso2}
 									<CountryFlag
 										country={country.iso2}
@@ -273,7 +268,7 @@
 
 						<!-- Email -->
 						{#if userVerboseData?.email}
-							<div class="text-muted-foreground flex items-center gap-1.5 text-sm">
+							<div class="flex items-center gap-1.5 text-sm text-muted-foreground">
 								<Mail class="h-3.5 w-3.5 shrink-0" />
 								<span>{userVerboseData.email}</span>
 							</div>
@@ -281,7 +276,7 @@
 
 						<!-- Joined below email with icon and day -->
 						{#if userVerboseData?.joined_at}
-							<div class="text-muted-foreground flex items-center gap-1.5 text-sm">
+							<div class="flex items-center gap-1.5 text-sm text-muted-foreground">
 								<Calendar class="h-3.5 w-3.5 shrink-0" />
 								<span>{formatDateTime24h(userVerboseData.joined_at)}</span>
 							</div>
@@ -292,7 +287,7 @@
 							<div class="pt-1">
 								<a
 									href="/settings/profile"
-									class="text-primary hover:underline text-xs font-medium inline-flex items-center gap-1"
+									class="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
 								>
 									Change password
 								</a>
@@ -302,37 +297,41 @@
 
 					<!-- Key Stats (Right Side on Desktop) -->
 					<div
-						class="border-border mt-2 flex w-full gap-4 border-t pt-4 sm:mt-0 sm:w-auto sm:gap-8 sm:border-l sm:border-t-0 sm:pl-8 sm:pt-0"
+						class="mt-2 flex w-full justify-between gap-4 border-t border-border pt-4 sm:mt-0 sm:w-auto sm:gap-8 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-8"
 					>
 						<div class="text-center sm:text-right">
-							<p class="text-muted-foreground text-xs font-semibold uppercase tracking-wider">
+							<p class="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
 								Points
 							</p>
-							<p class="font-mono text-2xl font-semibold tabular-nums tracking-tight sm:text-3xl">
+							<p class="font-mono text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">
 								{userVerboseData?.score?.toLocaleString() ?? 0}
 							</p>
 						</div>
 						<div class="text-center sm:text-right">
-							<p class="text-muted-foreground text-xs font-semibold uppercase tracking-wider">
+							<p class="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
 								Solves
 							</p>
-							<p class="font-mono text-2xl font-semibold tabular-nums tracking-tight sm:text-3xl">
-								{solveCount}
-							</p>
+							{#if teamLoading}
+								<Skeleton class="h-8 w-12 bg-muted sm:h-9" />
+							{:else}
+								<p class="font-mono text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">
+									{teamError && !team ? 'N/A' : solves.length}
+								</p>
+							{/if}
 						</div>
 					</div>
 				</div>
 
 				{#if displayBadges.length > 0}
-					<div class="border-border mt-6 flex flex-wrap items-center gap-3 border-t pt-4">
-						<span class="text-muted-foreground text-xs font-semibold uppercase tracking-wider"
+					<div class="mt-6 flex flex-wrap items-center gap-3 border-t border-border pt-4">
+						<span class="text-xs font-semibold tracking-wider text-muted-foreground uppercase"
 							>Badges</span
 						>
 						<div class="flex flex-wrap gap-2">
 							{#each displayBadges as badge}
 								<Tooltip.Root>
 									<Tooltip.Trigger
-										class="bg-primary/10 text-primary inline-flex cursor-help items-center rounded-full px-2.5 py-0.5 text-xs font-medium"
+										class="inline-flex cursor-help items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary"
 									>
 										<Medal class="mr-1 h-3 w-3" />
 										{badge.name}
@@ -348,86 +347,21 @@
 			</Card.Content>
 		</Card.Root>
 
-		<!-- Tabs Control -->
-		<div class="flex justify-center">
-			<div
-				role="tablist"
-				aria-label="Account sections"
-				class="bg-muted text-muted-foreground inline-flex h-10 items-center justify-center gap-1 rounded-lg p-1"
-			>
-				<button
-					type="button"
-					role="tab"
-					aria-selected={activeTab === 'overview'}
-					class="ring-offset-background focus-visible:ring-ring inline-flex items-center justify-center whitespace-nowrap rounded-md px-6 py-1.5 text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 {activeTab ===
-					'overview'
-						? 'bg-background text-foreground shadow-sm'
-						: 'hover:bg-background/50 hover:text-foreground'}"
-					onclick={() => (activeTab = 'overview')}
-				>
-					Overview
-				</button>
-				<button
-					type="button"
-					role="tab"
-					aria-selected={activeTab === 'solves'}
-					class="ring-offset-background focus-visible:ring-ring inline-flex items-center justify-center whitespace-nowrap rounded-md px-6 py-1.5 text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 {activeTab ===
-					'solves'
-						? 'bg-background text-foreground shadow-sm'
-						: 'hover:bg-background/50 hover:text-foreground'}"
-					onclick={() => (activeTab = 'solves')}
-				>
-					Solves
-				</button>
-			</div>
-		</div>
-
-		<!-- Tab Content -->
-		{#if activeTab === 'overview'}
-			<div class="grid gap-4 lg:grid-cols-7">
-				<!-- Radar Chart (Left, 3 cols, or full if not started) -->
-				<Card.Root class="bg-card flex flex-col items-center justify-center border-0 shadow-sm {notStarted ? 'lg:col-span-7' : 'lg:col-span-3'}">
-					<Card.Content class="w-full pt-6">
-						<RadarChart 
-							solves={userVerboseData?.solves} 
-							totalChallenges={userVerboseData?.total_category_challenges} 
-						/>
-					</Card.Content>
-				</Card.Root>
-
-				{#if !notStarted}
-					<!-- Stats and Breakdown Section (Right, 4 cols) -->
-					<div class="flex flex-col gap-4 lg:col-span-4">
-						<CategoryBreakdown
-							solves={userVerboseData?.solves}
-							totalCategoryChallenges={userVerboseData?.total_category_challenges}
-						/>
-					</div>
-				{/if}
-			</div>
-		{:else if activeTab === 'solves'}
-			<Card.Root class="overflow-hidden border-0 shadow-sm">
-				<Card.Content class="p-0">
-					{#if authState.userMode}
-						<Solvelist
-							solves={Array.isArray(userVerboseData?.solves) ? userVerboseData.solves : []}
-						/>
-					{:else if teamError}
-						<ErrorMessage title="Error loading team data" message={teamError} />
-					{:else if !team}
-						<div class="text-muted-foreground p-8 text-center">
-							This user has not joined a team yet.
-						</div>
-					{:else}
-						<Solvelist
-							solves={Array.isArray(team?.solves)
-								? team.solves.filter((s: any) => String(s.user_id) === String(userVerboseData?.id))
-								: []}
-						/>
-					{/if}
-				</Card.Content>
-			</Card.Root>
-		{/if}
+		<ProfileDetails profile={userVerboseData} label="Account sections">
+			{#if teamError && !team}
+				<ErrorMessage
+					title="Error loading team data"
+					message={teamError}
+					onRetry={() => teamQuery.refetch()}
+				/>
+			{:else if !authState.userMode && !team && !teamLoading}
+				<div class="p-8 text-center text-muted-foreground">
+					This user has not joined a team yet.
+				</div>
+			{:else}
+				<Solvelist {solves} loading={teamLoading} />
+			{/if}
+		</ProfileDetails>
 	</div>
 
 	{#if isOwnProfile}
@@ -435,18 +369,12 @@
 			<Dialog.Content class="sm:max-w-[425px]">
 				<Dialog.Header>
 					<Dialog.Title>Edit profile</Dialog.Title>
-					<Dialog.Description>
-						Update your public display name and nationality.
-					</Dialog.Description>
+					<Dialog.Description>Update your public display name and nationality.</Dialog.Description>
 				</Dialog.Header>
 				<div class="space-y-4 py-4">
 					<div class="space-y-2">
 						<Label for="edit-name">Display name</Label>
-						<Input
-							id="edit-name"
-							bind:value={editName}
-							placeholder="Enter your display name"
-						/>
+						<Input id="edit-name" bind:value={editName} placeholder="Enter your display name" />
 					</div>
 					<div class="space-y-2">
 						<Label for="edit-country">Nationality</Label>
@@ -455,10 +383,7 @@
 				</div>
 				<Dialog.Footer>
 					<Button variant="ghost" onclick={() => (editProfileOpen = false)}>Cancel</Button>
-					<Button
-						onclick={handleSaveProfile}
-						disabled={savingProfile || !editName.trim()}
-					>
+					<Button onclick={handleSaveProfile} disabled={savingProfile || !editName.trim()}>
 						{#if savingProfile}
 							<Spinner class="mr-2 h-4 w-4" />
 							Saving...
@@ -471,5 +396,3 @@
 		</Dialog.Root>
 	{/if}
 {/if}
-
-

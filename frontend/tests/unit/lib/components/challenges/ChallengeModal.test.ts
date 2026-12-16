@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import ChallengeModal from '$lib/components/challenges/ChallengeModal.svelte';
 import { toast } from 'svelte-sonner';
+import { getSolves } from '$lib/challenges';
 
 // Mock toast
 vi.mock('svelte-sonner', () => ({
@@ -56,6 +57,36 @@ describe('ChallengeModal Component', () => {
 			writable: true,
 			configurable: true
 		});
+	});
+
+	it('loads solves on demand and can retry a failed request', async () => {
+		const user = userEvent.setup();
+		vi.mocked(getSolves).mockRejectedValueOnce(new Error('Solves unavailable'));
+		renderWithProviders(ChallengeModal, { open: true, challenge: createTestChallenge() });
+		const tab = await screen.findByRole('tab', { name: 'Solves' });
+		expect(getSolves).not.toHaveBeenCalled();
+		await user.click(tab);
+		expect(await screen.findByRole('alert')).toHaveTextContent('Solves unavailable');
+		await user.click(screen.getByRole('button', { name: 'Try again' }));
+		expect(await screen.findByText('No solves yet')).toBeInTheDocument();
+		expect(getSolves).toHaveBeenCalledTimes(2);
+		expect(getSolves).toHaveBeenLastCalledWith(42);
+	});
+
+	it('refreshes the solve list when new solves arrive without changing the selected tab', async () => {
+		const user = userEvent.setup();
+		const { rerender } = renderWithProviders(ChallengeModal, {
+			open: true,
+			challenge: createTestChallenge()
+		});
+		await user.click(await screen.findByRole('tab', { name: 'Solves' }));
+		expect(await screen.findByText('No solves yet')).toBeInTheDocument();
+		vi.mocked(getSolves).mockResolvedValueOnce([
+			{ id: 1, name: 'First team', timestamp: new Date().toISOString() }
+		]);
+		await rerender({ open: true, challenge: createTestChallenge({ solves: 1 }) });
+		expect(await screen.findByRole('link', { name: 'First team' })).toBeInTheDocument();
+		expect(getSolves).toHaveBeenCalledTimes(2);
 	});
 
 	it('renders challenge name and description', async () => {

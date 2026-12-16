@@ -8,35 +8,28 @@
 	import { Tag } from '@lucide/svelte';
 
 	let {
-		filterTags = $bindable([]),
-		allTags = [],
-		size = 'default'
+		filterTags,
+		onChange,
+		allTags = []
 	}: {
 		filterTags: string[];
+		onChange: (tags: string[]) => void;
 		allTags: string[];
-		size?: 'default' | 'sm';
 	} = $props();
 
 	let open = $state(false);
 	let tagSearch = $state('');
 
+	const query = $derived(tagSearch.trim().toLowerCase());
 	const filteredTags = $derived(
-		tagSearch ? allTags.filter((t) => t.toLowerCase().includes(tagSearch.toLowerCase())) : allTags
+		query ? allTags.filter((t) => t.toLowerCase().includes(query)) : allTags
 	);
 
 	function toggleTag(value: string) {
-		const idx = filterTags.indexOf(value);
-		if (idx > -1) {
-			filterTags = filterTags.filter((t) => t !== value);
-		} else {
-			filterTags = [...filterTags, value];
-		}
+		onChange(
+			filterTags.includes(value) ? filterTags.filter((t) => t !== value) : [...filterTags, value]
+		);
 	}
-
-	const btnClass = $derived(
-		size === 'sm' ? 'h-8 w-8' : 'h-9 w-9 md:h-10 md:w-10'
-	);
-	const iconClass = $derived(size === 'sm' ? 'h-3.5 w-3.5' : 'h-4 w-4');
 </script>
 
 <Popover.Root
@@ -54,12 +47,22 @@
 							{...mergeProps(tooltipProps, popoverProps)}
 							variant={filterTags.length > 0 ? 'secondary' : 'outline'}
 							size="icon"
-							class="{btnClass} shrink-0 cursor-pointer"
-							aria-label={filterTags.length > 0 ? `${filterTags.length} tags selected` : 'Filter by tags'}
+							class="relative size-9 shrink-0 md:size-10"
+							aria-label={filterTags.length
+								? `Filter by tags (${filterTags.length} selected)`
+								: 'Filter by tags'}
 							title="Filter by tags"
 							data-testid="filter-by-tags"
 						>
-							<Tag class="{iconClass} shrink-0" aria-hidden="true" />
+							<Tag class="size-4 shrink-0" aria-hidden="true" />
+							{#if filterTags.length}
+								<span
+									aria-hidden="true"
+									class="absolute -top-1.5 -right-1.5 min-w-4 rounded-full bg-primary px-1 text-[10px] leading-4 text-primary-foreground"
+								>
+									{filterTags.length}
+								</span>
+							{/if}
 						</Button>
 					{/snippet}
 				</Popover.Trigger>
@@ -69,21 +72,28 @@
 	</Tooltip.Root>
 	<Popover.Content class="w-[260px] p-1" align="end">
 		<div class="px-2 py-1.5">
-			<Input bind:value={tagSearch} placeholder="Search tags..." class="h-8" />
+			<Input
+				bind:value={tagSearch}
+				aria-label="Search tags"
+				placeholder="Search tags..."
+				class="h-8"
+			/>
 		</div>
 		{#if filteredTags.length === 0}
-			<div class="text-muted-foreground py-6 text-center text-sm">No tags found.</div>
+			<div class="py-6 text-center text-sm text-muted-foreground">No tags found.</div>
 		{:else}
 			<div class="max-h-[300px] overflow-y-auto px-1">
 				{#each filteredTags as item (item)}
-					<button
-						type="button"
-						class="hover:bg-accent hover:text-accent-foreground relative flex w-full cursor-pointer select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none"
-						onclick={() => toggleTag(item)}
+					<label
+						class="flex w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-2 text-sm select-none hover:bg-accent hover:text-accent-foreground"
 					>
-						<Checkbox checked={filterTags.includes(item)} aria-label="Filter by {item}" />
-						<span class="ml-2">{item}</span>
-					</button>
+						<Checkbox
+							checked={filterTags.includes(item)}
+							aria-label="Filter by {item}"
+							onCheckedChange={() => toggleTag(item)}
+						/>
+						<span class="wrap-anywhere">{item}</span>
+					</label>
 				{/each}
 			</div>
 		{/if}

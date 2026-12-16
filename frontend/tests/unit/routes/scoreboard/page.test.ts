@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/svelte';
+import { fireEvent, screen } from '@testing-library/svelte';
 import { renderWithProviders } from '../../render';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import Scoreboard from '../../../../src/routes/scoreboard/+page.svelte';
@@ -43,6 +43,34 @@ describe('Scoreboard Page', () => {
 		expect(screen.queryByText('Starting soon')).not.toBeInTheDocument();
 	});
 
+	it('keeps the rankings visible while retrying unavailable score history', async () => {
+		const refetch = vi.fn();
+		vi.mocked(createQuery)
+			.mockReturnValueOnce({
+				data: { data: [{ id: 1, name: 'Team One', score: 100 }] },
+				isLoading: false
+			} as any)
+			.mockReturnValueOnce({ error: new Error('Try later'), refetch } as any);
+		renderWithProviders(Scoreboard);
+		expect(screen.getByText('Score history unavailable')).toBeInTheDocument();
+		expect(screen.getByText('Team One')).toBeInTheDocument();
+		expect(screen.getByText('100 pts')).toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+		expect(refetch).toHaveBeenCalledOnce();
+	});
+
+	it('does not hide the history panel if fetching the rankings fails', async () => {
+		const refetch = vi.fn();
+		vi.mocked(createQuery)
+			.mockReturnValueOnce({ error: new Error('Unavailable'), refetch } as any)
+			.mockReturnValueOnce({ isLoading: true } as any);
+		renderWithProviders(Scoreboard);
+		expect(screen.getByRole('status', { name: 'Loading score history' })).toBeInTheDocument();
+		expect(screen.getByRole('alert')).toHaveTextContent('Error loading scoreboard');
+		await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+		expect(refetch).toHaveBeenCalledOnce();
+	});
+
 	it('renders scoreboard rows with correct country mapping', async () => {
 		const mockTeams = [
 			{ id: 1, name: 'Team One', score: 1000, country: 'USA' },
@@ -62,10 +90,10 @@ describe('Scoreboard Page', () => {
 		expect(screen.getByText('1,000 pts')).toBeInTheDocument();
 		expect(screen.getByText('Team Two')).toBeInTheDocument();
 		expect(screen.getByText('800 pts')).toBeInTheDocument();
-        
-        // Check if USA and ITA are mapped correctly via their ISO3 codes
-        // The component uses getCountryIso2 which I optimized
-        expect(screen.getByText('USA')).toBeInTheDocument();
-        expect(screen.getByText('ITA')).toBeInTheDocument();
+
+		// Check if USA and ITA are mapped correctly via their ISO3 codes
+		// The component uses getCountryIso2 which I optimized
+		expect(screen.getByText('USA')).toBeInTheDocument();
+		expect(screen.getByText('ITA')).toBeInTheDocument();
 	});
 });

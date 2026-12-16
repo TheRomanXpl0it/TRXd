@@ -1,105 +1,139 @@
 <script lang="ts">
-	import { onMount, onDestroy } from 'svelte';
-	import type * as monaco from 'monaco-editor/esm/vs/editor/editor.api';
-	type Monaco = typeof monaco;
-	type Editor = monaco.editor.IStandaloneCodeEditor;
+	import { onMount } from 'svelte';
+	import { mode } from 'mode-watcher';
+	import { Skeleton } from '$lib/components/ui/skeleton';
+	import type { editor as Monaco } from 'monaco-editor/esm/vs/editor/editor.api';
 
 	let {
 		value = $bindable(''),
 		language = 'yaml',
-		onChange = undefined as ((value: string) => void) | undefined,
+		ariaLabel = 'Code editor',
+		onChange,
 		class: className = ''
+	}: {
+		value?: string;
+		language?: string;
+		ariaLabel?: string;
+		onChange?: (value: string) => void;
+		class?: string;
 	} = $props();
 
-	let editorContainer: HTMLDivElement;
-	let editor: Editor | null = null;
-	let isUpdatingFromProp = false;
-	let monacoLib: Monaco | null = null;
+	let container: HTMLDivElement = $state()!;
+	let editor = $state.raw<Monaco.IStandaloneCodeEditor>();
+	let api: typeof Monaco;
+	let loadingFailed = $state(false);
+	let updating = false;
+	const theme = $derived(mode.current === 'dark' ? 'trxd-dark' : 'trxd-light');
 
-	// Detect dark mode
-	function isDarkMode(): boolean {
-		if (typeof document === 'undefined') return false;
-		return document.documentElement.classList.contains('dark');
+	function notifyChange(next: string) {
+		value = next;
+		onChange?.(next);
 	}
 
-	let observer: MutationObserver | null = null;
+	onMount(() => {
+		let disposed = false;
+		let subscription: { dispose(): void } | undefined;
 
-	onMount(async () => {
-		if (!editorContainer) return;
-
-		const [monacoApi] = await Promise.all([
-			import('monaco-editor/esm/vs/editor/editor.api'),
-			import('monaco-editor/esm/vs/basic-languages/yaml/yaml.contribution')
-		]);
-		monacoLib = monacoApi;
-
-		editor = monacoLib.editor.create(editorContainer, {
-			value: value || '',
-			language,
-			theme: isDarkMode() ? 'vs-dark' : 'vs',
-			automaticLayout: true,
-			minimap: { enabled: false },
-			scrollBeyondLastLine: false,
-			lineNumbers: 'on',
-			renderWhitespace: 'selection',
-			tabSize: 2,
-			insertSpaces: true,
-			wordWrap: 'on'
-		});
-
-		editor.onDidChangeModelContent(() => {
-			if (!editor || isUpdatingFromProp) return;
-
-			const newValue = editor.getValue();
-			value = newValue;
-
-			if (onChange) {
-				onChange(newValue);
-			}
-		});
-
-		// Watch for theme changes
-		observer = new MutationObserver(() => {
-			if (editor) {
-				monacoLib?.editor.setTheme(isDarkMode() ? 'vs-dark' : 'vs');
-			}
-		});
-
-		observer.observe(document.documentElement, {
-			attributes: true,
-			attributeFilter: ['class']
-		});
-	});
-
-	$effect(() => {
-		if (!editor || !monacoLib) return;
-		const model = editor.getModel();
-		if (model && language) {
-			monacoLib.editor.setModelLanguage(model, language);
-		}
-	});
-
-	$effect(() => {
-		if (!editor || !monacoLib) return;
-		if (value === undefined || value === null) return;
-
-		const currentValue = editor.getValue();
-		if (currentValue !== value) {
-			isUpdatingFromProp = true;
+		async function initialize() {
 			try {
-				editor.setValue(value);
-			} finally {
-				isUpdatingFromProp = false;
+				const monaco = await import('$lib/monaco');
+				if (disposed) return;
+				api = monaco.editor;
+				const instance = api.create(container, {
+					value,
+					language,
+					theme,
+					ariaLabel,
+					automaticLayout: true,
+					minimap: { enabled: false },
+					scrollBeyondLastLine: false,
+					lineNumbersMinChars: 3,
+					lineDecorationsWidth: 14,
+					overviewRulerLanes: 0,
+					hideCursorInOverviewRuler: true,
+					renderLineHighlight: 'all',
+					renderWhitespace: 'selection',
+					padding: { top: 12, bottom: 12 },
+					fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+					fontSize: 14,
+					lineHeight: 22,
+					detectIndentation: false,
+					tabSize: 2,
+					insertSpaces: true,
+					wordWrap: 'on',
+					scrollbar: {
+						verticalScrollbarSize: 8,
+						handleMouseWheel: true,
+						alwaysConsumeMouseWheel: false
+					}
+				});
+
+				editor = instance;
+				subscription = instance.onDidChangeModelContent(() => {
+					if (!updating) notifyChange(instance.getValue());
+				});
+			} catch {
+				if (!disposed) loadingFailed = true;
 			}
 		}
+
+		void initialize();
+		return () => {
+			disposed = true;
+			subscription?.dispose();
+			editor?.dispose();
+		};
 	});
 
-	onDestroy(() => {
-		observer?.disconnect();
-		if (editor) {
-			editor.dispose();
+	$effect(() => {
+		if (editor) api.setTheme(theme);
+	});
+
+	$effect(() => {
+		const model = editor?.getModel();
+		if (model && model.getLanguageId() !== language) api.setModelLanguage(model, language);
+	});
+
+	$effect(() => {
+		if (!editor || editor.getValue() === value) return;
+		updating = true;
+		try {
+			editor.setValue(value);
+		} finally {
+			updating = false;
 		}
 	});
 </script>
 
-<div bind:this={editorContainer} class="{className} min-h-45 rounded border"></div>
+<div
+	class="relative min-h-45 overflow-hidden rounded-md border border-input bg-zinc-50 shadow-xs transition-shadow focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-zinc-950 {className}"
+>
+	{#if loadingFailed}
+		<div class="flex h-full flex-col">
+			<p role="status" class="border-b px-3 py-2 text-sm text-muted-foreground">
+				Monaco could not load. You can still edit the text below.
+			</p>
+			<textarea
+				aria-label={ariaLabel}
+				class="min-h-0 flex-1 resize-none p-3 font-mono text-sm outline-none"
+				spellcheck="false"
+				{value}
+				oninput={(event) => notifyChange(event.currentTarget.value)}
+			></textarea>
+		</div>
+	{:else}
+		<div bind:this={container} class="absolute inset-0" class:content-reveal={!!editor}></div>
+		{#if !editor}
+			<div role="status" aria-label="Loading editor" class="absolute inset-0 flex gap-4 py-3">
+				<div class="w-12 space-y-3 border-r px-4 pt-1">
+					{#each Array(6) as _}<Skeleton class="ml-auto size-2.5" />{/each}
+				</div>
+				<div class="min-w-0 flex-1 space-y-3 pt-1">
+					{#each ['w-1/5', 'ml-4 w-1/4', 'ml-8 w-2/5', 'ml-8 w-1/3', 'ml-12 w-1/2', 'ml-8 w-1/4'] as indent}
+						<Skeleton class="h-2.5 {indent}" />
+					{/each}
+				</div>
+			</div>
+		{/if}
+	{/if}
+</div>

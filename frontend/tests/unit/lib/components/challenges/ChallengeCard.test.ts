@@ -22,6 +22,17 @@ describe('ChallengeCard Component', () => {
 		vi.clearAllMocks();
 	});
 
+	it('announces solved status and uses the singular solve label', () => {
+		renderWithProviders(ChallengeCard, {
+			challenge: makeChallenge({ solved: true, solves: 1 }),
+			onclick: vi.fn()
+		});
+		expect(
+			screen.getByRole('button', { name: 'View details for Test Challenge, solved' })
+		).toBeInTheDocument();
+		expect(screen.getByText('1 solve')).toBeInTheDocument();
+	});
+
 	it('renders challenge name and points in grid view', () => {
 		const challenge = makeChallenge({ name: 'Test Challenge', points: 250 });
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import LoadingRows from '$lib/components/LoadingRows.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
@@ -107,10 +108,10 @@
 </svelte:head>
 
 <div class="space-y-6">
-	<div class="flex items-center justify-between">
+	<div class="flex flex-wrap items-center justify-between gap-3">
 		<div>
 			<h1 class="text-3xl font-bold tracking-tight">Categories</h1>
-			<p class="text-muted-foreground mt-1">Manage challenge categories for the platform</p>
+			<p class="mt-1 text-muted-foreground">Manage challenge categories for the platform</p>
 		</div>
 		<Button variant="outline" size="sm" onclick={loadCategories} disabled={loading}>
 			<RefreshCw class="mr-2 h-4 w-4 {loading ? 'animate-spin' : ''}" />
@@ -119,23 +120,23 @@
 	</div>
 
 	<Card.Root>
-		<Card.Header class="pb-3">
+		<Card.Header>
 			<Card.Title class="text-lg">Add new category</Card.Title>
 			<Card.Description>Create a new category for challenges</Card.Description>
 		</Card.Header>
 		<Card.Content>
 			<form onsubmit={handleCreate} class="flex max-w-md items-center gap-3">
-				<div class="grid flex-1 gap-1.5">
+				<div class="min-w-0 flex-1">
 					<Label for="name" class="sr-only">Category Name</Label>
 					<Input
 						id="name"
-						placeholder="e.g. Pwn, Web, Crypto"
+						placeholder="e.g. Crypto"
 						bind:value={categoryName}
 						disabled={creating}
 						class="h-9"
 					/>
 				</div>
-				<Button type="submit" size="sm" disabled={creating || !categoryName.trim()} class="shrink-0 gap-1.5">
+				<Button type="submit" disabled={creating || !categoryName.trim()} class="shrink-0 gap-1.5">
 					{#if creating}
 						<Spinner class="h-4 w-4" />
 						Adding...
@@ -148,61 +149,73 @@
 		</Card.Content>
 	</Card.Root>
 
-	{#if loading && categories.length === 0}
-		<div class="flex flex-col items-center justify-center py-12">
-			<Spinner class="mb-4 h-8 w-8" />
-			<p class="text-muted-foreground">Loading categories...</p>
-		</div>
-	{:else if error && categories.length === 0}
+	{#if error && categories.length === 0}
 		<div class="rounded-lg border border-destructive/20 bg-destructive/10 p-4 text-destructive">
 			<p class="font-semibold">Error loading categories</p>
 			<p class="text-sm">{error}</p>
 		</div>
-	{:else if categories.length === 0}
-		<Card.Root class="p-8 text-center text-muted-foreground">No categories found.</Card.Root>
 	{:else}
-		<Card.Root class="overflow-hidden border-0 shadow-sm">
+		<Card.Root class="content-reveal overflow-hidden border-0 shadow-sm">
 			<Card.Content class="p-0">
 				<div class="w-full overflow-x-auto">
-					<Table.Root>
+					<Table.Root class="table-fixed" aria-busy={loading}>
 						<Table.Header class="bg-transparent [&_tr]:border-b-0">
 							<Table.Row class="border-none hover:bg-transparent">
 								<Table.Head
-									class="text-muted-foreground/70 h-8 py-1 pl-4 text-[10px] font-bold uppercase tracking-wider"
+									class="h-8 py-1 pl-4 text-[10px] font-bold tracking-wider text-muted-foreground/70 uppercase"
 									>Name</Table.Head
 								>
 								<Table.Head
-									class="text-muted-foreground/70 h-8 py-1 pr-4 text-right text-[10px] font-bold uppercase tracking-wider"
+									class="h-8 w-28 py-1 pr-4 text-right text-[10px] font-bold tracking-wider text-muted-foreground/70 uppercase"
 									>Actions</Table.Head
 								>
 							</Table.Row>
 						</Table.Header>
 						<Table.Body>
-							{#each categories as name (name)}
-								<Table.Row class="hover:bg-muted/30 group border-none transition-colors">
-									<Table.Cell class="py-1 pl-4 font-bold">{name}</Table.Cell>
-									<Table.Cell class="space-x-1 whitespace-nowrap py-1 pr-4 text-right">
-										<Button
-											variant="ghost"
-											size="icon"
-											class="text-muted-foreground hover:text-primary h-7 w-7 transition-colors"
-											onclick={() => openRename(name)}
-											aria-label={`Rename ${name}`}
-										>
-											<Pencil class="h-3.5 w-3.5" />
-										</Button>
-										<Button
-											variant="ghost"
-											size="icon"
-											class="text-muted-foreground hover:text-destructive h-7 w-7 transition-colors"
-											onclick={() => handleDelete(name)}
-											aria-label={`Delete ${name}`}
-										>
-											<Trash2 class="h-3.5 w-3.5" />
-										</Button>
-									</Table.Cell>
+							{#if loading && !categories.length}
+								<LoadingRows
+									label="Loading categories"
+									columns={['text', 'actions']}
+									height="h-9"
+									rows={4}
+								/>
+							{:else if !categories.length}
+								<Table.Row class="hover:bg-transparent">
+									<Table.Cell
+										colspan={2}
+										class="h-36 text-center whitespace-normal text-muted-foreground"
+										>No categories found.</Table.Cell
+									>
 								</Table.Row>
-							{/each}
+							{:else}
+								{#each categories as name (name)}
+									<Table.Row class="group border-none transition-colors hover:bg-muted/30">
+										<Table.Cell class="py-1 pl-4 font-bold wrap-anywhere whitespace-normal"
+											>{name}</Table.Cell
+										>
+										<Table.Cell class="space-x-1 py-1 pr-4 text-right whitespace-nowrap">
+											<Button
+												variant="ghost"
+												size="icon"
+												class="h-7 w-7 text-muted-foreground transition-colors hover:text-primary"
+												onclick={() => openRename(name)}
+												aria-label={`Rename ${name}`}
+											>
+												<Pencil class="h-3.5 w-3.5" />
+											</Button>
+											<Button
+												variant="ghost"
+												size="icon"
+												class="h-7 w-7 text-muted-foreground transition-colors hover:text-destructive"
+												onclick={() => handleDelete(name)}
+												aria-label={`Delete ${name}`}
+											>
+												<Trash2 class="h-3.5 w-3.5" />
+											</Button>
+										</Table.Cell>
+									</Table.Row>
+								{/each}
+							{/if}
 						</Table.Body>
 					</Table.Root>
 				</div>
@@ -217,7 +230,9 @@
 			<Dialog.Header>
 				<Dialog.Title>Rename category</Dialog.Title>
 				<Dialog.Description>
-					Enter a new name for category <span class="text-foreground font-semibold">{renameOriginal}</span>.
+					Enter a new name for category <span class="font-semibold text-foreground"
+						>{renameOriginal}</span
+					>.
 				</Dialog.Description>
 			</Dialog.Header>
 			<div class="py-4">

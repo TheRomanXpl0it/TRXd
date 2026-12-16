@@ -1,14 +1,13 @@
 <script lang="ts">
 	import * as Table from '$lib/components/ui/table/index.js';
-	import * as Pagination from '$lib/components/ui/pagination/index.js';
+	import TablePagination from '$lib/components/TablePagination.svelte';
 	import * as Card from '$lib/components/ui/card/index.js';
-	import { Skeleton } from '$lib/components/ui/skeleton/index.js';
+	import LoadingRows from '$lib/components/LoadingRows.svelte';
 	import ErrorMessage from '$lib/components/ui/error-message.svelte';
 	import EmptyState from '$lib/components/ui/empty-state.svelte';
 	import GeneratedAvatar from '$lib/components/ui/avatar/generated-avatar.svelte';
 	import CountryFlag from '$lib/components/ui/country-flag.svelte';
 	import { getCountryByIso3 } from '$lib/utils/countries';
-	import { truncateText } from '$lib/utils/formatting';
 	import { Globe } from '@lucide/svelte';
 
 	let {
@@ -16,6 +15,7 @@
 		loading = false,
 		error = null,
 		errorTitle,
+		onRetry,
 		entityLabel,
 		hrefPrefix,
 		showRole = false,
@@ -24,13 +24,13 @@
 		emptyDescription,
 		count = 0,
 		perPage = 20,
-		currentPage = 1,
-		onPageChange
+		currentPage = 1
 	}: {
 		rows: any[];
 		loading: boolean;
 		error: string | null;
 		errorTitle: string;
+		onRetry?: () => void;
 		entityLabel: string;
 		hrefPrefix: string;
 		showRole?: boolean;
@@ -40,7 +40,6 @@
 		count: number;
 		perPage: number;
 		currentPage: number;
-		onPageChange: (page: number) => void;
 	} = $props();
 
 	function getRoleBadgeVariant(role: string): string {
@@ -58,57 +57,63 @@
 	}
 </script>
 
-<div class="mx-auto max-w-5xl space-y-6 py-8">
+<div class="mx-auto max-w-5xl space-y-4 py-2 sm:space-y-6 sm:py-6">
 	{#if error}
-		<ErrorMessage title={errorTitle} message={error} />
-	{:else}
-		<Card.Root id="directory-table" class="overflow-hidden border-0 shadow-sm">
+		<ErrorMessage title={errorTitle} message={error} {onRetry} />
+	{/if}
+	{#if !error || rows.length}
+		<Card.Root
+			id="directory-table"
+			class="content-reveal overflow-hidden border-border/60 py-3 shadow-sm sm:py-5"
+		>
 			<Card.Content class="p-0">
-				<div class="relative mx-4 overflow-auto sm:mx-6">
-					<Table.Root>
-						<Table.Header class="bg-transparent [&_tr]:border-b-0">
-							<Table.Row class="hover:bg-transparent">
+				<div class="relative mx-2 overflow-auto sm:mx-4 md:mx-6">
+					<Table.Root class="max-md:block md:table-fixed" aria-busy={loading}>
+						<Table.Header class="bg-transparent max-md:block [&_tr]:border-b-0">
+							<Table.Row
+								class="hover:bg-transparent max-md:flex max-md:items-center max-md:justify-between max-md:[&>th]:h-auto max-md:[&>th]:py-2"
+							>
 								<Table.Head
-									class="text-muted-foreground/70 w-[300px] bg-transparent text-[10px] font-bold uppercase tracking-wider"
+									class="bg-transparent text-[10px] font-bold tracking-wider text-muted-foreground uppercase md:w-2/5"
 								>
 									{entityLabel}
 								</Table.Head>
 								<Table.Head
-									class="text-muted-foreground/70 w-[200px] bg-transparent text-[10px] font-bold uppercase tracking-wider"
+									class="bg-transparent text-[10px] font-bold tracking-wider text-muted-foreground uppercase max-md:sr-only md:w-1/4"
 								>
 									Country
 								</Table.Head>
 								{#if showRole}
 									<Table.Head
-										class="text-muted-foreground/70 bg-transparent text-[10px] font-bold uppercase tracking-wider"
+										class="bg-transparent text-[10px] font-bold tracking-wider text-muted-foreground uppercase max-md:sr-only"
 									>
 										Role
 									</Table.Head>
 								{/if}
 								<Table.Head
-									class="text-muted-foreground/70 bg-transparent text-right text-[10px] font-bold uppercase tracking-wider"
+									class="bg-transparent text-right text-[10px] font-bold tracking-wider text-muted-foreground uppercase"
 								>
 									Score
 								</Table.Head>
 							</Table.Row>
 						</Table.Header>
-						<Table.Body>
-							{#if loading && rows.length === 0}
-								{#each Array(5) as _}
-									<Table.Row>
-										<Table.Cell><Skeleton class="h-4 w-[150px]" /></Table.Cell>
-										<Table.Cell><Skeleton class="h-5 w-[100px]" /></Table.Cell>
-										{#if showRole}
-											<Table.Cell><Skeleton class="h-6 w-[80px] rounded-full" /></Table.Cell>
-										{/if}
-										<Table.Cell class="text-right">
-											<Skeleton class="ml-auto h-4 w-[50px]" />
-										</Table.Cell>
-									</Table.Row>
-								{/each}
+						<Table.Body class="max-md:block">
+							{#if loading && !rows.length}
+								<LoadingRows
+									label={`Loading ${entityLabel.toLowerCase()}s`}
+									layout="directory"
+									columns={showRole
+										? ['avatar', 'text', 'badge', 'number']
+										: ['avatar', 'text', 'number']}
+									height="h-14"
+									rows={4}
+								/>
 							{:else if rows.length === 0}
-								<Table.Row>
-									<Table.Cell colspan={showRole ? 4 : 3} class="h-[300px] text-center">
+								<Table.Row class="hover:bg-transparent max-md:block">
+									<Table.Cell
+										colspan={showRole ? 4 : 3}
+										class="h-56 py-0 text-center whitespace-normal max-md:flex max-md:h-auto max-md:min-h-64 max-md:items-center max-md:justify-center"
+									>
 										<EmptyState
 											icon={emptyIcon}
 											title={emptyTitle}
@@ -118,29 +123,36 @@
 								</Table.Row>
 							{:else}
 								{#each rows as row (row.id)}
-									<Table.Row class="hover:bg-muted/50 border-b-0 transition-colors">
-										<Table.Cell class="py-3">
+									<Table.Row
+										class="hover:bg-muted/50 max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-center max-md:py-3 md:border-b-0"
+									>
+										<Table.Cell class="min-w-0 py-0 md:py-3">
 											<a
 												href={`${hrefPrefix}${row.id}`}
-												class="decoration-primary/50 flex items-center gap-3 underline-offset-4 hover:underline"
+												class="flex min-w-0 items-center gap-2 decoration-primary/50 underline-offset-4 hover:underline md:gap-3"
 											>
 												<div
-													class="border-border h-8 w-8 shrink-0 overflow-hidden rounded-full border"
+													class="h-8 w-8 shrink-0 overflow-hidden rounded-full border border-border"
 												>
 													<GeneratedAvatar seed={row.name} size={32} class="h-full w-full" />
 												</div>
-												<span class="text-foreground font-semibold">
-													{truncateText(row.name)}
+												<span
+													class="min-w-0 font-semibold wrap-anywhere whitespace-normal text-foreground"
+													title={row.name}
+												>
+													{row.name}
 												</span>
 											</a>
 										</Table.Cell>
 
-										<Table.Cell>
+										<Table.Cell
+											class="min-w-0 whitespace-normal text-muted-foreground max-md:col-start-1 max-md:row-start-2 max-md:py-0 max-md:pl-12 max-md:text-xs"
+										>
 											{#if row.country}
 												{@const country = getCountryByIso3(row.country)}
 												<div class="flex items-center gap-2">
 													<div
-														class="bg-background relative flex h-6 w-8 shrink-0 items-center justify-center overflow-hidden rounded border shadow-sm"
+														class="relative flex h-3.5 w-5 shrink-0 items-center justify-center overflow-hidden rounded border bg-background shadow-sm md:h-6 md:w-8"
 													>
 														{#if country?.iso2}
 															<CountryFlag
@@ -150,20 +162,22 @@
 																class="h-full w-full object-cover"
 															/>
 														{:else}
-															<Globe class="text-muted-foreground h-4 w-4" />
+															<Globe class="h-4 w-4 text-muted-foreground" />
 														{/if}
 													</div>
-													<span class="text-foreground text-sm font-medium">
+													<span class="font-medium wrap-anywhere md:text-foreground">
 														{country?.label ?? row.country}
 													</span>
 												</div>
 											{:else}
-												<span class="text-muted-foreground text-sm italic">Not specified</span>
+												<span class="text-muted-foreground italic">Not specified</span>
 											{/if}
 										</Table.Cell>
 
 										{#if showRole}
-											<Table.Cell>
+											<Table.Cell
+												class="max-md:col-start-2 max-md:row-start-2 max-md:py-0 max-md:text-right"
+											>
 												<span
 													class={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${getRoleBadgeVariant(row.role)}`}
 												>
@@ -172,9 +186,11 @@
 											</Table.Cell>
 										{/if}
 
-										<Table.Cell class="text-right">
+										<Table.Cell
+											class="text-right max-md:col-start-2 max-md:row-start-1 max-md:py-0"
+										>
 											<div
-												class="font-mono text-sm font-medium tabular-nums leading-none tracking-tight"
+												class="font-mono text-xs leading-none font-semibold tracking-tight tabular-nums sm:text-sm"
 											>
 												{row.score?.toLocaleString() ?? 0} pts
 											</div>
@@ -188,47 +204,6 @@
 			</Card.Content>
 		</Card.Root>
 
-		{#if count > perPage}
-			<Pagination.Root
-				{count}
-				{perPage}
-				page={currentPage}
-				{onPageChange}
-				siblingCount={1}
-				class="mt-4"
-			>
-				{#snippet children({ pages, currentPage: pageNum })}
-					<div class="flex w-full justify-center overflow-x-auto py-4" id="pagination-controls">
-						<Pagination.Content class="gap-4">
-							<Pagination.Item class="mx-2">
-								<Pagination.PrevButton class="h-9 w-9 cursor-pointer" />
-							</Pagination.Item>
-
-							{#each pages as page (page.key)}
-								{#if page.type === 'ellipsis'}
-									<Pagination.Item>
-										<Pagination.Ellipsis />
-									</Pagination.Item>
-								{:else}
-									<Pagination.Item>
-										<Pagination.Link
-											{page}
-											isActive={pageNum === page.value}
-											class="data-[selected]:bg-foreground data-[selected]:text-background h-9 w-9 cursor-pointer transition-all data-[selected]:shadow-md"
-										>
-											{page.value}
-										</Pagination.Link>
-									</Pagination.Item>
-								{/if}
-							{/each}
-
-							<Pagination.Item class="mx-2">
-								<Pagination.NextButton class="h-9 w-9 cursor-pointer" />
-							</Pagination.Item>
-						</Pagination.Content>
-					</div>
-				{/snippet}
-			</Pagination.Root>
-		{/if}
+		<TablePagination {count} {perPage} {currentPage} tableId="directory-table" />
 	{/if}
 </div>

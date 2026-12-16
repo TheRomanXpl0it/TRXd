@@ -1,7 +1,7 @@
 <script lang="ts">
 	import SolvesTable from '$lib/components/SolvesTable.svelte';
 
-	let { solves }: { solves: any[] | undefined } = $props();
+	let { solves, loading = false }: { solves: any[] | undefined; loading?: boolean } = $props();
 </script>
 
-<SolvesTable solves={Array.isArray(solves) ? solves : []} />
+<SolvesTable solves={Array.isArray(solves) ? solves : []} {loading} />

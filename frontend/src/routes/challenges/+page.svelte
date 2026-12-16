@@ -2,11 +2,16 @@
 	import { toast } from 'svelte-sonner';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/stores';
-	import { getChallenges, groupByCategory, updateChallengeOrder } from '$lib/challenges';
+	import {
+		getChallenges,
+		groupByCategory,
+		moveChallenge,
+		updateChallengeOrder
+	} from '$lib/challenges';
 	import { authState, loadUser } from '$lib/stores/auth';
 	import { untrack } from 'svelte';
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
-	import { getConfigs } from '$lib/config';
+	import { ChallengeReorder, getFixedChallengeOrder } from '$lib/utils/challenge-order.svelte';
 	import { showSuccess, showError } from '$lib/utils/toast';
 
 	import ChallengeFilters from '$lib/components/challenges/ChallengeFilters.svelte';
@@ -15,15 +20,15 @@
 	import WaitingPage from '$lib/components/challenges/WaitingPage.svelte';
 	import { Users, ChevronDown, Ellipsis } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button/index.js';
+	import { Skeleton } from '$lib/components/ui/skeleton';
+	import ErrorMessage from '$lib/components/ui/error-message.svelte';
 	import type { Challenge } from '$lib/types';
 
-	import SidebarChallengeView from '$lib/components/challenges/SidebarChallengeView.svelte';
-
 	import { uiStore } from '$lib/stores/ui.svelte';
+	import { challengeFilter, searchableTags } from '$lib/utils/challenge-filter';
 	import { siteContent } from '$lib/site-content';
 
-	// Use uiStore for reactive view preference
-	const challengeView = $derived(uiStore.challengeView);
+	const cardGrid = 'grid grid-cols-1 gap-4 pt-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4';
 
 	// 1. Basic Auth Deriveds
 	const isAdmin = $derived(authState.user?.role === 'Admin' || authState.user?.role === 'Author');
@@ -31,25 +36,17 @@
 	let fixedOrderEnabled = $state(false);
 	const queryClient = useQueryClient();
 
-	async function loadFixedOrderConfig() {
-		if (!isFullAdmin) return;
-		try {
-			const confs = await getConfigs();
-			const fixedConf = Array.isArray(confs)
-				? confs.find((c: any) => c.key === 'chall-fixed-order')
-				: null;
-			fixedOrderEnabled = fixedConf?.value === true || fixedConf?.value === 'true';
-		} catch {
-			fixedOrderEnabled = false;
-		}
-	}
-
 	$effect(() => {
-		if (isFullAdmin) {
-			loadFixedOrderConfig();
-		} else {
-			fixedOrderEnabled = false;
-		}
+		fixedOrderEnabled = false;
+		if (!isFullAdmin) return;
+		let current = true;
+		void getFixedChallengeOrder().then((enabled) => {
+			// A missing setting still leaves a correctly ordered API list.
+			if (current) fixedOrderEnabled = enabled ?? false;
+		});
+		return () => {
+			current = false;
+		};
 	});
 	let selectedId = $state<number | null>(null);
 	let countdownEnds: Record<string, number> = $state({});
@@ -70,7 +67,6 @@
 	);
 
 	let search = $state('');
-	let debouncedSearch = $state('');
 	let filterTags = $state<string[]>([]);
 	let showHidden = $state(true);
 	let openModal = $state(false);
@@ -84,50 +80,16 @@
 	}));
 
 	const challenges = $derived((challengesQuery.data as Challenge[]) ?? ([] as Challenge[]));
+	const selectedChallenge = $derived(
+		selectedId === null ? undefined : challenges.find((c) => c.id === selectedId)
+	);
 	const loading = $derived(challengesQuery.isLoading);
 	const error = $derived(challengesQuery.error?.message);
-	const searchableTags = (challenge: Challenge) =>
-		isAdmin ? [...(challenge.tags ?? []), ...(challenge.author_tags ?? [])] : (challenge.tags ?? []);
-
-	const filteredChallenges = $derived.by(() => {
-		let list = [...challenges];
-
-		if (challengeView === 'sidebar') {
-			return list;
-		}
-
-		if (isAdmin && !showHidden) {
-			list = list.filter((c) => !c.hidden);
-		}
-
-		if (debouncedSearch) {
-			const s = debouncedSearch.toLowerCase();
-			list = list.filter(
-				(c) =>
-					c.name.toLowerCase().includes(s) ||
-					(c.category ?? '').toLowerCase().includes(s) ||
-					searchableTags(c).some((tag) => tag.toLowerCase().includes(s))
-			);
-		}
-
-		if (filterTags.length > 0) {
-			list = list.filter((c) => searchableTags(c).some((tag) => filterTags.includes(tag)));
-		}
-
-		return list;
-	});
-
 	const allTags = $derived(
-		Array.from(new Set(challenges.flatMap(searchableTags))).sort((a, b) => a.localeCompare(b))
+		Array.from(new Set(challenges.flatMap((c) => searchableTags(c, isAdmin)))).sort((a, b) =>
+			a.localeCompare(b)
+		)
 	);
-
-	$effect(() => {
-		const q = search;
-		const t = setTimeout(() => {
-			debouncedSearch = q;
-		}, 300);
-		return () => clearTimeout(t);
-	});
 
 	$effect(() => {
 		const id = setInterval(() => {
@@ -193,114 +155,44 @@
 		if (err.message?.toLowerCase().includes('team')) {
 			toast.error(err.message);
 			goto('/team');
+		} else if (challenges.length) {
+			toast.error('Could not refresh challenges. Showing the last available list.', {
+				id: 'challenge-refresh',
+				action: { label: 'Retry', onClick: () => void challengesQuery.refetch() }
+			});
 		}
 	});
 
+	let isReordering = $state(false);
 	const canDragReorder = $derived(
-		isFullAdmin &&
-		fixedOrderEnabled &&
-		challengeView !== 'sidebar' &&
-		!debouncedSearch &&
-		filterTags.length === 0
+		isFullAdmin && fixedOrderEnabled && !search.trim() && showHidden && filterTags.length === 0
 	);
 
+	// Group before filtering so removing a matching card cannot move its category.
+	const orderedGroups = $derived(groupByCategory(challenges, isFullAdmin && fixedOrderEnabled));
 	const grouped = $derived.by(() => {
-		const raw = groupByCategory(filteredChallenges);
-		if (isFullAdmin && fixedOrderEnabled) {
-			return raw.map(([cat, items]) => [
-				cat,
-				items.slice().sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
-			] as [string, Challenge[]]);
-		}
-		return raw;
+		const matches = challengeFilter(search, filterTags, showHidden, isAdmin);
+		return orderedGroups
+			.map(([category, items]): [string, Challenge[]] => [category, items.filter(matches)])
+			.filter(([, items]) => items.length);
 	});
 
-	let draggedChall = $state<{ id: number; category: string; sort_order?: number } | null>(null);
-	let dropTargetId = $state<number | null>(null);
-	let isReordering = $state(false);
+	const reorder = new ChallengeReorder(() => canDragReorder && !isReordering, saveMove);
 
-	function handleDragStart(e: DragEvent, ch: any, category: string) {
-		if (!canDragReorder) return;
-		draggedChall = { id: ch.id, category, sort_order: ch.sort_order };
-		if (e.dataTransfer) {
-			e.dataTransfer.effectAllowed = 'move';
-			e.dataTransfer.setData('text/plain', String(ch.id));
-			const card = (e.currentTarget as HTMLElement | null)?.closest('[data-challenge-card]');
-			if (card && typeof e.dataTransfer.setDragImage === 'function') {
-				e.dataTransfer.setDragImage(card, 30, 20);
-			}
-		}
-	}
-
-	function handleDragOver(e: DragEvent, ch: any, category: string) {
-		if (!draggedChall || draggedChall.category !== category || draggedChall.id === ch.id) {
-			return;
-		}
-		e.preventDefault();
-		if (e.dataTransfer) {
-			e.dataTransfer.dropEffect = 'move';
-		}
-		dropTargetId = ch.id;
-	}
-
-	function handleDragLeave(e: DragEvent, ch: any) {
-		const related = e.relatedTarget as Node | null;
-		const current = e.currentTarget as Node | null;
-		if (current && related && current.contains(related)) {
-			return;
-		}
-		if (dropTargetId === ch.id) {
-			dropTargetId = null;
-		}
-	}
-
-	function handleDragEnd() {
-		draggedChall = null;
-		dropTargetId = null;
-	}
-
-	async function handleDrop(e: DragEvent, targetChall: any, category: string, categoryItems: any[]) {
-		e.preventDefault();
-		if (!draggedChall || draggedChall.category !== category || draggedChall.id === targetChall.id) {
-			handleDragEnd();
-			return;
-		}
-
-		const sourceId = draggedChall.id;
-		const targetId = targetChall.id;
-		handleDragEnd();
-
-		const fromIndex = categoryItems.findIndex((c) => c.id === sourceId);
-		const toIndex = categoryItems.findIndex((c) => c.id === targetId);
-		if (fromIndex === -1 || toIndex === -1 || fromIndex === toIndex) return;
-
-		const newOrder =
-			typeof targetChall.sort_order === 'number' && targetChall.sort_order > 0
-				? targetChall.sort_order
-				: toIndex + 1;
-
-		const prevData = queryClient.getQueryData<Challenge[]>(['challenges']);
-		if (prevData) {
-			const updated = prevData.map((c) => ({ ...c }));
-			const fromIdx = updated.findIndex((c) => c.id === sourceId);
-			const toIdx = updated.findIndex((c) => c.id === targetId);
-			if (fromIdx !== -1 && toIdx !== -1) {
-				const [moved] = updated.splice(fromIdx, 1);
-				moved.sort_order = newOrder;
-				updated.splice(toIdx, 0, moved);
-				queryClient.setQueryData(['challenges'], updated);
-			}
-		}
+	async function saveMove(sourceId: number, targetId: number, categoryItems: Challenge[]) {
+		const previous = challenges;
+		const move = moveChallenge(previous, categoryItems, sourceId, targetId);
+		if (!move) return;
 
 		isReordering = true;
 		try {
-			await updateChallengeOrder(sourceId, newOrder);
+			await queryClient.cancelQueries({ queryKey: ['challenges'] });
+			queryClient.setQueryData(['challenges'], move.updated);
+			await updateChallengeOrder(sourceId, move.order);
 			showSuccess('Challenge reordered.');
 			queryClient.invalidateQueries({ queryKey: ['challenges'] });
 		} catch (err: any) {
-			if (prevData) {
-				queryClient.setQueryData(['challenges'], prevData);
-			}
+			queryClient.setQueryData(['challenges'], previous);
 			queryClient.invalidateQueries({ queryKey: ['challenges'] });
 			showError(err, 'Failed to reorder challenge.');
 		} finally {
@@ -308,33 +200,30 @@
 		}
 	}
 
-	function openChallenge(ch: any) {
-		selectedId = ch?.id ?? null;
+	function openChallenge(ch: Challenge) {
+		selectedId = ch.id;
 		openModal = true;
 	}
 
-	function closeModal() {
-		openModal = false;
-		selectedId = null;
-	}
-
 	$effect(() => {
-		if (challengeView !== 'sidebar' && selectedId && !openModal) {
-			closeModal();
+		if (!openModal || !selectedChallenge) {
+			openModal = false;
+			selectedId = null;
 		}
 	});
 
-	let handledUrlParam = $state<string | null>(null);
+	let handledUrlParam: string | null = null;
 	$effect(() => {
-		const targetParam = $page?.url?.searchParams?.get('id') || $page?.url?.searchParams?.get('challenge');
-		if (targetParam && targetParam !== handledUrlParam && challenges.length > 0) {
-			handledUrlParam = targetParam;
-			const targetId = Number(targetParam);
-			const found = challenges.find((c) => c.id === targetId);
-			if (found) {
-				openChallenge(found);
-			}
+		const params = $page.url?.searchParams;
+		const target = params?.get('id') || params?.get('challenge') || null;
+		if (!target) {
+			handledUrlParam = null;
+			return;
 		}
+		if (target === handledUrlParam || !challenges.length) return;
+		handledUrlParam = target;
+		const found = challenges.find((c) => c.id === Number(target));
+		if (found) openChallenge(found);
 	});
 
 	function updateCountdown(id: string | number, newCountdown: number) {
@@ -363,20 +252,19 @@
 	<title>Challenges - {$siteContent.brand.browserTitle}</title>
 </svelte:head>
 
-{#if (!upcoming || isAdmin) && challengeView !== 'sidebar'}
-	<div class="mb-10 w-full">
+{#if !isMissingTeam && (!upcoming || isAdmin)}
+	<div class="mb-6 w-full md:mb-8">
 		<ChallengeFilters
 			bind:search
 			bind:filterTags
 			bind:showHidden
 			canSeeHidden={isAdmin}
 			{allTags}
-			activeFiltersCount={filterTags.length + (search.trim() ? 1 : 0)}
 		/>
 	</div>
 {/if}
 
-{#if submissionsClosed && challengeView !== 'sidebar'}
+{#if submissionsClosed && !isMissingTeam}
 	<div
 		class="mb-6 rounded-xl border border-amber-300/60 bg-amber-50/90 px-4 py-3 text-sm text-amber-950 dark:border-amber-600/40 dark:bg-amber-950/25 dark:text-amber-100"
 	>
@@ -385,76 +273,69 @@
 {/if}
 
 {#if isMissingTeam}
-	<div
-		class="animate-in fade-in slide-in-from-bottom-4 flex flex-col items-center justify-center py-20 text-center duration-500"
-	>
-		<div class="bg-muted/50 mb-6 rounded-full p-6">
-			<Users class="text-muted-foreground h-12 w-12 opacity-50" />
+	<div class="content-reveal flex flex-col items-center justify-center py-20 text-center">
+		<div class="mb-6 rounded-full bg-muted/50 p-6">
+			<Users class="h-12 w-12 text-muted-foreground opacity-50" />
 		</div>
 		<h2 class="mb-3 text-3xl font-bold tracking-tight">Team Required</h2>
-		<p class="text-muted-foreground mx-auto mb-8 max-w-md text-lg leading-relaxed">
+		<p class="mx-auto mb-8 max-w-md text-lg leading-relaxed text-muted-foreground">
 			You must join or create a team to participate in the CTF and view challenges.
 		</p>
 		<div class="flex gap-4">
 			<Button
 				href="/team"
-				class="shadow-primary/20 h-11 px-8 text-base font-semibold shadow-lg transition-all hover:scale-105 active:scale-95"
+				class="h-11 px-8 text-base font-semibold shadow-lg shadow-primary/20 transition-all hover:scale-105 active:scale-95"
 				>Go to Team Page</Button
 			>
 		</div>
 	</div>
 {:else if upcoming && !isAdmin}
 	<WaitingPage startTime={authState.startTime} onStart={handleCompetitionStart} />
-{:else if loading}
-	<div class="flex flex-col items-center justify-center py-12">
-		<div
-			class="border-primary mb-4 h-8 w-8 animate-spin rounded-full border-4 border-t-transparent"
-		></div>
-		<p class="text-gray-600 dark:text-gray-400">Loading challenges...</p>
-	</div>
-{:else if error}
-	<div
-		class="rounded-lg border border-red-200 bg-red-50 p-4 text-red-600 dark:border-red-800 dark:bg-red-950/20"
-	>
-		<p class="font-semibold">Error loading challenges</p>
-		<p class="text-sm">{error}</p>
-	</div>
-{:else if challengeView === 'sidebar'}
-	<div
-		id="challenges-split-view"
-		class="-my-6 flex h-[calc(100dvh-5rem)] min-h-0 w-full flex-col gap-4 overflow-hidden py-6"
-	>
-		{#if submissionsClosed}
-			<div
-				class="shrink-0 rounded-xl border border-amber-300/60 bg-amber-50/90 px-4 py-3 text-sm text-amber-950 dark:border-amber-600/40 dark:bg-amber-950/25 dark:text-amber-100"
-			>
-				Flag submissions are closed. Challenges and instances remain available for post-CTF access.
+{:else if loading && !challenges.length}
+	<div role="status" aria-label="Loading challenges" class="space-y-8 md:space-y-10">
+		{#each Array(2) as _}
+			<div>
+				<div class="mb-3 flex h-5 items-center"><Skeleton class="h-3 w-24" /></div>
+				<div class={cardGrid}>
+					{#each Array(4) as _, i}
+						<div
+							data-loading-card
+							class="flex h-34 flex-col rounded-[10px] border border-border/65 bg-zinc-50 p-4 shadow-sm dark:bg-zinc-900 {i ===
+							3
+								? 'lg:max-xl:hidden'
+								: ''}"
+						>
+							<Skeleton class="mt-1 h-5 {i % 2 ? 'w-2/3' : 'w-1/2'}" />
+							<div class="mt-3 flex gap-2">
+								<Skeleton class="h-5 w-14 rounded-full" />
+								{#if i % 2 === 0}<Skeleton class="h-5 w-10 rounded-full" />{/if}
+							</div>
+							<div class="mt-auto flex justify-between py-1">
+								<Skeleton class="h-3 w-12" />
+								<Skeleton class="h-3 w-16" />
+							</div>
+						</div>
+					{/each}
+				</div>
 			</div>
-		{/if}
-		<div class="min-h-0 flex-1">
-			<SidebarChallengeView
-				{grouped}
-				onSolved={handleChallengeSolved}
-				{countdowns}
-				onCountdownUpdate={updateCountdown}
-				{submissionsClosed}
-				bind:search
-				bind:showHidden
-				bind:filterTags
-				{allTags}
-			/>
-		</div>
+		{/each}
 	</div>
+{:else if error && !challenges.length}
+	<ErrorMessage
+		title="Error loading challenges"
+		message={error}
+		onRetry={() => challengesQuery.refetch()}
+	/>
 {:else}
-	<div class="space-y-10 pb-20">
-		{#each grouped as [category, items]}
+	<div class="content-reveal space-y-8 pb-12 md:space-y-10">
+		{#each grouped as [category, items] (category)}
 			{@const isCollapsed = uiStore.isCategoryCollapsed(category)}
 			<div>
-				<h2 class="mb-4">
+				<h2 class="mb-3">
 					<button
 						type="button"
 						onclick={() => uiStore.toggleCategory(category)}
-						class="text-foreground/80 hover:text-foreground dark:text-zinc-300 dark:hover:text-white flex items-center gap-1.5 text-sm font-black uppercase tracking-tighter transition-colors select-none"
+						class="flex items-center gap-1.5 text-sm font-black tracking-tighter text-foreground/80 uppercase transition-colors select-none hover:text-foreground dark:text-zinc-300 dark:hover:text-white"
 						aria-expanded={!isCollapsed}
 						aria-label={`Toggle ${category} category`}
 					>
@@ -466,34 +347,36 @@
 					</button>
 				</h2>
 				{#if !isCollapsed}
-					<div class="grid grid-cols-1 gap-4 pt-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+					<div class={cardGrid}>
 						{#each items as ch (ch.id)}
 							<div
 								role="group"
 								aria-label={`Challenge card ${ch.name}`}
-								class="group relative transition-all duration-200 {draggedChall?.id === ch.id
-									? 'opacity-40 scale-[0.98]'
-									: ''} {dropTargetId === ch.id
-									? 'ring-2 ring-primary ring-offset-2 rounded-[10px]'
+								class="group relative min-w-0 transition-all duration-200 {reorder.source?.id ===
+								ch.id
+									? 'scale-[0.98] opacity-40'
+									: ''} {reorder.targetId === ch.id
+									? 'rounded-[10px] ring-2 ring-primary ring-offset-2'
 									: ''}"
-								ondragover={(e) => handleDragOver(e, ch, category)}
-								ondragleave={(e) => handleDragLeave(e, ch)}
-								ondrop={(e) => handleDrop(e, ch, category, items)}
+								ondragover={(e) => reorder.over(e, ch)}
+								ondragleave={(e) => reorder.leave(e, ch)}
+								ondrop={(e) => reorder.drop(e, ch, items)}
 								data-challenge-card
 							>
 								{#if canDragReorder}
 									<div
 										role="button"
 										tabindex="0"
-										draggable="true"
+										draggable={reorder.enabled}
+										aria-disabled={!reorder.enabled}
+										aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+										title="Drag or press Alt + Up or Down to reorder"
 										aria-label={`Drag to reorder ${ch.name}`}
-										class="absolute -top-2.5 left-1/2 -translate-x-1/2 z-20 hidden sm:flex items-center justify-center rounded-full border border-border bg-background px-2 py-0.5 text-muted-foreground/60 shadow-sm cursor-grab active:cursor-grabbing hover:text-foreground opacity-0 group-hover:opacity-100 transition-opacity select-none"
-										ondragstart={(e) => handleDragStart(e, ch, category)}
-										ondragend={handleDragEnd}
+										class="absolute -top-2.5 left-1/2 z-20 hidden -translate-x-1/2 cursor-grab items-center justify-center rounded-full border border-border bg-background px-2 py-0.5 text-muted-foreground/60 opacity-0 shadow-sm transition-opacity select-none group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100 active:cursor-grabbing sm:flex"
+										ondragstart={(e) => reorder.start(e, ch)}
+										ondragend={() => reorder.clear()}
 										onclick={(e) => e.stopPropagation()}
-										onkeydown={(e) => {
-											if (e.key === ' ' || e.key === 'Enter') e.preventDefault();
-										}}
+										onkeydown={(e) => reorder.keydown(e, ch, items)}
 									>
 										<Ellipsis class="h-3.5 w-3.5" />
 									</div>
@@ -517,20 +400,14 @@
 	</div>
 {/if}
 
-{#if selectedId}
+{#if selectedChallenge}
 	<ChallengeModal
-		challenge={challenges.find((c) => c.id === selectedId)}
+		challenge={selectedChallenge}
 		bind:open={openModal}
 		canEdit={isAdmin}
 		onSolved={handleChallengeSolved}
 		onCountdownUpdate={updateCountdown}
-		countdown={countdowns[selectedId] ?? 0}
+		countdown={countdowns[selectedChallenge.id] ?? 0}
 		{submissionsClosed}
 	/>
 {/if}
-
-<style>
-	:global(body:has(#challenges-split-view)) {
-		overflow: hidden;
-	}
-</style>

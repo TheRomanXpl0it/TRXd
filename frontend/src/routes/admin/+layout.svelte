@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { authState } from '$lib/stores/auth';
 	import { Button } from '$lib/components/ui/button';
+	import LoadingSection from '$lib/components/LoadingSection.svelte';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import NotFound from '$lib/components/NotFound.svelte';
 	import { goto } from '$app/navigation';
@@ -38,13 +39,13 @@
 	];
 
 	const isCurrentRouteAdminOnly = $derived(
-		adminOnlyRoutes.some(
-			(prefix) => currentPath === prefix || currentPath.startsWith(prefix + '/')
-		)
+		adminOnlyRoutes.some((prefix) => currentPath === prefix || currentPath.startsWith(prefix + '/'))
 	);
 
 	const isAllowed = $derived(
-		isAuthor && (!isCurrentRouteAdminOnly || isAdmin) && !(currentPath.startsWith('/admin/teams') && authState.userMode)
+		isAuthor &&
+			(!isCurrentRouteAdminOnly || isAdmin) &&
+			!(currentPath.startsWith('/admin/teams') && authState.userMode)
 	);
 
 	const sections = $derived(
@@ -100,8 +101,8 @@
 	const allItems = $derived(sections.flatMap((s) => s.items));
 	const activeItem = $derived(
 		allItems.find((item) => currentPath === item.href) ??
-		allItems.find((item) => item.href !== '/admin' && currentPath.startsWith(item.href)) ??
-		allItems[0]
+			allItems.find((item) => item.href !== '/admin' && currentPath.startsWith(item.href)) ??
+			allItems[0]
 	);
 </script>
 
@@ -114,24 +115,20 @@
 </svelte:head>
 
 {#if !ready}
-	<div class="flex h-[70vh] items-center justify-center">
-		<div
-			class="border-primary h-8 w-8 animate-spin rounded-full border-4 border-t-transparent"
-		></div>
-	</div>
+	<LoadingSection label="Loading administration" />
 {:else if !isAllowed}
 	<NotFound status={404} />
 {:else}
-	<div class="flex flex-col gap-6 lg:gap-8 lg:flex-row py-6 sm:py-8">
-		<!-- Mobile Dropdown Navigation (< lg) -->
-		<div class="w-full lg:hidden">
+	<div class="flex flex-col gap-6 pb-6 xl:flex-row xl:gap-8 xl:py-6">
+		<!-- Mobile Dropdown Navigation (< xl) -->
+		<div class="w-full xl:hidden">
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger>
 					{#snippet child({ props })}
 						<Button
 							variant="outline"
 							{...props}
-							class="w-full justify-between gap-3 px-4 py-2.5 text-sm font-medium border-input bg-background dark:bg-input/30 shadow-xs"
+							class="w-full justify-between gap-3 border-input bg-background px-4 py-2.5 text-sm font-medium shadow-xs dark:bg-input/30"
 						>
 							<div class="flex items-center gap-2.5 truncate">
 								{#if activeItem}
@@ -146,19 +143,27 @@
 						</Button>
 					{/snippet}
 				</DropdownMenu.Trigger>
-				<DropdownMenu.Content class="w-(--bits-dropdown-menu-anchor-width) min-w-[280px] p-2" align="start">
+				<DropdownMenu.Content
+					class="w-(--bits-dropdown-menu-anchor-width) min-w-[280px] p-2"
+					align="start"
+				>
 					{#each sections as section, sIdx}
 						{#if sIdx > 0}
 							<DropdownMenu.Separator class="my-1.5" />
 						{/if}
 						<DropdownMenu.Group>
-							<DropdownMenu.GroupHeading class="px-2 py-1.5 text-[10px] font-black uppercase tracking-[0.2em] text-muted-foreground/60">
+							<DropdownMenu.GroupHeading
+								class="px-2 py-1.5 text-[10px] font-black tracking-[0.2em] text-muted-foreground/60 uppercase"
+							>
 								{section.title}
 							</DropdownMenu.GroupHeading>
 							{#each section.items as item}
 								<DropdownMenu.Item
 									onclick={() => goto(item.href)}
-									class="cursor-pointer gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium {currentPath === item.href ? 'bg-primary/10 text-primary font-semibold' : ''}"
+									class="cursor-pointer gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium {activeItem?.href ===
+									item.href
+										? 'bg-primary/10 font-semibold text-primary'
+										: ''}"
 								>
 									<item.icon class="h-4 w-4" />
 									<span>{item.title}</span>
@@ -170,22 +175,23 @@
 			</DropdownMenu.Root>
 		</div>
 
-		<!-- Desktop Sidebar Navigation (lg:) -->
-		<aside class="hidden w-full shrink-0 lg:block lg:w-64">
-			<nav class="flex flex-col gap-6 lg:overflow-visible lg:pb-0">
+		<!-- Desktop Sidebar Navigation (xl:) -->
+		<aside class="hidden w-full shrink-0 xl:block xl:w-64">
+			<nav class="flex flex-col gap-6 xl:overflow-visible xl:pb-0">
 				{#each sections as section}
 					<div class="flex flex-col gap-2">
 						<h3
-							class="text-muted-foreground/50 px-4 text-[10px] font-black uppercase tracking-[0.2em]"
+							class="px-4 text-[10px] font-black tracking-[0.2em] text-muted-foreground uppercase"
 						>
 							{section.title}
 						</h3>
 						<div class="flex flex-col gap-1">
 							{#each section.items as item}
 								<Button
-									variant={currentPath === item.href ? 'secondary' : 'ghost'}
+									variant={activeItem?.href === item.href ? 'secondary' : 'ghost'}
+									aria-current={activeItem?.href === item.href ? 'page' : undefined}
 									href={item.href}
-									class="justify-start gap-3 px-4 py-2 text-sm font-medium {currentPath ===
+									class="justify-start gap-3 px-4 py-2 text-sm font-medium {activeItem?.href ===
 									item.href
 										? 'bg-primary/10 text-primary hover:bg-primary/15'
 										: ''}"
@@ -201,8 +207,8 @@
 		</aside>
 
 		<!-- Main Content -->
-		<main class="min-w-0 flex-1">
+		<div class="@container/admin min-w-0 flex-1">
 			{@render children?.()}
-		</main>
+		</div>
 	</div>
 {/if}

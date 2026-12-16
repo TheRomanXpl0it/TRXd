@@ -76,7 +76,30 @@ describe('Challenges Page', () => {
 		expect(await screen.findByText(/Prepare your horses/i)).toBeInTheDocument();
 	});
 
-	// Removed duplicate WaitingPage test
+	it('keeps the grid visible when a background refresh fails', () => {
+		authState.user = { role: 'User' } as any;
+		vi.mocked(createQuery).mockReturnValueOnce({
+			data: [{ id: 1, name: 'Paper Planes', category: 'Misc', points: 100 }],
+			error: new Error('Temporarily offline')
+		} as any);
+		renderWithProviders(Page);
+		expect(screen.getByText('Paper Planes')).toBeInTheDocument();
+		expect(screen.queryByText('Error loading challenges')).not.toBeInTheDocument();
+	});
+
+	it('lets the player retry when the initial request fails', async () => {
+		const user = userEvent.setup();
+		const refetch = vi.fn();
+		authState.user = { role: 'User' } as any;
+		vi.mocked(createQuery).mockReturnValueOnce({
+			error: new Error('Temporarily offline'),
+			refetch
+		} as any);
+		renderWithProviders(Page);
+		expect(screen.getByRole('alert')).toHaveTextContent('Temporarily offline');
+		await user.click(screen.getByRole('button', { name: 'Retry' }));
+		expect(refetch).toHaveBeenCalledOnce();
+	});
 
 	it('shows challenges for Admins even if competition is upcoming', async () => {
 		// Set authState to upcoming but user is Admin
@@ -333,7 +356,6 @@ describe('Challenges Page', () => {
 
 	it('renders three horizontal dots drag handle for Admins when chall-fixed-order is enabled in grid view', async () => {
 		authState.user = { role: 'Admin' } as any;
-		uiStore.challengeView = 'normal';
 		vi.mocked(getConfigs).mockResolvedValue([
 			{ key: 'chall-fixed-order', value: 'true' }
 		] as any);
@@ -356,7 +378,6 @@ describe('Challenges Page', () => {
 
 	it('does NOT render drag handle for Authors or Players even if fixed order is enabled', async () => {
 		authState.user = { role: 'Author' } as any;
-		uiStore.challengeView = 'normal';
 		vi.mocked(getConfigs).mockResolvedValue([
 			{ key: 'chall-fixed-order', value: 'true' }
 		] as any);
@@ -375,7 +396,6 @@ describe('Challenges Page', () => {
 
 	it('does NOT render drag handle for Admins when chall-fixed-order is false', async () => {
 		authState.user = { role: 'Admin' } as any;
-		uiStore.challengeView = 'normal';
 		vi.mocked(getConfigs).mockResolvedValue([
 			{ key: 'chall-fixed-order', value: 'false' }
 		] as any);

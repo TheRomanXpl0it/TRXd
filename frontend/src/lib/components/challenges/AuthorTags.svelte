@@ -9,12 +9,16 @@
 </script>
 
 {#if isVisible}
-	<div role="list" aria-label="Author-only tags" class="inline-flex flex-wrap items-center gap-1.5">
+	<div
+		role="list"
+		aria-label="Author-only tags"
+		class="inline-flex max-w-full flex-wrap items-center gap-1.5"
+	>
 		{#each tags as tag}
 			<span
 				role="listitem"
 				title="Author-only tag"
-				class="bg-muted/75 text-muted-foreground inline-flex max-w-full items-center gap-1 rounded-full border border-border/60 px-2.5 py-0.5 text-[11px] font-medium"
+				class="inline-flex max-w-full items-center gap-1 rounded-full border border-border/60 bg-muted/75 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground"
 			>
 				<LockKeyhole class="h-3 w-3 shrink-0" aria-hidden="true" />
 				<span class="break-all">{tag}</span>

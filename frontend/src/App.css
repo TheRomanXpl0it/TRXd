@@ -1,8 +1,9 @@
-@import 'tailwindcss';
+@import 'tailwindcss' source('./');
 
 @import 'tw-animate-css';
 
 :root {
+	--navbar-height: 4rem;
 	--radius: 0.625rem;
 	--background: oklch(1 0 0);
 	--foreground: oklch(0.141 0.005 285.823);
@@ -38,8 +39,14 @@
 	--solve-surface: #d5ffec;
 	--solve-surface-strong: #b2ffdb;
 	--solve-border: #00de72;
-	--solve-foreground: #00bf62;
-	--solve-foreground-strong: #009f52;
+	--solve-foreground: #087548;
+	--solve-foreground-strong: #05613b;
+}
+
+@media (width >= 48rem) {
+	:root {
+		--navbar-height: 5rem;
+	}
 }
 
 .dark {
@@ -167,12 +174,61 @@
 	* {
 		@apply border-border outline-ring/50;
 	}
+	html {
+		scroll-padding-top: calc(var(--navbar-height) + 1rem);
+		scrollbar-gutter: stable;
+	}
 	body {
 		@apply bg-background text-foreground;
+	}
+	button:enabled,
+	[role='button']:not([aria-disabled='true']) {
+		cursor: pointer;
 	}
 }
 
 @layer components {
+	[data-slot='skeleton'] {
+		position: relative;
+		overflow: hidden;
+		pointer-events: none;
+	}
+
+	@media (prefers-reduced-motion: no-preference) {
+		[data-slot='skeleton']::after {
+			content: '';
+			position: absolute;
+			inset: 0;
+			background: linear-gradient(
+				100deg,
+				transparent 15%,
+				color-mix(in oklch, var(--foreground) 14%, transparent) 50%,
+				transparent 85%
+			);
+			/* Start with the highlight already in view, even on a short fetch. */
+			animation: shimmer 1.5s ease-in-out -650ms infinite;
+		}
+
+		.content-reveal {
+			animation: content-reveal 160ms ease-out;
+		}
+	}
+
+	@keyframes shimmer {
+		from {
+			transform: translateX(100%);
+		}
+		to {
+			transform: translateX(-100%);
+		}
+	}
+
+	@keyframes content-reveal {
+		from {
+			opacity: 0.6;
+		}
+	}
+
 	.solve-surface {
 		background-color: var(--solve-surface);
 	}

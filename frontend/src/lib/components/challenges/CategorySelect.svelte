@@ -33,14 +33,15 @@
 	let triggerRef = $state<HTMLButtonElement>(null!);
 	let searchValue = $state('');
 
-	const selectedLabel = $derived(items.find((i: any) => i.value === value)?.label);
+	const selectedLabel = $derived(items.find((item) => item.value === value)?.label);
 
+	const query = $derived(searchValue.trim().toLowerCase());
 	const filteredItems = $derived(
-		searchValue.trim()
+		query
 			? items.filter(
 					(item: Item) =>
-						(item.label || '').toLowerCase().includes(searchValue.toLowerCase()) ||
-						(item.value || '').toLowerCase().includes(searchValue.toLowerCase())
+						(item.label || '').toLowerCase().includes(query) ||
+						(item.value || '').toLowerCase().includes(query)
 				)
 			: items
 	);
@@ -79,13 +80,18 @@
 		{/snippet}
 	</Popover.Trigger>
 
-	<Popover.Content class={cn(widthClass, 'p-0')}>
+	<Popover.Content class="w-(--bits-popover-anchor-width) p-0">
 		<div class="p-2">
-			<Input placeholder={searchPlaceholder} bind:value={searchValue} class="h-9" />
+			<Input
+				aria-label={searchPlaceholder}
+				placeholder={searchPlaceholder}
+				bind:value={searchValue}
+				class="h-9"
+			/>
 		</div>
 
 		{#if filteredItems.length === 0}
-			<div class="text-muted-foreground border-t py-6 text-center text-sm">No results.</div>
+			<div class="border-t py-6 text-center text-sm text-muted-foreground">No results.</div>
 		{:else}
 			<div
 				role="listbox"
@@ -98,7 +104,7 @@
 						type="button"
 						role="option"
 						aria-selected={value === item.value}
-						class="hover:bg-accent hover:text-accent-foreground relative flex w-full cursor-pointer select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50"
+						class="relative flex w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none select-none hover:bg-accent hover:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50"
 						onclick={() => selectItem(item)}
 					>
 						<CheckIcon class={cn('h-4 w-4', value !== item.value && 'text-transparent')} />

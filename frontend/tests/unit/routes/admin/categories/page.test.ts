@@ -45,7 +45,7 @@ describe('Admin Categories Page', () => {
 		const user = userEvent.setup();
 		renderWithProviders(Page);
 
-		const input = await screen.findByPlaceholderText(/e\.g\. Pwn, Web, Crypto/i);
+		const input = await screen.findByLabelText('Category Name');
 		const submitBtn = screen.getByRole('button', { name: /add/i });
 
 		await user.type(input, 'Forensics');

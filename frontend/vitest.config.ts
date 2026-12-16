@@ -2,8 +2,10 @@ import { defineConfig } from 'vitest/config';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { resolve } from 'path';
 import { optimizeLucideImports } from './scripts/optimize-lucide';
+import { clientData } from './scripts/client-data';
 
 export default defineConfig({
+	define: clientData,
 	plugins: [optimizeLucideImports(), svelte({ hot: !process.env.VITEST })],
 	test: {
 		environment: 'jsdom',
@@ -18,11 +20,11 @@ export default defineConfig({
 	},
 	resolve: {
 		alias: {
-			'monaco-editor/esm/vs/editor/editor.api': resolve('./src/test/mocks/monaco-editor.ts'),
+			'monaco-editor/esm/vs/editor/editor.api': resolve('./tests/unit/mocks/monaco-editor.ts'),
 			'monaco-editor/esm/vs/basic-languages/yaml/yaml.contribution': resolve(
-				'./src/test/mocks/monaco-yaml-contribution.ts'
+				'./tests/unit/mocks/monaco-yaml-contribution.ts'
 			),
-			'monaco-editor': resolve('./src/test/mocks/monaco-editor.ts'),
+			'monaco-editor': resolve('./tests/unit/mocks/monaco-editor.ts'),
 			$lib: resolve('./src/lib'),
 			'@': resolve('./src/lib'),
 			$routes: resolve('./src/routes'),

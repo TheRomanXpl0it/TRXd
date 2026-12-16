@@ -1,296 +1,186 @@
 <script lang="ts">
-	import * as Table from '$lib/components/ui/table/index.js';
-	import * as Pagination from '$lib/components/ui/pagination/index.js';
-	import * as Card from '$lib/components/ui/card/index.js';
-	import { Skeleton } from '$lib/components/ui/skeleton/index.js';
-	import ScoreHistory from '$lib/components/scoreboard/Graph.svelte';
-	import { Trophy, LayoutDashboard, Layout, Globe } from '@lucide/svelte';
-	import { getScoreboard, getGraphData } from '$lib/scoreboard';
-	import { authState } from '$lib/stores/auth';
+	import { page } from '$app/stores';
+	import { createQuery, keepPreviousData } from '@tanstack/svelte-query';
+	import { Minimize2, Maximize2, RefreshCw } from '@lucide/svelte';
+	import ScoreHistory from '$lib/components/scoreboard/ScoreHistory.svelte';
+	import Standings from '$lib/components/scoreboard/Standings.svelte';
+	import TablePagination from '$lib/components/TablePagination.svelte';
+	import { Button } from '$lib/components/ui/button';
 	import ErrorMessage from '$lib/components/ui/error-message.svelte';
-	import { createQuery } from '@tanstack/svelte-query';
-	import EmptyState from '$lib/components/ui/empty-state.svelte';
-	import * as Tooltip from '$lib/components/ui/tooltip/index.js';
-	import GeneratedAvatar from '$lib/components/ui/avatar/generated-avatar.svelte';
-	import { Button } from '$lib/components/ui/button/index.js';
-	import CountryFlag from '$lib/components/ui/country-flag.svelte';
-	import { getCountryIso2 } from '$lib/utils/countries';
-	import { truncateText } from '$lib/utils/formatting';
+	import { Skeleton } from '$lib/components/ui/skeleton';
+	import { getScoreboard, getGraphData } from '$lib/scoreboard';
 	import { siteContent } from '$lib/site-content';
+	import { authState } from '$lib/stores/auth';
+	import { pageFromUrl } from '$lib/utils/pagination';
+	import { buildHistory, formatScore, milliseconds } from '$lib/utils/score-history';
 
-	let perPage = $state(20);
-	let currentPage = $state(1);
-	let isCompact = $state(false);
+	const perPage = 20;
+	const currentPage = $derived(pageFromUrl($page.url));
+	let compact = $state(false);
+	let now = $state(Date.now());
+	const start = $derived(milliseconds(authState.startTime));
+	const end = $derived(milliseconds(authState.endTime));
+	const upcoming = $derived(start > now);
+	const ended = $derived(end <= now);
+	const live = $derived(!upcoming && !ended && (Number.isFinite(start) || Number.isFinite(end)));
+	const refreshInterval = $derived(live ? 30_000 : false);
 
-	const scoreboardQuery = createQuery(() => ({
+	const rankings = createQuery(() => ({
 		queryKey: ['scoreboard', currentPage, perPage],
 		queryFn: () => getScoreboard(currentPage, perPage),
-		staleTime: 30_000,
-		placeholderData: (previousData: any) => previousData
+		refetchInterval: refreshInterval,
+		placeholderData: keepPreviousData
 	}));
 
-	const graphQuery = createQuery(() => ({
+	const graph = createQuery(() => ({
 		queryKey: ['scoreboard-graph'],
 		queryFn: getGraphData,
-		staleTime: 30_000
+		refetchInterval: refreshInterval
 	}));
 
-	// Derived values
-	const rawData = $derived(scoreboardQuery.data);
-	const isPaginated = $derived(!!rawData?.pagination);
-	const scoreboardData = $derived(Array.isArray(rawData) ? rawData : (rawData?.data ?? []));
-	const graphData = $derived(graphQuery.data ?? []);
-	const loading = $derived(scoreboardQuery.isLoading);
-	const error = $derived(scoreboardQuery.error?.message ?? graphQuery.error?.message ?? null);
+	// Reuse page one for official gaps. The graph only includes a configured subset.
+	const leaders = createQuery(() => ({
+		queryKey: ['scoreboard', 1, perPage],
+		queryFn: () => getScoreboard(1, perPage),
+		enabled: currentPage > 1,
+		refetchInterval: refreshInterval
+	}));
 
-	// Sort logic handled by backend but safety here
-	const sorted = $derived(Array.isArray(scoreboardData) ? [...scoreboardData] : []);
-	const count = $derived(isPaginated ? (rawData?.pagination?.total ?? 0) : sorted.length);
+	const rows = $derived((rankings.data?.data ?? []).filter((row) => row.score >= 0));
+	const count = $derived(rankings.data?.pagination?.total ?? rows.length);
+	const displayedPage = $derived(rankings.data?.pagination?.page ?? currentPage);
+	const leader = $derived(displayedPage === 1 ? rows[0]?.score : leaders.data?.data[0]?.score);
+	const history = $derived(
+		buildHistory(
+			graph.data ?? [],
+			authState.startTime,
+			authState.endTime,
+			graph.dataUpdatedAt || Date.now()
+		)
+	);
+	const refreshing = $derived(rankings.isFetching || graph.isFetching || leaders.isFetching);
+	const updated = $derived(rankings.dataUpdatedAt ? new Date(rankings.dataUpdatedAt) : null);
+	const entity = $derived(authState.userMode ? 'player' : 'team');
 
-	function handlePageChange(newPage: number) {
-		currentPage = newPage;
-		setTimeout(() => {
-			document.getElementById('scoreboard-table')?.scrollIntoView({
-				behavior: 'smooth',
-				block: 'start'
-			});
-		}, 0);
+	function refresh() {
+		void rankings.refetch();
+		void graph.refetch();
+		if (currentPage > 1) void leaders.refetch();
 	}
+
+	// Start and stop polling at the event boundaries, even in a tab left open all day.
+	$effect(() => {
+		const next = upcoming ? start : end;
+		if (!Number.isFinite(next) || next <= now) return;
+		const timer = setTimeout(
+			() => {
+				now = Date.now();
+				if (now >= next) refresh();
+			},
+			Math.min(next - now, 2_147_483_647)
+		);
+		return () => clearTimeout(timer);
+	});
 </script>
 
 <svelte:head>
 	<title>Scoreboard - {$siteContent.brand.browserTitle}</title>
 </svelte:head>
 
-<div class="relative z-10 mx-auto max-w-7xl space-y-6 py-8">
-	<!-- Header Region -->
-	<div class="mb-8 mt-2 flex items-center justify-between gap-4">
-		<div class="w-9"></div>
-		<h1 class="text-foreground text-center text-5xl font-black tracking-tighter sm:text-6xl">
-			Scoreboard
-		</h1>
-		<Button
-			variant="ghost"
-			size="icon"
-			class="text-muted-foreground/50 hover:text-foreground hover:bg-muted/50 cursor-pointer transition-colors"
-			onclick={() => (isCompact = !isCompact)}
-			aria-label={isCompact ? 'Full View' : 'Compact View (Hide Legend)'}
-			title={isCompact ? 'Full View' : 'Compact View (Hide Legend)'}
-		>
-			{#if isCompact}
-				<LayoutDashboard class="h-4 w-4" />
-			{:else}
-				<Layout class="h-4 w-4" />
-			{/if}
-		</Button>
-	</div>
-
-	{#if error}
-		<ErrorMessage title="Error loading scoreboard" message={error} />
-	{:else}
-		<!-- Graph Container -->
-		<div class="mb-12">
-			<ScoreHistory
-				data={graphData}
-				userMode={authState.userMode}
-				compact={isCompact}
-				timeMin={authState.startTime}
-				timeMax={authState.endTime}
-			/>
-		</div>
-		<Card.Root id="scoreboard-table" class="mt-8 overflow-hidden border-0 shadow-sm">
-			<Card.Content class="p-0">
-				<div class="relative mx-4 overflow-auto sm:mx-6">
-					<Table.Root>
-						<Table.Header class="bg-transparent [&_tr]:border-b-0">
-							<Table.Row class="hover:bg-transparent">
-								<Table.Head
-									class="text-muted-foreground/70 w-[80px] bg-transparent text-[10px] font-bold uppercase tracking-wider"
-									>Rank</Table.Head
-								>
-								<Table.Head
-									class="text-muted-foreground/70 min-w-[200px] bg-transparent text-[10px] font-bold uppercase tracking-wider"
-									>{authState.userMode ? 'Player' : 'Team'}</Table.Head
-								>
-								<Table.Head
-									class="text-muted-foreground/70 bg-transparent text-[10px] font-bold uppercase tracking-wider"
-									>Badges</Table.Head
-								>
-								<Table.Head
-									class="text-muted-foreground/70 bg-transparent text-right text-[10px] font-bold uppercase tracking-wider"
-									>Score</Table.Head
-								>
-							</Table.Row>
-						</Table.Header>
-						<Table.Body>
-							{#if loading && scoreboardData.length === 0}
-								{#each Array(10) as _}
-									<Table.Row>
-										<Table.Cell><Skeleton class="h-6 w-8" /></Table.Cell>
-										<Table.Cell><Skeleton class="h-4 w-[150px]" /></Table.Cell>
-										<Table.Cell><Skeleton class="h-4 w-[100px]" /></Table.Cell>
-										<Table.Cell class="text-right"
-											><Skeleton class="ml-auto h-4 w-[60px]" /></Table.Cell
-										>
-									</Table.Row>
-								{/each}
-							{:else}
-								{@const pageRows = (
-									isPaginated
-										? sorted
-										: sorted.slice((currentPage - 1) * perPage, currentPage * perPage)
-								).filter((row) => (row.score ?? 0) >= 0)}
-
-								{#if pageRows.length === 0}
-									<Table.Row>
-										<Table.Cell colspan={4} class="h-[300px] text-center">
-											<EmptyState
-												icon={Trophy}
-												title="No data yet"
-												description="The scoreboard is currently empty."
-											/>
-										</Table.Cell>
-									</Table.Row>
-								{:else}
-									{#each pageRows as row, i (row.id)}
-										{@const rank = (currentPage - 1) * perPage + i + 1}
-										<Table.Row class="hover:bg-muted/50 border-b-0 transition-colors">
-											<Table.Cell class="align-middle font-medium">
-												<div class="flex w-16 items-center gap-3">
-													<span
-														class={`text-xl font-black tabular-nums tracking-tighter drop-shadow-sm ${rank > 3 ? 'text-muted-foreground' : ''}`}
-														style={rank === 1
-															? 'color: #fbbf24; text-shadow: 0 0 10px rgba(251,191,36,0.3);'
-															: rank === 2
-																? 'color: #94a3b8; text-shadow: 0 0 10px rgba(148,163,184,0.3);'
-																: rank === 3
-																	? 'color: #cd7f32; text-shadow: 0 0 10px rgba(205,127,50,0.3);'
-																	: ''}
-													>
-														#{rank}
-													</span>
-												</div>
-											</Table.Cell>
-
-											<Table.Cell class="py-3">
-												<a
-													href={authState.userMode ? `/account/${row.id}` : `/team/${row.id}`}
-													class="decoration-primary/50 flex items-center gap-3 underline-offset-4 hover:underline"
-												>
-													<div class="relative">
-														<div
-															class="border-border h-8 w-8 shrink-0 overflow-hidden rounded-full border"
-														>
-															<GeneratedAvatar seed={row.name} size={32} class="h-full w-full" />
-														</div>
-
-														{#if row.country}
-															{@const iso2 = getCountryIso2(row.country)}
-															<div
-																class="bg-background border-border absolute -bottom-1 -left-1 flex h-3.5 w-5 items-center justify-center overflow-hidden rounded-[2px] border-[0.5px] shadow-sm"
-															>
-																{#if iso2}
-																	<CountryFlag
-																		country={iso2}
-																		width={32}
-																		height={32}
-																		class="h-full w-full object-cover"
-																	/>
-																{:else}
-																	<Globe class="text-muted-foreground h-2 w-2" />
-																{/if}
-															</div>
-															<span class="sr-only">{row.country}</span>
-														{/if}
-													</div>
-													<span class="text-foreground font-semibold">
-														{truncateText(row.name)}
-													</span>
-												</a>
-											</Table.Cell>
-
-											<Table.Cell>
-												{#if Array.isArray(row.badges) && row.badges.length}
-													<div class="flex flex-wrap gap-1">
-														{#each row.badges as b}
-															<Tooltip.Root>
-																<Tooltip.Trigger
-																	class="bg-muted text-muted-foreground rounded-md border px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider"
-																>
-																	{b.name}
-																</Tooltip.Trigger>
-																{#if b.description}
-																	<Tooltip.Content>
-																		<p>{b.description}</p>
-																	</Tooltip.Content>
-																{/if}
-															</Tooltip.Root>
-														{/each}
-													</div>
-												{:else}
-													<span class="text-muted-foreground text-xs italic">-</span>
-												{/if}
-											</Table.Cell>
-
-											<Table.Cell class="text-right">
-												<div
-													class="font-mono text-sm font-medium tabular-nums leading-none tracking-tight"
-												>
-													{row.score?.toLocaleString('en-GB') ?? 0} pts
-												</div>
-											</Table.Cell>
-										</Table.Row>
-									{/each}
-								{/if}
-							{/if}
-						</Table.Body>
-					</Table.Root>
-				</div>
-			</Card.Content>
-		</Card.Root>
-
-		<!-- Pagination -->
-		{#if count > perPage}
-			<Pagination.Root
-				{count}
-				{perPage}
-				page={currentPage}
-				onPageChange={handlePageChange}
-				siblingCount={1}
-				class="mt-4"
+<div class="relative space-y-4 sm:space-y-6 sm:py-3">
+	<header class="flex items-center justify-between gap-2">
+		<div class="flex min-w-0 items-center gap-2 sm:gap-4">
+			<h1
+				class="text-[1.7rem] leading-tight font-extrabold tracking-tight min-[390px]:text-3xl sm:text-4xl"
 			>
-				{#snippet children({ pages, currentPage: pageNum })}
-					<div class="flex w-full justify-center overflow-x-auto py-4" id="pagination-controls">
-						<Pagination.Content class="gap-4">
-							<Pagination.Item class="mx-2">
-								<Pagination.PrevButton class="h-9 w-9 cursor-pointer" />
-							</Pagination.Item>
+				Scoreboard
+			</h1>
+			{#if live && !rankings.error}
+				<span
+					class="hidden items-center gap-1.5 rounded-full bg-teal-500/10 px-2.5 py-1 text-xs font-semibold text-teal-700 ring-1 ring-teal-500/20 ring-inset min-[360px]:inline-flex dark:text-teal-300"
+				>
+					<span class="size-1.5 rounded-full bg-teal-500 dark:bg-teal-400"></span>Live
+				</span>
+			{:else if upcoming || ended}
+				<span class="hidden text-xs font-medium text-muted-foreground min-[375px]:block sm:text-sm"
+					>{upcoming ? 'Upcoming' : 'Final'}</span
+				>
+			{/if}
+		</div>
+		<div class="flex items-center gap-1.5 sm:gap-2">
+			<div
+				class="mr-2 hidden h-5 w-28 items-center justify-end gap-3 text-sm whitespace-nowrap text-muted-foreground tabular-nums sm:flex lg:w-68"
+			>
+				{#if rankings.isLoading}
+					<Skeleton class="h-3 w-16" />
+					<Skeleton class="hidden h-3 w-28 lg:block" />
+				{:else if !rankings.error || rows.length}
+					<span>{formatScore(count)} {entity}{count === 1 ? '' : 's'}</span>
+					{#if updated}
+						<span class="hidden border-l pl-3 lg:block">
+							Updated <time datetime={updated.toISOString()}
+								>{updated.toLocaleTimeString('en-GB')}</time
+							>
+						</span>
+					{/if}
+				{/if}
+			</div>
+			<Button
+				variant="outline"
+				size="icon"
+				aria-label="Refresh scores"
+				title="Refresh scores"
+				disabled={refreshing}
+				onclick={refresh}
+			>
+				<RefreshCw class={refreshing ? 'motion-safe:animate-spin' : ''} />
+			</Button>
+			<Button
+				variant="outline"
+				size="icon"
+				aria-pressed={compact}
+				aria-label={compact ? 'Full View' : 'Compact View (Hide Legend)'}
+				title={compact ? 'Show full chart' : 'Compact chart'}
+				onclick={() => (compact = !compact)}
+			>
+				{#if compact}<Maximize2 />{:else}<Minimize2 />{/if}
+			</Button>
+		</div>
+	</header>
 
-							{#each pages as page (page.key)}
-								{#if page.type === 'ellipsis'}
-									<Pagination.Item>
-										<Pagination.Ellipsis />
-									</Pagination.Item>
-								{:else}
-									<Pagination.Item>
-										<Pagination.Link
-											{page}
-											isActive={pageNum === page.value}
-											class="data-[selected]:bg-foreground data-[selected]:text-background h-9 w-9 cursor-pointer transition-all data-[selected]:shadow-md"
-										>
-											{page.value}
-										</Pagination.Link>
-									</Pagination.Item>
-								{/if}
-							{/each}
+	{#if graph.error && history.series.length}
+		<ErrorMessage
+			title="Score history unavailable"
+			message={graph.error.message}
+			onRetry={() => graph.refetch()}
+		/>
+	{/if}
+	<ScoreHistory
+		{history}
+		{compact}
+		userMode={authState.userMode}
+		loading={graph.isLoading}
+		error={graph.error?.message}
+		retry={() => graph.refetch()}
+	/>
 
-							<Pagination.Item class="mx-2">
-								<Pagination.NextButton class="h-9 w-9 cursor-pointer" />
-							</Pagination.Item>
-						</Pagination.Content>
-					</div>
-				{/snippet}
-			</Pagination.Root>
-		{/if}
+	{#if rankings.error}
+		<ErrorMessage
+			title="Error loading scoreboard"
+			message={rankings.error.message}
+			onRetry={() => rankings.refetch()}
+		/>
+	{/if}
+	{#if !rankings.error || rows.length}
+		<Standings
+			{rows}
+			{leader}
+			offset={(displayedPage - 1) * perPage}
+			userMode={authState.userMode}
+			ownId={authState.user?.team_id}
+			loading={rankings.isLoading}
+			refreshing={rankings.isFetching}
+		/>
+		<TablePagination {count} {perPage} {currentPage} tableId="scoreboard-table" />
 	{/if}
 </div>

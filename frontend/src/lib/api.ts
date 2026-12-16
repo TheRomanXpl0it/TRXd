@@ -43,7 +43,11 @@ export class ApiError extends Error {
 	}
 }
 
-export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function api<T>(
+	path: string,
+	init: RequestInit = {},
+	fetcher: typeof fetch = fetch
+): Promise<T> {
 	const headers = new Headers(init.headers ?? {});
 
 	let body = init.body;
@@ -73,7 +77,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 	let res: Response;
 	try {
-		res = await fetch(urlOf(path), {
+		res = await fetcher(urlOf(path), {
 			credentials: 'include',
 			mode: 'cors',
 			...init,

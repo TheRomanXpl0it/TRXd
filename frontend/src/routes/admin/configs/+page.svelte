@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { getConfigs, updateConfigs } from '$lib/config';
+	import { useQueryClient } from '@tanstack/svelte-query';
 	import { Button } from '$lib/components/ui/button';
 	import { Label } from '$lib/components/ui/label';
 	import { Checkbox } from '$lib/components/ui/checkbox';
@@ -12,6 +14,8 @@
 	import { showSuccess, showError } from '$lib/utils/toast';
 	import * as Card from '$lib/components/ui/card';
 	import { Eye, EyeOff, RefreshCw } from '@lucide/svelte';
+
+	const queryClient = useQueryClient();
 
 	type ConfigType =
 		| 'bool'
@@ -319,6 +323,9 @@
 				if (result.status === 'fulfilled') {
 					const saved = changes[idx];
 					initialValues[saved.key] = String(saved.value ?? '');
+					if (saved.key === 'chall-fixed-order') {
+						queryClient.removeQueries({ queryKey: ['challenges'], type: 'inactive' });
+					}
 				} else {
 					failures.push(result.reason);
 				}
@@ -346,13 +353,18 @@
 </svelte:head>
 
 <div class="space-y-6">
-	<div class="flex items-center justify-between">
+	<div class="flex flex-wrap items-center justify-between gap-3">
 		<div>
 			<h1 class="text-3xl font-bold tracking-tight">Configuration</h1>
-			<p class="text-muted-foreground mt-1">Manage global platform settings</p>
+			<p class="mt-1 text-muted-foreground">Manage global platform settings</p>
 		</div>
 		<div class="flex items-center gap-2">
-			<Button variant="outline" size="sm" onclick={loadConfigs} disabled={loading || saving || !isAdmin}>
+			<Button
+				variant="outline"
+				size="sm"
+				onclick={loadConfigs}
+				disabled={loading || saving || !isAdmin}
+			>
 				<RefreshCw class="mr-2 h-4 w-4 {loading ? 'animate-spin' : ''}" />
 				Refresh
 			</Button>
@@ -367,51 +379,69 @@
 		</div>
 	</div>
 
-	{#if loading}
-		<div class="flex flex-col items-center justify-center py-12">
-			<Spinner class="mb-4 h-8 w-8" />
-			<p class="text-muted-foreground">Loading configuration...</p>
+	{#if loading && !configs.length}
+		<div role="status" aria-label="Loading configuration" class="space-y-6">
+			<div class="mx-auto flex h-10 w-fit max-w-full gap-1 overflow-hidden rounded-lg bg-muted p-1">
+				{#each Array(4) as _}
+					<div class="flex h-8 min-w-0 items-center px-2 sm:px-5">
+						<Skeleton class="h-3 w-20 max-w-full bg-background/80" />
+					</div>
+				{/each}
+			</div>
+			<div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+				{#each Array(6) as _}
+					<Card.Root class="min-w-0 gap-4 p-5">
+						<div class="flex items-start justify-between gap-3">
+							<div class="min-w-0 flex-1 space-y-2 pt-1">
+								<Skeleton class="h-3.5 w-3/4" />
+								<Skeleton class="h-2.5 w-1/2" />
+							</div>
+							<Skeleton class="h-5 w-12" />
+						</div>
+						<Skeleton class="h-3 w-11/12" />
+						<Skeleton class="h-9" />
+					</Card.Root>
+				{/each}
+			</div>
 		</div>
 	{:else if isReady && !isAdmin}
-		<div class="border-destructive/20 bg-destructive/10 text-destructive rounded-lg border p-4">
+		<div class="rounded-lg border border-destructive/20 bg-destructive/10 p-4 text-destructive">
 			<p class="font-semibold">Access denied</p>
 			<p class="text-sm">Administrator access is required to edit configuration.</p>
 		</div>
 	{:else if error}
-		<div class="border-destructive/20 bg-destructive/10 text-destructive rounded-lg border p-4">
+		<div class="rounded-lg border border-destructive/20 bg-destructive/10 p-4 text-destructive">
 			<p class="font-semibold">Error loading configuration</p>
 			<p class="text-sm">{error}</p>
 		</div>
 	{:else if groupedConfigs.length === 0}
 		<div class="rounded-lg border p-6">
 			<p class="font-semibold">No configuration entries found</p>
-			<p class="text-muted-foreground mt-1 text-sm">
+			<p class="mt-1 text-sm text-muted-foreground">
 				The server did not return any editable settings.
 			</p>
 		</div>
 	{:else}
-		<div class="space-y-6 pb-20">
-			<div class="overflow-x-auto">
-				<div class="flex justify-center">
-					<div
-						class="bg-muted text-muted-foreground inline-flex h-10 min-w-max items-center justify-center gap-1 rounded-lg p-1"
+		<div class="content-reveal space-y-6 pb-20">
+			<div
+				role="group"
+				aria-label="Configuration categories"
+				class="mx-auto flex h-10 w-fit max-w-full snap-x gap-1 overflow-x-auto rounded-lg bg-muted p-1 text-muted-foreground [scrollbar-width:none]"
+			>
+				{#each groupedConfigs as group}
+					<button
+						class="inline-flex shrink-0 snap-center items-center justify-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium whitespace-nowrap ring-offset-background transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none sm:gap-2 sm:px-5 sm:text-sm {activeTab ===
+						group.key
+							? 'bg-background text-foreground shadow-sm'
+							: 'hover:bg-background/50 hover:text-foreground'}"
+						aria-pressed={activeTab === group.key}
+						onclick={() => (activeTab = group.key)}
+						type="button"
 					>
-						{#each groupedConfigs as group}
-							<button
-								class="ring-offset-background focus-visible:ring-ring inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md px-6 py-1.5 text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 {activeTab ===
-								group.key
-									? 'bg-background text-foreground shadow-sm'
-									: 'hover:bg-background/50 hover:text-foreground'}"
-								aria-pressed={activeTab === group.key}
-								onclick={() => (activeTab = group.key)}
-								type="button"
-							>
-								{group.label}
-								<span class="text-muted-foreground text-xs">{group.configs.length}</span>
-							</button>
-						{/each}
-					</div>
-				</div>
+						{group.label}
+						<span class="text-xs text-muted-foreground">{group.configs.length}</span>
+					</button>
+				{/each}
 			</div>
 
 			{#each groupedConfigs as group (group.key)}
@@ -421,32 +451,34 @@
 							{@const normalizedType = normalizeType(c.type)}
 							{@const invalid = isInvalidFormValue(c, form[c.key])}
 							<Card.Root
-								class="flex flex-col gap-4 p-5 {normalizedType === 'text'
+								class="flex min-w-0 flex-col gap-4 p-5 {normalizedType === 'text'
 									? 'md:col-span-2 xl:col-span-3'
 									: ''}"
 							>
 								<div class="flex items-start justify-between gap-3">
 									<div class="min-w-0 flex-1">
 										<Label
-											for={normalizedType === 'bool' || normalizedType === 'date' ? undefined : c.key}
-											class="block truncate text-sm font-bold"
-										>{getDisplayName(c)}</Label>
-										<p class="text-muted-foreground mt-1 font-mono text-[11px]">{c.key}</p>
+											for={normalizedType === 'bool' || normalizedType === 'date'
+												? undefined
+												: c.key}
+											class="block text-sm font-bold wrap-anywhere">{getDisplayName(c)}</Label
+										>
+										<p class="mt-1 font-mono text-[11px] text-muted-foreground">{c.key}</p>
 										{#if c.description}
-											<p class="text-muted-foreground mt-2 text-xs leading-relaxed">
+											<p class="mt-2 text-xs leading-relaxed text-muted-foreground">
 												{c.description}
 											</p>
 										{/if}
 									</div>
 									<div class="flex shrink-0 items-center gap-2">
 										<div
-											class="bg-primary/10 text-primary rounded px-1.5 py-0.5 text-[10px] font-bold uppercase"
+											class="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-bold text-primary uppercase"
 										>
 											{normalizedType}
 										</div>
 										{#if c.secret}
 											<div
-												class="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[10px] font-bold uppercase"
+												class="rounded bg-muted px-1.5 py-0.5 text-[10px] font-bold text-muted-foreground uppercase"
 											>
 												secret
 											</div>
@@ -477,7 +509,7 @@
 											placeholder="Select date and time"
 										/>
 										{#if invalid}
-											<p class="text-destructive text-xs">{getValidationMessage(c)}</p>
+											<p class="text-xs text-destructive">{getValidationMessage(c)}</p>
 										{/if}
 									{:else if normalizedType === 'text'}
 										<Textarea
@@ -505,7 +537,7 @@
 											{#if c.secret}
 												<button
 													type="button"
-													class="text-muted-foreground hover:text-foreground absolute right-0 top-0 inline-flex h-9 w-9 items-center justify-center"
+													class="absolute top-0 right-0 inline-flex h-9 w-9 items-center justify-center text-muted-foreground hover:text-foreground"
 													aria-label={`${visibleSecrets[c.key] ? 'Hide' : 'Show'} ${getDisplayName(c)}`}
 													onclick={() => (visibleSecrets[c.key] = !visibleSecrets[c.key])}
 												>
@@ -518,7 +550,7 @@
 											{/if}
 										</div>
 										{#if invalid}
-											<p class="text-destructive text-xs">{getValidationMessage(c)}</p>
+											<p class="text-xs text-destructive">{getValidationMessage(c)}</p>
 										{/if}
 									{/if}
 								</div>

@@ -1,0 +1,69 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setMode } from 'mode-watcher';
+import MonacoEditor from '$lib/components/MonacoEditor.svelte';
+import { editor } from '../../mocks/monaco-editor';
+
+describe('MonacoEditor', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		setMode('light');
+	});
+
+	afterEach(() => setMode('system'));
+
+	it('uses both platform themes without replacing the editor or resetting its content', async () => {
+		render(MonacoEditor, { value: 'services:', ariaLabel: 'Docker Compose YAML' });
+		await waitFor(() => expect(editor.create).toHaveBeenCalledOnce());
+		expect(editor.defineTheme.mock.calls.map(([id]) => id)).toEqual(['trxd-light', 'trxd-dark']);
+		expect(editor.create).toHaveBeenCalledWith(
+			expect.any(HTMLElement),
+			expect.objectContaining({
+				language: 'yaml',
+				theme: 'trxd-light',
+				ariaLabel: 'Docker Compose YAML'
+			})
+		);
+		setMode('dark');
+		await waitFor(() => expect(editor.setTheme).toHaveBeenLastCalledWith('trxd-dark'));
+		expect(editor.create).toHaveBeenCalledOnce();
+		expect(editor.create.mock.results[0].value.setValue).not.toHaveBeenCalled();
+	});
+
+	it('applies external changes without echoing them and disposes the editor on unmount', async () => {
+		const onChange = vi.fn();
+		const { rerender, unmount } = render(MonacoEditor, { value: 'first', onChange });
+		await waitFor(() => expect(editor.create).toHaveBeenCalledOnce());
+		const instance = editor.create.mock.results[0].value;
+		await rerender({ value: 'next', language: 'plaintext' });
+		expect(instance.getValue()).toBe('next');
+		expect(instance.getModel().getLanguageId()).toBe('plaintext');
+		expect(onChange).not.toHaveBeenCalled();
+
+		instance.setValue('typed');
+		expect(onChange).toHaveBeenCalledExactlyOnceWith('typed');
+		unmount();
+		expect(instance.dispose).toHaveBeenCalledOnce();
+		instance.setValue('after unmount');
+		expect(onChange).toHaveBeenCalledOnce();
+	});
+
+	it('does not create an editor when the deployment panel closes during import', async () => {
+		const { unmount } = render(MonacoEditor);
+		unmount();
+		await vi.dynamicImportSettled();
+		expect(editor.create).not.toHaveBeenCalled();
+	});
+
+	it('keeps the draft editable if initialization fails', async () => {
+		editor.create.mockImplementationOnce(() => {
+			throw new Error('Editor unavailable');
+		});
+		const onChange = vi.fn();
+		render(MonacoEditor, { value: 'services:', onChange });
+		const fallback = await screen.findByRole('textbox', { name: 'Code editor' });
+		expect(fallback).toHaveValue('services:');
+		await fireEvent.input(fallback, { target: { value: 'services: {}' } });
+		expect(onChange).toHaveBeenCalledWith('services: {}');
+	});
+});

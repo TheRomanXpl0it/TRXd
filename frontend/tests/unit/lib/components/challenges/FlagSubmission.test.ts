@@ -35,6 +35,55 @@ describe('FlagSubmission Component - User Workflow', () => {
 		siteContent.set(initialSiteContent);
 	});
 
+	it('keeps a draft on refresh and clears it on a challenge change', async () => {
+		const user = userEvent.setup();
+		const { rerender } = renderWithProviders(FlagSubmission, { challenge: { id: challengeId } });
+		const input = screen.getByLabelText('Enter flag');
+		await user.click(input);
+		await user.paste(testFlag);
+		await rerender({ challenge: { id: challengeId, solves: 1 } });
+		expect(input).toHaveValue(testFlag);
+		await rerender({ challenge: { id: challengeId + 1 } });
+		expect(input).toHaveValue('');
+	});
+
+	it('allows a retry after a failed request without retyping the draft', async () => {
+		const user = userEvent.setup();
+		const submit = vi.mocked(submitFlag);
+		submit.mockRejectedValueOnce(new Error('Connection interrupted'));
+		submit.mockResolvedValueOnce({ status: 'Correct' });
+		renderWithProviders(FlagSubmission, { challenge: { id: challengeId } });
+		const input = screen.getByLabelText('Enter flag');
+		await user.click(input);
+		await user.paste(testFlag);
+		const button = screen.getByRole('button', { name: 'Submit flag' });
+		await user.click(button);
+		expect(input).toHaveAccessibleDescription('Connection interrupted');
+		expect(input).toHaveValue(testFlag);
+		await user.click(button);
+		expect(await screen.findByText('Challenge solved!')).toBeInTheDocument();
+		expect(submit).toHaveBeenCalledTimes(2);
+	});
+
+	it('attributes a delayed success to the submitted challenge only', async () => {
+		const user = userEvent.setup();
+		let resolve!: (response: { status: string }) => void;
+		vi.mocked(submitFlag).mockReturnValueOnce(new Promise((done) => (resolve = done)));
+		const onSolved = vi.fn();
+		const { rerender } = renderWithProviders(FlagSubmission, {
+			challenge: { id: challengeId },
+			onSolved
+		});
+		await user.click(screen.getByLabelText('Enter flag'));
+		await user.paste(testFlag);
+		await user.click(screen.getByRole('button', { name: 'Submit flag' }));
+		await rerender({ challenge: { id: challengeId + 1 }, onSolved });
+		resolve({ status: 'Correct' });
+		await waitFor(() => expect(onSolved).toHaveBeenCalledWith(challengeId));
+		expect(screen.getByLabelText('Enter flag')).toHaveValue('');
+		expect(screen.queryByText('Challenge solved!')).not.toBeInTheDocument();
+	});
+
 	it('allows user to submit a correct flag and shows success', async () => {
 		const user = userEvent.setup();
 		const mockSubmit = vi.mocked(submitFlag);
@@ -212,7 +261,10 @@ describe('FlagSubmission Component - User Workflow', () => {
 		const user = userEvent.setup();
 		const mockSubmit = vi.mocked(submitFlag);
 		mockSubmit.mockImplementationOnce(
-			() => new Promise((resolve) => setTimeout(() => resolve({ status: 'Correct', first_blood: false }), 50))
+			() =>
+				new Promise((resolve) =>
+					setTimeout(() => resolve({ status: 'Correct', first_blood: false }), 50)
+				)
 		);
 
 		renderWithProviders(FlagSubmission, {

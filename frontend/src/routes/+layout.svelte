@@ -8,8 +8,15 @@
 	import { QueryClient, QueryClientProvider } from '@tanstack/svelte-query';
 	import * as Tooltip from '$lib/components/ui/tooltip/index.js';
 	import { page } from '$app/state';
+	import { onMount } from 'svelte';
+	import LoadingSection from '$lib/components/LoadingSection.svelte';
 
 	let { children } = $props();
+
+	// The static shell is visible while SvelteKit awaits the initial page data.
+	onMount(() => {
+		document.getElementById('app-loading')?.remove();
+	});
 
 	const queryClient = new QueryClient({
 		defaultOptions: {
@@ -30,17 +37,18 @@
 <QueryClientProvider client={queryClient}>
 	<Tooltip.Provider delayDuration={400}>
 		<Toaster position="bottom-right" class="!justify-center md:!justify-end" />
-		<ModeWatcher />
+		<ModeWatcher disableHeadScriptInjection />
 
 		{#if !authState.ready}
-			<!-- Loading state -->
-			<div class="flex h-screen w-full items-center justify-center">
-				<div
-					class="h-8 w-8 animate-spin rounded-full border-4 border-gray-300 border-t-gray-900 dark:border-gray-600 dark:border-t-gray-100"
-				></div>
+			<div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+				<LoadingSection label="Loading page" />
 			</div>
 		{:else}
-			<Layout user={authState.user} userMode={authState.userMode ?? false} isLandingPage={page.url.pathname === '/'}>
+			<Layout
+				user={authState.user}
+				userMode={authState.userMode ?? false}
+				isLandingPage={page.url.pathname === '/'}
+			>
 				{@render children()}
 			</Layout>
 		{/if}

@@ -27,8 +27,9 @@
 	import CategorySelect from '$lib/components/challenges/CategorySelect.svelte';
 	import TagInput from '$lib/components/challenges/TagInput.svelte';
 	import MonacoEditor from '$lib/components/MonacoEditor.svelte';
+	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { getCategories } from '$lib/categories';
-	import { onMount, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import type { Challenge } from '$lib/types';
 
 	export interface FlagDraft {
@@ -107,9 +108,17 @@
 	let hashDomain = $state(false);
 	let renewable = $state(false);
 
-	let activeTab = $state<'info' | 'flags' | 'deployment' | 'attachments'>('info');
+	const sections = [
+		{ id: 'info', label: 'Metadata', icon: Info },
+		{ id: 'flags', label: 'Flags', icon: Flag },
+		{ id: 'deployment', label: 'Deployment', icon: Cpu },
+		{ id: 'attachments', label: 'Attachments', icon: Paperclip }
+	] as const;
+	let activeTab = $state<(typeof sections)[number]['id']>('info');
 	let loading = $state(false);
 	let categories = $state<{ value: string; label: string }[]>([]);
+	let categoriesLoading = $state(true);
+	let categoriesFailed = $state(false);
 
 	// Parity fields
 	let tags = $state<string[]>([]);
@@ -175,17 +184,23 @@
 		}
 	});
 
-	onMount(async () => {
+	async function loadCategories() {
+		categoriesLoading = true;
+		categoriesFailed = false;
 		try {
 			const res = await getCategories();
 			categories = res.map((c: any) => ({
 				value: typeof c === 'string' ? c : c.name,
 				label: typeof c === 'string' ? c : c.name
 			}));
-		} catch (err) {
-			console.error('Failed to load categories', err);
+		} catch {
+			categoriesFailed = true;
+		} finally {
+			categoriesLoading = false;
 		}
-	});
+	}
+
+	onMount(() => void loadCategories());
 
 	function addFiles(files: FileList | null) {
 		if (!files) return;
@@ -306,10 +321,20 @@
 		}
 	}
 
+	async function showFieldError(id: string, message: string) {
+		activeTab = 'info';
+		toast.error(message);
+		await tick();
+		document.getElementById(id)?.focus();
+	}
+
 	async function handleSubmit() {
-		if (!name || !name.trim()) return toast.error('Name is required');
-		if (!category) return toast.error('Category is required');
-		if (points <= 0) return toast.error('Points must be greater than 0');
+		if (loading) return;
+		if (!name.trim()) return showFieldError('name', 'Name is required');
+		if (!category) return showFieldError('category', 'Category is required');
+		if (!Number.isFinite(points) || points <= 0) {
+			return showFieldError('points', 'Points must be greater than 0');
+		}
 
 		loading = true;
 		let createdId: number | null = null;
@@ -348,9 +373,7 @@
 			queryClient.invalidateQueries({ queryKey: ['challenges'] });
 			queryClient.invalidateQueries({ queryKey: ['categories'] });
 			toast.success(
-				mode === 'create'
-					? 'Challenge created successfully!'
-					: 'Challenge updated successfully!'
+				mode === 'create' ? 'Challenge created successfully!' : 'Challenge updated successfully!'
 			);
 			goto('/admin/challenges');
 		} catch (err: any) {
@@ -383,10 +406,10 @@
 	</title>
 </svelte:head>
 
-<div class="max-w-4xl space-y-8 pb-20">
+<div class="max-w-4xl space-y-5 pb-10 sm:space-y-8 sm:pb-20">
 	<div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
 		<div class="flex items-center gap-4">
-			<div class="bg-primary/10 text-primary rounded-full p-3">
+			<div class="rounded-full bg-primary/10 p-3 text-primary">
 				{#if mode === 'create'}
 					<PlusCircle class="h-8 w-8" />
 				{:else}
@@ -394,20 +417,17 @@
 				{/if}
 			</div>
 			<div>
-				<h1 class="text-2xl sm:text-3xl font-bold tracking-tight">
+				<h1 class="text-2xl font-bold tracking-tight sm:text-3xl">
 					{mode === 'create' ? 'Create challenge' : 'Edit challenge'}
 				</h1>
-				<p class="text-muted-foreground mt-1 text-sm">
-					{mode === 'create' ? 'Add a new challenge to the competition' : 'Update challenge settings'}
+				<p class="mt-1 text-sm text-muted-foreground">
+					{mode === 'create'
+						? 'Add a new challenge to the competition'
+						: 'Update challenge settings'}
 				</p>
 			</div>
 		</div>
-		<Button
-			size="lg"
-			onclick={handleSubmit}
-			disabled={loading}
-			class="w-full sm:w-auto gap-2 px-8"
-		>
+		<Button size="lg" onclick={handleSubmit} disabled={loading} class="w-full gap-2 px-8 sm:w-auto">
 			{#if loading}
 				<Spinner class="h-4 w-4" />
 			{:else}
@@ -417,64 +437,30 @@
 		</Button>
 	</div>
 
-	<div class="flex w-full justify-start sm:justify-center overflow-x-auto pb-1">
-		<div
-			class="bg-muted text-muted-foreground inline-flex h-9 sm:h-10 shrink-0 items-center gap-1 rounded-lg p-1"
-		>
+	<div
+		role="group"
+		aria-label="Challenge settings"
+		class="mx-auto grid grid-cols-2 gap-1 rounded-lg bg-muted p-1 text-muted-foreground sm:flex sm:w-fit"
+	>
+		{#each sections as section}
 			<button
 				type="button"
-				class="ring-offset-background focus-visible:ring-ring inline-flex items-center justify-center whitespace-nowrap rounded-md px-3.5 sm:px-6 py-1.5 text-xs sm:text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 {activeTab ===
-				'info'
+				class="flex min-h-9 items-center justify-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:min-h-8 sm:gap-2 sm:px-6 sm:text-sm {activeTab ===
+				section.id
 					? 'bg-background text-foreground shadow-sm'
 					: 'hover:bg-background/50 hover:text-foreground'}"
-				aria-pressed={activeTab === 'info'}
-				onclick={() => (activeTab = 'info')}
+				aria-pressed={activeTab === section.id}
+				onclick={() => (activeTab = section.id)}
 			>
-				<Info class="mr-1.5 sm:mr-2 h-3.5 w-3.5 sm:h-4 sm:w-4" />
-				Metadata
+				<section.icon class="size-3.5 shrink-0 sm:size-4" />
+				{section.label}
 			</button>
-			<button
-				type="button"
-				class="ring-offset-background focus-visible:ring-ring inline-flex items-center justify-center whitespace-nowrap rounded-md px-3.5 sm:px-6 py-1.5 text-xs sm:text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 {activeTab ===
-				'flags'
-					? 'bg-background text-foreground shadow-sm'
-					: 'hover:bg-background/50 hover:text-foreground'}"
-				aria-pressed={activeTab === 'flags'}
-				onclick={() => (activeTab = 'flags')}
-			>
-				<Flag class="mr-1.5 sm:mr-2 h-3.5 w-3.5 sm:h-4 sm:w-4" />
-				Flags
-			</button>
-			<button
-				type="button"
-				class="ring-offset-background focus-visible:ring-ring inline-flex items-center justify-center whitespace-nowrap rounded-md px-3.5 sm:px-6 py-1.5 text-xs sm:text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 {activeTab ===
-				'deployment'
-					? 'bg-background text-foreground shadow-sm'
-					: 'hover:bg-background/50 hover:text-foreground'}"
-				aria-pressed={activeTab === 'deployment'}
-				onclick={() => (activeTab = 'deployment')}
-			>
-				<Cpu class="mr-1.5 sm:mr-2 h-3.5 w-3.5 sm:h-4 sm:w-4" />
-				Deployment
-			</button>
-			<button
-				type="button"
-				class="ring-offset-background focus-visible:ring-ring inline-flex items-center justify-center whitespace-nowrap rounded-md px-3.5 sm:px-6 py-1.5 text-xs sm:text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 {activeTab ===
-				'attachments'
-					? 'bg-background text-foreground shadow-sm'
-					: 'hover:bg-background/50 hover:text-foreground'}"
-				aria-pressed={activeTab === 'attachments'}
-				onclick={() => (activeTab = 'attachments')}
-			>
-				<Paperclip class="mr-1.5 sm:mr-2 h-3.5 w-3.5 sm:h-4 sm:w-4" />
-				Attachments
-			</button>
-		</div>
+		{/each}
 	</div>
 
 	<div class="w-full">
 		{#if activeTab === 'info'}
-			<div class="mt-6">
+			<div>
 				<Card.Root>
 					<Card.Header>
 						<Card.Title>Basic information</Card.Title>
@@ -484,31 +470,51 @@
 						<div class="grid gap-6 sm:grid-cols-2">
 							<div class="space-y-2">
 								<Label for="name">Challenge name*</Label>
-								<Input id="name" bind:value={name} placeholder="E.g. My Awesome Challenge" />
+								<Input
+									id="name"
+									required
+									bind:value={name}
+									placeholder="E.g. My Awesome Challenge"
+								/>
 							</div>
 							<div class="space-y-2">
 								<Label for="category">Category*</Label>
-								<Select.Root type="single" bind:value={category} items={categories}>
-									<Select.Trigger
+								{#if categoriesLoading}
+									<Skeleton class="h-9" label="Loading categories" />
+								{:else if categoriesFailed}
+									<Button
 										id="category"
-										aria-label="Category"
-										class="border-border/80 bg-card hover:bg-accent/60 focus-visible:ring-primary/30 h-9 w-full rounded-lg px-3 text-sm font-medium shadow-xs transition-all"
+										variant="outline"
+										type="button"
+										class="w-full"
+										onclick={loadCategories}
 									>
-										<SelectPrimitive.Value placeholder="Select category..." />
-									</Select.Trigger>
-									<Select.Content
-										class="border-border/80 bg-popover/98 min-w-(--bits-select-anchor-width) rounded-lg p-1.5 shadow-xl backdrop-blur-sm"
-									>
-										{#each categories as categoryOption (categoryOption.value)}
-											<Select.Item
-												value={categoryOption.value}
-												class="data-[selected]:bg-primary/10 data-[selected]:text-primary data-[highlighted]:bg-primary data-[highlighted]:text-primary-foreground rounded-md px-2.5 py-2 text-sm font-medium transition-colors"
-											>
-												{categoryOption.label}
-											</Select.Item>
-										{/each}
-									</Select.Content>
-								</Select.Root>
+										Retry loading categories
+									</Button>
+								{:else}
+									<Select.Root type="single" bind:value={category} items={categories}>
+										<Select.Trigger
+											id="category"
+											aria-label="Category"
+											aria-required="true"
+											class="h-9 w-full rounded-lg border-border/80 bg-card px-3 text-sm font-medium shadow-xs transition-all hover:bg-accent/60 focus-visible:ring-primary/30"
+										>
+											<SelectPrimitive.Value placeholder="Select category..." />
+										</Select.Trigger>
+										<Select.Content
+											class="min-w-(--bits-select-anchor-width) rounded-lg border-border/80 bg-popover/98 p-1.5 shadow-xl backdrop-blur-sm"
+										>
+											{#each categories as categoryOption (categoryOption.value)}
+												<Select.Item
+													value={categoryOption.value}
+													class="rounded-md px-2.5 py-2 text-sm font-medium transition-colors data-[highlighted]:bg-primary data-[highlighted]:text-primary-foreground data-[selected]:bg-primary/10 data-[selected]:text-primary"
+												>
+													{categoryOption.label}
+												</Select.Item>
+											{/each}
+										</Select.Content>
+									</Select.Root>
+								{/if}
 							</div>
 						</div>
 
@@ -526,11 +532,17 @@
 							<div class="space-y-4">
 								<div class="space-y-2">
 									<Label for="instance_type">Instance type</Label>
-									<CategorySelect id="instance_type" items={challengeInstanceTypes} bind:value={instance_type} />
+									<CategorySelect
+										id="instance_type"
+										widthClass="w-full"
+										searchPlaceholder="Search instance types..."
+										items={challengeInstanceTypes}
+										bind:value={instance_type}
+									/>
 								</div>
 								<div class="space-y-2">
 									<Label for="points">Initial points</Label>
-									<Input id="points" type="number" bind:value={points} />
+									<Input id="points" type="number" min="1" required bind:value={points} />
 								</div>
 							</div>
 							<div class="space-y-4">
@@ -574,7 +586,7 @@
 				</Card.Root>
 			</div>
 		{:else if activeTab === 'flags'}
-			<div class="mt-6">
+			<div>
 				<Card.Root>
 					<Card.Header class="flex flex-row items-center justify-between">
 						<div>
@@ -586,17 +598,17 @@
 					<Card.Content class="space-y-4">
 						{#each flags as _, i}
 							<div
-								class="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 rounded-lg border p-4"
+								class="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:gap-4"
 							>
 								<div class="flex-1 space-y-2">
-									<Label for="flag-{i}" class="text-muted-foreground text-xs uppercase">Flag</Label>
+									<Label for="flag-{i}" class="text-xs text-muted-foreground uppercase">Flag</Label>
 									<Input
 										id="flag-{i}"
 										bind:value={flags[i].flag}
 										placeholder={$siteContent.challenges.flagPlaceholder || 'TRX{...}'}
 									/>
 								</div>
-								<div class="flex items-center justify-between sm:justify-start gap-4 sm:pt-6">
+								<div class="flex items-center justify-between gap-4 sm:justify-start sm:pt-6">
 									<div class="flex items-center gap-2">
 										<Checkbox id="regex-{i}" bind:checked={flags[i].regex} />
 										<Label for="regex-{i}" class="cursor-pointer text-sm">Regex</Label>
@@ -619,7 +631,7 @@
 				</Card.Root>
 			</div>
 		{:else if activeTab === 'deployment'}
-			<div class="mt-6">
+			<div>
 				<Card.Root>
 					<Card.Header>
 						<Card.Title>Deployment settings</Card.Title>
@@ -629,7 +641,7 @@
 					</Card.Header>
 					<Card.Content class="space-y-6">
 						{#if instance_type !== 'Static'}
-							<div class="animate-in fade-in slide-in-from-top-2 space-y-4">
+							<div class="content-reveal space-y-4">
 								{#if instance_type === 'Container'}
 									<div class="space-y-2">
 										<Label for="image">Docker image name</Label>
@@ -640,11 +652,17 @@
 										/>
 									</div>
 								{:else}
-									<div class="space-y-4">
-										<Label>Docker compose YAML</Label>
-										<div class="h-[400px] overflow-hidden rounded-md border">
-											<MonacoEditor bind:value={composeFile} language="yaml" class="h-full" />
+									<div class="min-w-0 space-y-2">
+										<div class="flex items-center justify-between gap-2">
+											<span class="text-sm font-medium">Docker Compose YAML</span>
+											<span class="text-xs text-muted-foreground">2 spaces</span>
 										</div>
+										<MonacoEditor
+											bind:value={composeFile}
+											ariaLabel="Docker Compose YAML"
+											language="yaml"
+											class="h-[clamp(16rem,48dvh,25rem)]"
+										/>
 									</div>
 								{/if}
 
@@ -676,10 +694,10 @@
 
 								<!-- Env Vars -->
 								<div class="space-y-4 border-t pt-6">
-									<div class="flex items-center justify-between">
+									<div class="flex flex-wrap items-center justify-between gap-3">
 										<div class="space-y-1">
 											<Label class="text-sm font-bold">Environment variables</Label>
-											<p class="text-muted-foreground text-xs">
+											<p class="text-xs text-muted-foreground">
 												Dynamic variables for your containers.
 											</p>
 										</div>
@@ -712,7 +730,7 @@
 													type="button"
 													variant="ghost"
 													size="icon"
-													class="text-destructive h-8 w-8"
+													class="h-8 w-8 text-destructive"
 													aria-label="Remove environment variable {i + 1}"
 													onclick={() => (envVars = envVars.filter((_, idx) => idx !== i))}
 												>
@@ -726,7 +744,7 @@
 						{/if}
 
 						<div
-							class={`animate-in fade-in slide-in-from-top-2 space-y-4 ${instance_type !== 'Static' ? 'border-t pt-6' : ''}`}
+							class={`content-reveal space-y-4 ${instance_type !== 'Static' ? 'border-t pt-6' : ''}`}
 						>
 							<div class="space-y-2">
 								<Label for="host">Connecting host (optional)</Label>
@@ -739,7 +757,13 @@
 								</div>
 								<div class="space-y-2">
 									<Label for="connType">Connection type</Label>
-									<CategorySelect id="connType" items={connTypes} bind:value={connType} />
+									<CategorySelect
+										id="connType"
+										widthClass="w-full"
+										searchPlaceholder="Search connection types..."
+										items={connTypes}
+										bind:value={connType}
+									/>
 								</div>
 							</div>
 						</div>
@@ -747,7 +771,7 @@
 				</Card.Root>
 			</div>
 		{:else if activeTab === 'attachments'}
-			<div class="mt-6">
+			<div>
 				<Card.Root>
 					<Card.Header>
 						<Card.Title>Attachments</Card.Title>
@@ -757,7 +781,7 @@
 						<div
 							role="button"
 							tabindex="0"
-							class="hover:border-primary hover:bg-primary/5 group rounded-2xl border-2 border-dashed p-10 text-center transition-all"
+							class="group rounded-2xl border-2 border-dashed p-10 text-center transition-all hover:border-primary hover:bg-primary/5"
 							ondragover={(e) => e.preventDefault()}
 							ondrop={(e) => {
 								e.preventDefault();
@@ -779,25 +803,25 @@
 								onchange={(e) => addFiles(e.currentTarget.files)}
 							/>
 							<div
-								class="bg-muted group-hover:bg-primary/10 mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full transition-colors"
+								class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-muted transition-colors group-hover:bg-primary/10"
 							>
 								<Paperclip
-									class="text-muted-foreground group-hover:text-primary h-8 w-8 transition-colors"
+									class="h-8 w-8 text-muted-foreground transition-colors group-hover:text-primary"
 								/>
 							</div>
 							<h4 class="mb-1 text-lg font-bold">Drop files here</h4>
-							<p class="text-muted-foreground text-sm">Or click to browse from your computer</p>
+							<p class="text-sm text-muted-foreground">Or click to browse from your computer</p>
 						</div>
 
 						{#if attachments.length > 0}
 							<div class="space-y-3">
-								<h5 class="text-muted-foreground text-xs font-black uppercase tracking-widest">
+								<h5 class="text-xs font-black tracking-widest text-muted-foreground uppercase">
 									Selected files ({attachments.length})
 								</h5>
 								<div class="grid gap-2">
 									{#each attachments as file, i}
 										<div
-											class="bg-muted/30 group flex items-center justify-between rounded-lg border p-3"
+											class="group flex items-center justify-between rounded-lg border bg-muted/30 p-3"
 										>
 											<div class="flex min-w-0 items-center gap-3">
 												<Paperclip class="h-4 w-4 shrink-0 opacity-40" />
@@ -807,7 +831,7 @@
 												type="button"
 												variant="ghost"
 												size="icon"
-												class="text-destructive h-8 w-8 transition-all"
+												class="h-8 w-8 text-destructive transition-all"
 												aria-label="Remove {file.name}"
 												onclick={() => removeFile(i)}
 											>
@@ -821,14 +845,14 @@
 
 						{#if mode === 'edit' && existingAttachments.length > 0}
 							<div class="space-y-3 border-t pt-4">
-								<h5 class="text-muted-foreground text-xs font-black uppercase tracking-widest">
+								<h5 class="text-xs font-black tracking-widest text-muted-foreground uppercase">
 									Existing attachments ({existingAttachments.length})
 								</h5>
 								<div class="grid gap-2">
 									{#each existingAttachments as existingFile}
 										{@const fileName = existingFile.split('/').pop() ?? existingFile}
 										<div
-											class="bg-muted/30 group flex items-center justify-between rounded-lg border p-3"
+											class="group flex items-center justify-between rounded-lg border bg-muted/30 p-3"
 										>
 											<div class="flex min-w-0 items-center gap-3">
 												<Paperclip class="h-4 w-4 shrink-0 opacity-40" />
@@ -838,7 +862,7 @@
 												type="button"
 												variant="ghost"
 												size="icon"
-												class="text-destructive h-8 w-8 transition-all"
+												class="h-8 w-8 text-destructive transition-all"
 												aria-label="Delete attachment {fileName}"
 												onclick={() => deleteExistingFile(existingFile)}
 											>

@@ -21,7 +21,7 @@ describe('AccountScoreboard', () => {
 		expect(rows[2]).toHaveTextContent('Y');
 
 		// Click points header -> sorts asc by points (X: 50, Y: 150)
-		const pointsHeader = screen.getByText(/points/i);
+		const pointsHeader = screen.getByRole('button', { name: 'Points' });
 		await fireEvent.click(pointsHeader);
 		await tick();
 

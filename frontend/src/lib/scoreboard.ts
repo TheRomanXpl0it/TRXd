@@ -1,26 +1,31 @@
 import { api } from '$lib/api';
+import type { PaginatedResponse, Team } from '$lib/types';
 
-export interface PaginatedResponse<T> {
-	success: boolean;
-	data: T[];
-	pagination?: {
-		next?: number;
-		prev?: number;
-		page?: number;
-		per_page?: number;
-		total?: number;
-		pages?: number;
-	};
+export type Ranking = Pick<Team, 'id' | 'name' | 'country' | 'badges'> & { score: number };
+
+export type Timestamp = string | number | Date;
+export interface ScoreHistory {
+	team_id?: number;
+	team_name?: string;
+	submissions?: {
+		timestamp: Timestamp;
+		score: number;
+		first_blood?: boolean;
+	}[];
+	// Earlier versions returned team fields and solve tuples.
+	id?: number;
+	name?: string;
+	solves?: [number, number, Timestamp][];
 }
 
-export async function getScoreboard(page = 1, limit = 20): Promise<PaginatedResponse<any>> {
+export async function getScoreboard(page = 1, limit = 20): Promise<PaginatedResponse<Ranking>> {
 	const offset = (page - 1) * limit;
-	const response = await api<{ total: number; teams: any[] }>(
+	const response = await api<{ total: number; teams: Ranking[] }>(
 		`/scoreboard?offset=${offset}&limit=${limit}`
 	);
 	return {
 		success: true,
-		data: response.teams,
+		data: response.teams ?? [],
 		pagination: {
 			total: response.total,
 			page,
@@ -30,6 +35,6 @@ export async function getScoreboard(page = 1, limit = 20): Promise<PaginatedResp
 	};
 }
 
-export async function getGraphData(): Promise<any> {
-	return api<any>('/scoreboard/graph');
+export async function getGraphData(): Promise<ScoreHistory[]> {
+	return (await api<ScoreHistory[]>('/scoreboard/graph')) ?? [];
 }

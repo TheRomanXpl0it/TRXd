@@ -6,7 +6,12 @@
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
 	import { Search } from '@lucide/svelte';
-	import { getCountryItems, filterCountries, type CountryItem } from '$lib/utils/countries';
+	import {
+		getCountryItems,
+		getCountryByIso3,
+		filterCountries,
+		type CountryItem
+	} from '$lib/utils/countries';
 	import { tick } from 'svelte';
 	import CountryFlag from '$lib/components/ui/country-flag.svelte';
 
@@ -30,7 +35,7 @@
 	const filteredCountries = $derived.by(() => {
 		return filterCountries(countryItems, countrySearch);
 	});
-	const selectedCountry = $derived(countryItems.find((c) => c.value === value));
+	const selectedCountry = $derived(getCountryByIso3(value));
 
 	function selectItem(item: CountryItem) {
 		value = item.value;
@@ -81,12 +86,13 @@
 		{/snippet}
 	</Popover.Trigger>
 
-	<Popover.Content class="w-[300px] p-0" align="start">
+	<Popover.Content class="w-80 max-w-[calc(100vw-2rem)] p-0" align="start">
 		<div class="flex flex-col overflow-hidden">
 			<div class="border-b px-3 py-2">
 				<div class="flex items-center gap-2">
 					<Search class="h-4 w-4 opacity-50" />
 					<Input
+						aria-label="Search countries"
 						placeholder="Search countries..."
 						bind:value={countrySearch}
 						class="h-8 border-0 p-0 focus-visible:ring-0"
@@ -100,7 +106,7 @@
 						type="button"
 						role="option"
 						aria-selected={!value}
-						class="hover:bg-accent hover:text-accent-foreground relative flex w-full cursor-pointer select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none"
+						class="relative flex w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none select-none hover:bg-accent hover:text-accent-foreground"
 						onclick={clearCountry}
 					>
 						<div class="flex w-full items-center gap-2">
@@ -116,7 +122,7 @@
 			{/if}
 
 			{#if filteredCountries.length === 0}
-				<div class="text-muted-foreground flex flex-col items-center justify-center py-6">
+				<div class="flex flex-col items-center justify-center py-6 text-muted-foreground">
 					<Search class="mb-2 h-8 w-8 opacity-20" />
 					<p class="text-xs">No countries found</p>
 				</div>
@@ -127,7 +133,7 @@
 							type="button"
 							role="option"
 							aria-selected={value === item.value}
-							class="hover:bg-accent hover:text-accent-foreground relative flex w-full cursor-pointer select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none"
+							class="relative flex w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none select-none hover:bg-accent hover:text-accent-foreground"
 							onclick={() => selectItem(item)}
 						>
 							<div class="flex w-full items-center gap-2">
@@ -143,7 +149,7 @@
 									class="h-3.5 w-5 rounded-[2px] object-cover shadow-sm"
 								/>
 								<span class="truncate">{item.label}</span>
-								<span class="text-muted-foreground ml-auto text-xs opacity-50">{item.value}</span>
+								<span class="ml-auto text-xs text-muted-foreground opacity-50">{item.value}</span>
 							</div>
 						</button>
 					{/each}

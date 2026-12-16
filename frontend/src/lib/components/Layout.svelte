@@ -57,36 +57,16 @@
 	}));
 </script>
 
-{#if isLandingPage}
-	<div class="relative isolate min-h-screen">
-		{#if shouldShowBackground}
-			<PixelBackground
-				theme={backgroundConfig.theme}
-				opacity={backgroundConfig.opacity}
-				overlayOpacity={backgroundConfig.overlayOpacity}
-				blurAmount={backgroundConfig.blurAmount}
-				edgeOverlayOpacity={backgroundConfig.edgeOverlayOpacity}
-				darkEdgeOverlayOpacity={backgroundConfig.darkEdgeOverlayOpacity}
-			/>
-		{/if}
+<div class="relative isolate min-h-screen" class:bg-background={!isLandingPage}>
+	{#if shouldShowBackground}
+		<PixelBackground {...backgroundConfig} />
+	{/if}
 
+	{#if isLandingPage}
 		<main class="relative z-10 min-h-screen">
 			{@render children?.()}
 		</main>
-	</div>
-{:else}
-	<div class="bg-background relative isolate min-h-screen">
-		{#if shouldShowBackground}
-			<PixelBackground
-				theme={backgroundConfig.theme}
-				opacity={backgroundConfig.opacity}
-				overlayOpacity={backgroundConfig.overlayOpacity}
-				blurAmount={backgroundConfig.blurAmount}
-				edgeOverlayOpacity={backgroundConfig.edgeOverlayOpacity}
-				darkEdgeOverlayOpacity={backgroundConfig.darkEdgeOverlayOpacity}
-			/>
-		{/if}
-
+	{:else}
 		<div class="relative z-10 flex min-h-screen flex-col">
 			<Navbar {user} {userMode} />
 
@@ -96,5 +76,5 @@
 				</div>
 			</main>
 		</div>
-	</div>
-{/if}
+	{/if}
+</div>

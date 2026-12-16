@@ -2,6 +2,9 @@ import { screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+const password = crypto.randomUUID();
+const verificationToken = crypto.randomUUID();
+
 const { completeVerifiedRegistration, loadUser, goto, toast, authState } = vi.hoisted(() => ({
 	completeVerifiedRegistration: vi.fn(),
 	loadUser: vi.fn(),
@@ -24,7 +27,7 @@ vi.mock('$lib/auth', () => ({
 	completeVerifiedRegistration
 }));
 
-vi.mock('@/stores/auth', () => ({
+vi.mock('$lib/stores/auth', () => ({
 	authState,
 	loadUser
 }));
@@ -60,18 +63,18 @@ describe('Verify Page', () => {
 			JSON.stringify({
 				email: 'tester@example.com',
 				name: 'tester',
-				password: 'password123'
+				password
 			})
 		);
-		window.history.replaceState({}, '', '/verify?token=test-token');
+		window.history.replaceState({}, '', `/verify?token=${verificationToken}`);
 
 		renderWithProviders(Page);
 
 		await waitFor(() =>
 			expect(completeVerifiedRegistration).toHaveBeenCalledWith(
-				'test-token',
+				verificationToken,
 				'tester',
-				'password123'
+				password
 			)
 		);
 
@@ -81,21 +84,21 @@ describe('Verify Page', () => {
 	});
 
 	it('lets the user finish verification manually without pending signup data', async () => {
-		window.history.replaceState({}, '', '/verify?token=test-token');
+		window.history.replaceState({}, '', `/verify?token=${verificationToken}`);
 		const user = userEvent.setup();
 
 		renderWithProviders(Page);
 
 		await user.type(screen.getByLabelText(/username/i), 'tester');
-		await user.type(screen.getByLabelText(/^password$/i), 'password123');
-		await user.type(screen.getByLabelText(/confirm password/i), 'password123');
+		await user.type(screen.getByLabelText(/^password$/i), password);
+		await user.type(screen.getByLabelText(/confirm password/i), password);
 		await user.click(screen.getByRole('button', { name: /complete sign up/i }));
 
 		await waitFor(() =>
 			expect(completeVerifiedRegistration).toHaveBeenCalledWith(
-				'test-token',
+				verificationToken,
 				'tester',
-				'password123'
+				password
 			)
 		);
 
@@ -105,21 +108,21 @@ describe('Verify Page', () => {
 
 	it('redirects to /challenges after verification when userMode is enabled', async () => {
 		authState.userMode = true;
-		window.history.replaceState({}, '', '/verify?token=test-token');
+		window.history.replaceState({}, '', `/verify?token=${verificationToken}`);
 		const user = userEvent.setup();
 
 		renderWithProviders(Page);
 
 		await user.type(screen.getByLabelText(/username/i), 'tester');
-		await user.type(screen.getByLabelText(/^password$/i), 'password123');
-		await user.type(screen.getByLabelText(/confirm password/i), 'password123');
+		await user.type(screen.getByLabelText(/^password$/i), password);
+		await user.type(screen.getByLabelText(/confirm password/i), password);
 		await user.click(screen.getByRole('button', { name: /complete sign up/i }));
 
 		await waitFor(() =>
 			expect(completeVerifiedRegistration).toHaveBeenCalledWith(
-				'test-token',
+				verificationToken,
 				'tester',
-				'password123'
+				password
 			)
 		);
 
@@ -129,17 +132,18 @@ describe('Verify Page', () => {
 
 	it('shows backend verification errors to the user', async () => {
 		vi.mocked(completeVerifiedRegistration).mockRejectedValue(new Error('Invalid user name'));
-		window.history.replaceState({}, '', '/verify?token=test-token');
+		window.history.replaceState({}, '', `/verify?token=${verificationToken}`);
 		const user = userEvent.setup();
 
 		renderWithProviders(Page);
 
 		await user.type(screen.getByLabelText(/username/i), 'bad\u200bname');
-		await user.type(screen.getByLabelText(/^password$/i), 'password123');
-		await user.type(screen.getByLabelText(/confirm password/i), 'password123');
+		await user.type(screen.getByLabelText(/^password$/i), password);
+		await user.type(screen.getByLabelText(/confirm password/i), password);
 		await user.click(screen.getByRole('button', { name: /complete sign up/i }));
 
 		await waitFor(() => expect(screen.getByText('Invalid user name')).toBeInTheDocument());
-		expect(toast.error).toHaveBeenCalledWith('Invalid user name');
+		expect(screen.getByRole('alert')).toHaveTextContent('Invalid user name');
+		expect(toast.error).not.toHaveBeenCalled();
 	});
 });

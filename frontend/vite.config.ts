@@ -4,17 +4,21 @@ import tailwindcss from '@tailwindcss/vite';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { optimizeLucideImports } from './scripts/optimize-lucide';
+import { clientData } from './scripts/client-data';
 
 const getGitHash = () => {
 	return process.env.VITE_GIT_HASH ?? 'unknown';
 };
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
 	define: {
-		__GIT_HASH__: JSON.stringify(getGitHash())
+		__GIT_HASH__: JSON.stringify(getGitHash()),
+		...clientData
 	},
-	publicDir: 'static',
 	plugins: [optimizeLucideImports(), tailwindcss(), sveltekit()],
+	// Icon imports are rewritten per component. Discovering them one at a time
+	// during development otherwise triggers repeated reloads on first navigation.
+	optimizeDeps: { exclude: ['@lucide/svelte'] },
 	resolve: {
 		alias: {
 			$lib: resolve(dirname(fileURLToPath(import.meta.url)), 'src/lib'),
@@ -31,25 +35,40 @@ export default defineConfig({
 					proxy.on('error', (_err, _req, res) => {
 						if ('writeHead' in res && !res.headersSent) {
 							res.writeHead(503, { 'Content-Type': 'application/json' });
-							res.end(JSON.stringify({ error: 'Cannot connect to server. Please check your connection.' }));
+							res.end(
+								JSON.stringify({ error: 'Cannot connect to server. Please check your connection.' })
+							);
 						}
 					});
 				}
 			}
 		}
 	},
-	ssr: {
-		noExternal: [
-			'bits-ui',
-			'svelte-sonner'
-		]
-	},
-	build: {
-		reportCompressedSize: false,
-		rollupOptions: {
-			output: {
-				experimentalMinChunkSize: 30 * 1024 // 30KB
+	// This static SPA disables SSR at the root. Only the client needs the UI libraries.
+	ssr:
+		command === 'build'
+			? { external: ['bits-ui', '@lucide/svelte', 'svelte-sonner', '@tanstack/svelte-query'] }
+			: { noExternal: ['bits-ui', 'svelte-sonner'] },
+	environments: {
+		client: {
+			build: {
+				rollupOptions: {
+					output: {
+						experimentalMinChunkSize: 24 * 1024,
+						manualChunks(id) {
+							if (
+								/\/node_modules\/(?:svelte|@tanstack|tailwind-merge|tailwind-variants|clsx)\//.test(
+									id
+								)
+							)
+								return 'framework';
+						}
+					}
+				}
 			}
 		}
+	},
+	build: {
+		reportCompressedSize: false
 	}
-});
+}));

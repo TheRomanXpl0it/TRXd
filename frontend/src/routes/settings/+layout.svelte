@@ -2,12 +2,8 @@
 	import { authState } from '$lib/stores/auth';
 	import { goto } from '$app/navigation';
 	import { Button } from '$lib/components/ui/button';
-	import { 
-		User, 
-		Palette,
-		ShieldAlert,
-		ShieldHalf
-	} from '@lucide/svelte';
+	import LoadingSection from '$lib/components/LoadingSection.svelte';
+	import { User, Palette, ShieldAlert, ShieldHalf } from '@lucide/svelte';
 	import { page } from '$app/state';
 	import { siteContent } from '$lib/site-content';
 
@@ -28,9 +24,7 @@
 
 	const items = $derived([
 		{ title: 'Account', href: '/settings/profile', icon: User },
-		...(!authState.userMode ? [
-			{ title: 'Team', href: '/settings/team', icon: ShieldHalf }
-		] : []),
+		...(!authState.userMode ? [{ title: 'Team', href: '/settings/team', icon: ShieldHalf }] : []),
 		{ title: 'Appearance', href: '/settings/appearance', icon: Palette }
 	]);
 
@@ -42,9 +36,7 @@
 </svelte:head>
 
 {#if !ready}
-	<div class="flex h-[70vh] items-center justify-center">
-		<div class="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent"></div>
-	</div>
+	<LoadingSection label="Loading settings" />
 {:else if !user}
 	<div class="flex h-[70vh] flex-col items-center justify-center gap-4 text-center">
 		<ShieldAlert class="h-16 w-16 text-destructive" />
@@ -53,16 +45,20 @@
 		<Button href="/signIn">Sign In</Button>
 	</div>
 {:else}
-	<div class="flex flex-col gap-8 lg:flex-row max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+	<div class="flex flex-col gap-6 pb-6 lg:flex-row lg:gap-8 lg:py-6">
 		<!-- Sidebar Navigation -->
 		<aside class="w-full shrink-0 lg:w-64">
-			<nav class="flex flex-col gap-6 lg:overflow-visible lg:pb-0">
-				<div class="flex flex-col gap-1">
+			<nav aria-label="Settings">
+				<div class="flex gap-1 lg:flex-col">
 					{#each items as item}
 						<Button
 							variant={currentPath === item.href ? 'secondary' : 'ghost'}
 							href={item.href}
-							class="justify-start gap-3 px-4 py-2 text-sm font-medium {currentPath === item.href ? 'bg-primary/10 text-primary hover:bg-primary/15' : ''}"
+							aria-current={currentPath === item.href ? 'page' : undefined}
+							class="h-auto min-w-0 flex-1 flex-col gap-1.5 px-1 py-2 text-xs font-medium sm:flex-row sm:gap-3 sm:px-4 sm:text-sm lg:flex-none lg:justify-start {currentPath ===
+							item.href
+								? 'bg-primary/10 text-primary hover:bg-primary/15'
+								: ''}"
 						>
 							<item.icon class="h-4.5 w-4.5" />
 							{item.title}
@@ -73,8 +69,8 @@
 		</aside>
 
 		<!-- Main Content -->
-		<main class="flex-1 min-w-0">
+		<div class="min-w-0 flex-1">
 			{@render children?.()}
-		</main>
+		</div>
 	</div>
 {/if}

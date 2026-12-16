@@ -2,9 +2,8 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input/index.js';
 	import * as Tooltip from '$lib/components/ui/tooltip/index.js';
-	import { X, Eye, EyeOff, LockKeyhole } from '@lucide/svelte';
+	import { Search, X, Eye, EyeOff, LockKeyhole } from '@lucide/svelte';
 	import TagFilterPopover from './TagFilterPopover.svelte';
-	import ViewToggle from './ViewToggle.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
 
 	let {
@@ -12,48 +11,59 @@
 		filterTags = $bindable([]),
 		showHidden = $bindable(true),
 		canSeeHidden = false,
-		allTags = [],
-		activeFiltersCount = 0
+		allTags = []
 	}: {
 		search: string;
 		filterTags: string[];
 		showHidden?: boolean;
 		canSeeHidden?: boolean;
 		allTags: string[];
-		activeFiltersCount?: number;
 	} = $props();
+
+	const hiddenLabel = $derived(showHidden ? 'Hide hidden challenges' : 'Show hidden challenges');
+	const authorLabel = $derived(uiStore.showAuthorTags ? 'Hide author tags' : 'Show author tags');
+	const hasTags = $derived(filterTags.length > 0);
+	let searchInput = $state<HTMLInputElement | null>(null);
+
+	function clearSearch() {
+		search = '';
+		searchInput?.focus();
+	}
 
 	function clearFilters() {
 		filterTags = [];
-		search = '';
+		clearSearch();
 	}
 </script>
 
-<div class="mb-4 flex w-full flex-col gap-3 md:mb-8 md:flex-row md:items-center md:gap-4">
-	<div class="relative min-w-0 flex-1">
-		<label for="search-challenges" class="sr-only">Search challenges</label>
+<div class="flex w-full flex-wrap items-center justify-end gap-2 md:gap-3">
+	<div class="relative min-w-36 flex-1">
+		<Search
+			class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+		/>
 		<Input
-			id="search-challenges"
-			placeholder="Search..."
+			bind:ref={searchInput}
 			bind:value={search}
-			class="h-9 w-full pr-8 md:h-10"
+			placeholder="Search..."
+			class="h-9 w-full pl-9 md:h-10 {search ? 'pr-9' : 'pr-3'}"
 			aria-label="Search challenges"
+			onkeydown={(event) => {
+				if (event.key === 'Escape') clearSearch();
+			}}
 		/>
 		{#if search}
 			<button
 				type="button"
-				onclick={() => (search = '')}
-				class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 transition-colors hover:text-gray-600 dark:hover:text-gray-300"
+				onclick={clearSearch}
+				class="absolute top-1/2 right-0 grid size-9 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:text-foreground"
 				aria-label="Clear search"
 			>
-				<X class="h-4 w-4" />
+				<X class="size-4" />
 			</button>
 		{/if}
 	</div>
-
-	<div class="flex flex-wrap items-center gap-1.5 md:gap-2">
+	<div class="flex items-center gap-1.5 md:gap-2">
 		{#if canSeeHidden}
-			<!-- 1. Hidden challenges toggle (authors/admins only, eye icon only) -->
 			<Tooltip.Root>
 				<Tooltip.Trigger>
 					{#snippet child({ props })}
@@ -61,24 +71,23 @@
 							{...props}
 							variant={showHidden ? 'outline' : 'secondary'}
 							size="icon"
-							class="h-9 w-9 md:h-10 md:w-10 shrink-0 cursor-pointer"
+							class="size-9 md:size-10"
 							onclick={() => (showHidden = !showHidden)}
-							aria-label={showHidden ? 'Hide hidden challenges' : 'Show hidden challenges'}
-							title={showHidden ? 'Hide hidden challenges' : 'Show hidden challenges'}
+							aria-label={hiddenLabel}
+							title={hiddenLabel}
 							data-testid="toggle-hidden-challenges"
 						>
 							{#if showHidden}
-								<Eye class="h-4 w-4 shrink-0" aria-hidden="true" />
+								<Eye />
 							{:else}
-								<EyeOff class="h-4 w-4 shrink-0 opacity-40" aria-hidden="true" />
+								<EyeOff class="text-muted-foreground" />
 							{/if}
 						</Button>
 					{/snippet}
 				</Tooltip.Trigger>
-				<Tooltip.Content>{showHidden ? 'Hide hidden challenges' : 'Show hidden challenges'}</Tooltip.Content>
+				<Tooltip.Content>{hiddenLabel}</Tooltip.Content>
 			</Tooltip.Root>
 
-			<!-- 2. Author tags toggle (authors/admins only) -->
 			<Tooltip.Root>
 				<Tooltip.Trigger>
 					{#snippet child({ props })}
@@ -86,38 +95,32 @@
 							{...props}
 							variant={uiStore.showAuthorTags ? 'outline' : 'secondary'}
 							size="icon"
-							class="h-9 w-9 md:h-10 md:w-10 shrink-0 cursor-pointer"
+							class="size-9 md:size-10"
 							onclick={() => uiStore.toggleAuthorTags()}
-							aria-label={uiStore.showAuthorTags ? 'Hide author tags' : 'Show author tags'}
-							title={uiStore.showAuthorTags ? 'Hide author tags' : 'Show author tags'}
+							aria-label={authorLabel}
+							title={authorLabel}
 							data-testid="toggle-author-tags"
 						>
-							<LockKeyhole
-								class="h-4 w-4 shrink-0 {uiStore.showAuthorTags ? '' : 'opacity-40'}"
-								aria-hidden="true"
-							/>
+							<LockKeyhole class={uiStore.showAuthorTags ? '' : 'text-muted-foreground'} />
 						</Button>
 					{/snippet}
 				</Tooltip.Trigger>
-				<Tooltip.Content>{uiStore.showAuthorTags ? 'Hide author tags' : 'Show author tags'}</Tooltip.Content>
+				<Tooltip.Content>{authorLabel}</Tooltip.Content>
 			</Tooltip.Root>
 		{/if}
 
-		<!-- 3. Tag filter (icon-only button, hover "Filter by tags") -->
-		<TagFilterPopover bind:filterTags {allTags} />
+		<TagFilterPopover {filterTags} onChange={(tags) => (filterTags = tags)} {allTags} />
 
-		<!-- 4. Grid/Sidebar toggle (split-button for all roles) -->
-		<ViewToggle />
-
-		{#if activeFiltersCount > 0 || filterTags.length > 0}
+		{#if hasTags}
 			<Button
 				variant="ghost"
 				size="icon"
-				class="h-9 w-9 md:h-10 md:w-10 shrink-0 cursor-pointer"
+				class="size-9 md:size-10"
 				onclick={clearFilters}
 				aria-label="Clear all filters"
+				title="Clear all filters"
 			>
-				<X class="h-4 w-4" aria-hidden="true" />
+				<X />
 			</Button>
 		{/if}
 	</div>

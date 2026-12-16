@@ -1,0 +1,281 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const hour = 3_600_000;
+const start = Date.UTC(2024, 10, 23, 8);
+const at = (hours: number) => new Date(start + hours * hour).toISOString();
+const teams = [
+	{ id: 8, name: 'Byte Club', score: 1200, country: 'ITA' },
+	{
+		id: 13,
+		name: 'Paper Lantern Society',
+		score: 900,
+		country: 'DEU',
+		badges: [{ name: 'Student', description: 'Student division' }]
+	},
+	{ id: 23, name: 'Chronos', score: 900, country: 'FRA' }
+];
+const history = teams.map((team, i) => ({
+	team_id: team.id,
+	team_name: team.name,
+	submissions: [
+		{ timestamp: at(i + 1), score: 100 + i * 50, first_blood: i !== 1 },
+		{ timestamp: at(i + 6), score: 600, first_blood: i === 1 },
+		{ timestamp: at(i + 18), score: team.score, first_blood: false }
+	]
+}));
+
+async function setup(
+	page: Page,
+	{ solo = false, upcoming = false, ranked = teams, graph = history } = {}
+) {
+	const calls = { rankings: 0, graph: 0 };
+	await page.route('**/api/**', async (route) => {
+		const url = new URL(route.request().url());
+		switch (url.pathname) {
+			case '/api/info':
+				return route.fulfill({
+					json: {
+						id: 42,
+						name: 'Luna',
+						team_id: 13,
+						role: 'Player',
+						user_mode: solo,
+						start_time: upcoming ? at(1) : at(0),
+						end_time: at(24)
+					}
+				});
+			case '/api/scoreboard':
+				calls.rankings++;
+				return route.fulfill({
+					json: {
+						total: 21,
+						teams:
+							url.searchParams.get('offset') === '20'
+								? [{ id: 25, name: 'Astra', score: 75 }]
+								: ranked
+					}
+				});
+			case '/api/scoreboard/graph':
+				calls.graph++;
+				return route.fulfill({ json: graph });
+			default:
+				throw new Error('Unexpected request to ' + url.pathname);
+		}
+	});
+	return calls;
+}
+
+test.afterEach(async ({ page }) => {
+	expect(await page.pageErrors()).toEqual([]);
+});
+
+test('the replay and time cursor only change the chart, including during a focused comparison', async ({
+	page
+}) => {
+	await setup(page);
+	await page.goto('/scoreboard');
+	const slider = page.getByRole('slider', { name: 'Explore score history' });
+	const standings = page.getByRole('table', { name: 'Standings' });
+	const legend = page.getByRole('button', { name: teams[1].name });
+	await expect(standings.getByText('900 pts')).toHaveCount(2);
+	await expect(legend).toHaveAccessibleDescription(/^900 points/);
+	await legend.click();
+	await expect(legend).toHaveAttribute('aria-pressed', 'true');
+	await expect(page.getByRole('heading', { name: teams[1].name })).toBeVisible();
+	await expect(page.locator('[data-first-blood]')).toHaveCount(1);
+
+	await slider.hover({ position: { x: 1, y: 1 } });
+	await expect(legend).toHaveAccessibleDescription(/^0 points/);
+	await page.getByRole('heading', { name: 'Scoreboard' }).hover();
+	await expect(legend).toHaveAccessibleDescription(/^900 points/);
+	const region = await slider.boundingBox();
+	await slider.click({ position: { x: region!.width / 2, y: region!.height / 2 } });
+	await expect(legend).toHaveAccessibleDescription(/^600 points/);
+	await expect(page.getByText('2 solves', { exact: false }).first()).toBeVisible();
+	await slider.press('Home');
+	await expect(legend).toHaveAccessibleDescription(/^0 points/);
+	await slider.press('ArrowRight');
+	await expect(slider).not.toHaveValue('0');
+	await slider.press('End');
+	await expect(legend).toHaveAccessibleDescription(/^900 points/);
+
+	await page.getByRole('button', { name: 'Replay', exact: true }).click();
+	await expect(legend).toHaveAccessibleDescription(/^0 points/);
+	await page.getByRole('button', { name: 'Pause', exact: true }).click();
+	const paused = await slider.inputValue();
+	expect(Number(paused)).toBeGreaterThan(0);
+	await expect(standings.getByText('900 pts')).toHaveCount(2);
+	await page.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect(slider).not.toHaveValue(paused);
+	await page.getByRole('button', { name: 'Return to latest scores' }).click();
+	await expect(legend).toHaveAccessibleDescription(/^900 points/);
+	await expect(standings.getByText('900 pts')).toHaveCount(2);
+});
+
+test('a trailing window keeps earlier points and mobile selection preserves the timeline', async ({
+	page
+}) => {
+	await setup(page);
+	await page.goto('/scoreboard');
+	const slider = page.getByRole('slider');
+	await expect(slider).toHaveAttribute('max', String(24 * hour));
+	await page.getByRole('button', { name: '6h' }).click();
+	await expect(slider).toHaveAttribute('max', String(6 * hour));
+	await slider.press('Home');
+	await expect(page.getByRole('button', { name: 'Byte Club' })).toHaveAccessibleDescription(
+		/^1,200 points/
+	);
+	await expect(page.getByRole('button', { name: 'Chronos' })).toHaveAccessibleDescription(
+		/^600 points/
+	);
+	await slider.press('Escape');
+	await page.setViewportSize({ width: 320, height: 640 });
+	const control = page.getByRole('combobox', { name: 'Time range' });
+	await expect(control).toHaveValue('6');
+	await control.selectOption({ label: '1h' });
+	await expect(slider).toHaveAttribute('max', String(hour));
+	await expect(page.getByRole('table')).toContainText('1,200 pts');
+	await page.getByRole('button', { name: teams[1].name }).click();
+	await expect(page.getByRole('heading', { name: teams[1].name })).toBeVisible();
+});
+
+test('solo rankings show the right account, country, badge and official gap even when graph totals differ', async ({
+	page
+}) => {
+	await setup(page, { solo: true, graph: history.slice(1) });
+	await page.goto('/scoreboard');
+	const table = page.getByRole('table');
+	await expect(table.getByRole('columnheader', { name: 'Player' })).toBeVisible();
+	const row = table.getByRole('row').filter({ hasText: teams[1].name });
+	await expect(row.getByRole('link')).toHaveAttribute('href', '/account/13');
+	await expect(row.getByText('You', { exact: true })).toBeVisible();
+	await expect(row.getByText('Germany')).toBeVisible();
+	await expect(row.getByText('−300', { exact: true })).toBeVisible();
+	// Scrolling dismisses open tooltips. Bring the row into view before hovering.
+	const badge = row.getByRole('button', { name: 'Student' });
+	await badge.scrollIntoViewIfNeeded();
+	await expect(badge).toBeInViewport({ ratio: 1 });
+	await badge.hover();
+	await expect(page.getByRole('tooltip')).toContainText('Student division');
+	await page.goto('/scoreboard?page=2');
+	await expect(table.getByRole('link', { name: 'Astra' })).toHaveAttribute('href', '/account/25');
+	await expect(table.getByText('−1,125', { exact: true })).toBeVisible();
+	await expect(table.getByText('#21')).toBeVisible();
+});
+
+test('manual refresh keeps both panels visible and updates them together', async ({ page }) => {
+	const calls = await setup(page);
+	await page.goto('/scoreboard');
+	const refresh = page.getByRole('button', { name: 'Refresh scores' });
+	const rankings = page.getByRole('table');
+	const chart = page.getByRole('img', { name: 'Score history' });
+	await expect(chart).toBeVisible();
+	await expect(rankings.getByText('Your team')).toBeVisible();
+	let release!: () => void;
+	const wait = new Promise<void>((done) => (release = done));
+	await page.route('**/api/scoreboard**', async (route) => {
+		await wait;
+		return route.fallback();
+	});
+	await refresh.click();
+	await expect(refresh).toBeDisabled();
+	await expect(rankings).toHaveAttribute('aria-busy', 'true');
+	await expect(rankings.getByText('1,200 pts')).toBeVisible();
+	await expect(chart).toBeVisible();
+	await expect(page.locator('[data-loading-row]')).toHaveCount(0);
+	release();
+	await expect(refresh).toBeEnabled();
+	expect(calls).toEqual({ rankings: 2, graph: 2 });
+});
+
+test('the live window starts polling and stops after the final refresh', async ({ page }) => {
+	await page.clock.install({ time: start });
+	const calls = await setup(page, { upcoming: true });
+	await page.goto('/scoreboard');
+	await expect(page.getByText('Upcoming', { exact: true })).toBeVisible();
+	await expect(page.getByRole('table').getByText('1,200 pts')).toBeVisible();
+	await page.clock.fastForward(50_000);
+	expect(calls).toEqual({ rankings: 1, graph: 1 });
+	await page.clock.fastForward(hour);
+	await expect(page.getByText('Live', { exact: true })).toBeVisible();
+	await expect.poll(() => calls.graph).toBe(2);
+	await page.clock.fastForward(31_000);
+	await expect.poll(() => calls.rankings).toBe(3);
+	await page.clock.fastForward(24 * hour);
+	await expect(page.getByText('Final', { exact: true })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Refresh scores' })).toBeEnabled();
+	const final = { ...calls };
+	await page.clock.fastForward(2 * hour);
+	expect(calls).toEqual(final);
+});
+
+test('large point totals, badges and unbroken names fit the smallest supported viewports', async ({
+	page
+}) => {
+	const ranked = teams.map((team, i) => ({
+		...team,
+		score: 2_147_483_647 - i,
+		name: team.name.repeat(6)
+	}));
+	await setup(page, { ranked });
+	await page.goto('/scoreboard');
+	const table = page.getByRole('table');
+	await expect(table.getByRole('link').first()).toBeVisible();
+	for (const width of [320, 375, 640, 768, 1024, 1440]) {
+		await page.setViewportSize({ width, height: 800 });
+		expect(await table.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+		expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+			true
+		);
+	}
+});
+
+test('all ten leaders are visible at once on narrow phones, tablets and desktops', async ({
+	page
+}) => {
+	const graph = Array.from({ length: 10 }, (_, i) => ({
+		...history[i % history.length],
+		team_id: i + 1,
+		team_name: 'Contender ' + (i + 1)
+	}));
+	await setup(page, { graph });
+	await page.goto('/scoreboard');
+	const entries = page.getByRole('button', { name: /^Contender / });
+	await expect(entries).toHaveCount(10);
+	for (const width of [320, 375, 640, 768, 1024, 1440]) {
+		await page.setViewportSize({ width, height: 900 });
+		await expect(entries.first()).toBeInViewport({ ratio: 1 });
+		await expect(entries.last()).toBeInViewport({ ratio: 1 });
+	}
+});
+
+test('a complete replay returns to the latest score', async ({ page }) => {
+	await page.clock.install();
+	await setup(page);
+	await page.goto('/scoreboard');
+	const replay = page.getByRole('button', { name: 'Replay', exact: true });
+	await replay.click();
+	await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+	await page.clock.fastForward(20_000);
+	await expect(replay).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Byte Club' })).toHaveAccessibleDescription(
+		/^1,200 points/
+	);
+});
+
+test.describe('touch controls', () => {
+	test.use({ hasTouch: true, viewport: { width: 375, height: 812 } });
+	test('a tap locks a historical instant until the player returns to latest', async ({ page }) => {
+		await setup(page);
+		await page.goto('/scoreboard');
+		const slider = page.getByRole('slider');
+		const box = await slider.boundingBox();
+		await slider.tap({ position: { x: box!.width / 2, y: box!.height / 2 } });
+		const entry = page.getByRole('button', { name: 'Chronos' });
+		await expect(entry).toHaveAccessibleDescription(/^600 points/);
+		await entry.tap();
+		await expect(page.getByRole('heading', { name: 'Chronos' })).toBeVisible();
+		await page.getByRole('button', { name: 'Return to latest scores' }).tap();
+		await expect(entry).toHaveAccessibleDescription(/^900 points/);
+	});
+});

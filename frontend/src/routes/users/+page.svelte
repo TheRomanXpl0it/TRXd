@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { getUsers } from '$lib/user';
-	import { goto } from '$app/navigation';
+	import { pageFromUrl } from '$lib/utils/pagination';
 	import { page as pageStore } from '$app/stores';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { UserCircle } from '@lucide/svelte';
@@ -10,13 +10,7 @@
 
 	const perPage = 20;
 
-	function parsePageParam(value: string | null): number {
-		if (!value) return 1;
-		const pageValue = Number.parseInt(value, 10);
-		return Number.isFinite(pageValue) && pageValue > 0 ? pageValue : 1;
-	}
-
-	let currentPage = $state(parsePageParam($pageStore.url.searchParams.get('page')));
+	const currentPage = $derived(pageFromUrl($pageStore.url));
 	const isAdmin = $derived(authState.user?.role === 'Admin');
 
 	const usersQuery = createQuery(() => ({
@@ -33,34 +27,6 @@
 	const pageRows = $derived(
 		isPaginated ? usersData : usersData.slice((currentPage - 1) * perPage, currentPage * perPage)
 	);
-
-	$effect(() => {
-		const pageFromUrl = parsePageParam($pageStore.url.searchParams.get('page'));
-		if (currentPage !== pageFromUrl) {
-			currentPage = pageFromUrl;
-		}
-	});
-
-	function handlePageChange(newPage: number) {
-		currentPage = newPage;
-		const nextUrl = new URL($pageStore.url);
-		if (newPage > 1) {
-			nextUrl.searchParams.set('page', String(newPage));
-		} else {
-			nextUrl.searchParams.delete('page');
-		}
-		const currentHref = `${$pageStore.url.pathname}${$pageStore.url.search}${$pageStore.url.hash}`;
-		const nextHref = `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`;
-		if (nextHref !== currentHref) {
-			goto(nextHref, { replaceState: true, noScroll: true, keepFocus: true });
-		}
-		setTimeout(() => {
-			document.getElementById('directory-table')?.scrollIntoView({
-				behavior: 'smooth',
-				block: 'start'
-			});
-		}, 0);
-	}
 </script>
 
 <svelte:head>
@@ -72,6 +38,7 @@
 	loading={usersQuery.isLoading}
 	error={usersQuery.error?.message ?? null}
 	errorTitle="Error loading users"
+	onRetry={() => usersQuery.refetch()}
 	entityLabel="User"
 	hrefPrefix="/account/"
 	showRole={isAdmin}
@@ -81,5 +48,4 @@
 	{count}
 	{perPage}
 	{currentPage}
-	onPageChange={handlePageChange}
 />

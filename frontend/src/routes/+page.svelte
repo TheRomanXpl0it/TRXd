@@ -63,7 +63,7 @@
 		</header>
 
 		<!-- Core Event Info -->
-		<main class="space-y-20">
+		<div class="space-y-20">
 			{#if activeDetailsCount > 0}
 				<!-- Details Grid -->
 				<div
@@ -196,7 +196,7 @@
 					</div>
 				</section>
 			{/if}
-		</main>
+		</div>
 
 		<footer class="pb-12 pt-20 text-center opacity-30">
 			<p class="text-[10px] font-bold uppercase tracking-widest">
@@ -212,16 +212,10 @@
 		--lp-foreground: #18181b;
 		--secondary-text: #71717a;
 
-		--alive-cell-light: #34d399;
 		--alive-cell: #10b981;
-		--alive-cell-dark: #065f46;
 
 		--card-bg: #ffffffb8;
 		--card-border: #e4e4e7b8;
-		--badge-bg: #f4f4f5;
-
-		--overlay-strong: #f7f7f8e0;
-		--overlay-soft: #f7f7f833;
 
 		--content-shadow: 0 24px 80px #00000014;
 	}
@@ -231,39 +225,12 @@
 		--lp-foreground: #fafafa;
 		--secondary-text: #a1a1aa;
 
-		--alive-cell-light: #2dd4bf;
 		--alive-cell: #14b8a6;
-		--alive-cell-dark: #0f766e;
 
 		--card-bg: #0a0a0cb8;
 		--card-border: #3f3f466b;
-		--badge-bg: #18181b;
-
-		--overlay-strong: #050505cc;
-		--overlay-soft: #05050526;
 
 		--content-shadow: 0 24px 80px #0000006b;
-	}
-
-	@media (prefers-color-scheme: dark) {
-		:global(html:not(.dark):not(.light)) {
-			--lp-background: #050505;
-			--lp-foreground: #fafafa;
-			--secondary-text: #a1a1aa;
-
-			--alive-cell-light: #2dd4bf;
-			--alive-cell: #14b8a6;
-			--alive-cell-dark: #0f766e;
-
-			--card-bg: #0a0a0cb8;
-			--card-border: #3f3f466b;
-			--badge-bg: #18181b;
-
-			--overlay-strong: #050505cc;
-			--overlay-soft: #05050526;
-
-			--content-shadow: 0 24px 80px #0000006b;
-		}
 	}
 
 	:global(body:has(#landing-page)) {

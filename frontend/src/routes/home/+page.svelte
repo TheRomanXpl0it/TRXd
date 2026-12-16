@@ -21,8 +21,6 @@
 	<link rel="preload" as="image" href="/trx.svg" />
 </svelte:head>
 
-<!-- NOTE: Is this really useful? -->
-
 <div class="flex flex-col items-center justify-center py-8">
 	<!-- Hero Section -->
 	<div class="mb-8 text-center">
@@ -40,20 +38,24 @@
 			{$siteContent.home.heroTitle}
 		</h1>
 
-		<p class="mx-auto mb-6 max-w-2xl text-xl text-gray-600 dark:text-gray-300">
-			{$siteContent.home.heroDescription}
-		</p>
+		{#if $siteContent.home.heroDescription}
+			<p class="mx-auto mb-6 max-w-2xl text-xl text-gray-600 dark:text-gray-300">
+				{$siteContent.home.heroDescription}
+			</p>
+		{/if}
 
-		<div class="flex flex-wrap justify-center gap-4">
+		<div
+			class="mx-auto mt-6 flex w-fit flex-wrap justify-center gap-3 max-[360px]:flex-col sm:gap-4"
+		>
 			<a
 				href="/challenges"
-				class="bg-primary text-primary-foreground hover:bg-primary/90 rounded-lg px-6 py-3 font-semibold transition-colors"
+				class="rounded-lg bg-primary px-6 py-3 font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
 			>
 				View challenges
 			</a>
 			<a
 				href={$siteContent.home.secondaryCtaHref}
-				class="bg-secondary text-secondary-foreground hover:bg-secondary/80 rounded-lg px-6 py-3 font-semibold transition-colors"
+				class="rounded-lg bg-secondary px-6 py-3 font-semibold text-secondary-foreground transition-colors hover:bg-secondary/80"
 			>
 				{$siteContent.home.secondaryCtaLabel}
 			</a>
@@ -74,7 +76,7 @@
 				>
 					{#if $siteContent.home.rulesTitle}
 						<h2
-							class="mb-4 text-2xl font-black uppercase tracking-tighter text-gray-900 dark:text-white"
+							class="mb-4 text-2xl font-black tracking-tighter text-gray-900 uppercase dark:text-white"
 						>
 							{$siteContent.home.rulesTitle}
 						</h2>
@@ -93,7 +95,7 @@
 				<section class="w-full max-w-4xl">
 					{#if $siteContent.home.sponsorsTitle}
 						<h2
-							class="mb-6 text-center text-3xl font-black uppercase tracking-tighter text-gray-900 sm:text-4xl dark:text-white"
+							class="mb-6 text-center text-3xl font-black tracking-tighter text-gray-900 uppercase sm:text-4xl dark:text-white"
 						>
 							{$siteContent.home.sponsorsTitle}
 						</h2>
@@ -122,13 +124,13 @@
 												href={sponsor.url}
 												target="_blank"
 												rel="noopener noreferrer"
-												class="inline-block text-xl font-black uppercase tracking-tighter text-gray-900 transition-colors hover:text-blue-700 sm:text-2xl dark:text-white dark:hover:text-blue-300"
+												class="inline-block text-xl font-black tracking-tighter text-gray-900 uppercase transition-colors hover:text-blue-700 sm:text-2xl dark:text-white dark:hover:text-blue-300"
 											>
 												{sponsor.name}
 											</a>
 										{:else}
 											<h3
-												class="text-xl font-black uppercase tracking-tighter text-gray-900 sm:text-2xl dark:text-white"
+												class="text-xl font-black tracking-tighter text-gray-900 uppercase sm:text-2xl dark:text-white"
 											>
 												{sponsor.name}
 											</h3>
