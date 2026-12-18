@@ -4,9 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"time"
+	"trxd/api/middlewares"
 	"trxd/db"
 	"trxd/db/sqlc"
-	"trxd/utils"
 )
 
 type Solve struct {
@@ -42,7 +42,7 @@ func getMembers(ctx context.Context, teamID int32, admin bool) ([]sqlc.GetTeamMe
 
 	members := make([]sqlc.GetTeamMembersRow, 0)
 	for _, member := range allMembers {
-		if !admin && utils.In(member.Role, []sqlc.UserRole{sqlc.UserRoleAuthor, sqlc.UserRoleAdmin}) {
+		if !admin && middlewares.IsAuthor(member.Role) {
 			continue
 		}
 

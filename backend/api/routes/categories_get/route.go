@@ -1,6 +1,7 @@
 package categories_get
 
 import (
+	"trxd/api/middlewares"
 	"trxd/db/sqlc"
 	"trxd/utils"
 	"trxd/utils/consts"
@@ -19,7 +20,7 @@ import (
 func Route(c *fiber.Ctx) error {
 	role := c.Locals("role").(sqlc.UserRole)
 
-	all := utils.In(role, []sqlc.UserRole{sqlc.UserRoleAuthor, sqlc.UserRoleAdmin})
+	all := middlewares.IsAuthor(role)
 	categories, err := GetCategories(c.Context(), all)
 	if err != nil {
 		return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorFetchingCategories, err)

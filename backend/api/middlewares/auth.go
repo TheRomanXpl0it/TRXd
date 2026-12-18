@@ -9,7 +9,19 @@ import (
 	"github.com/gofiber/fiber/v2"
 )
 
-func withUser(c *fiber.Ctx, requireAuth bool, allowedRoles []sqlc.UserRole) error {
+func IsPlayer(role sqlc.UserRole) bool {
+	return utils.In(role, []sqlc.UserRole{sqlc.UserRolePlayer, sqlc.UserRoleAuthor, sqlc.UserRoleAdmin})
+}
+
+func IsAuthor(role sqlc.UserRole) bool {
+	return utils.In(role, []sqlc.UserRole{sqlc.UserRoleAuthor, sqlc.UserRoleAdmin})
+}
+
+func IsAdmin(role sqlc.UserRole) bool {
+	return role == sqlc.UserRoleAdmin
+}
+
+func withUser(c *fiber.Ctx, isAllowed func(sqlc.UserRole) bool) error {
 	sess, err := db.Store.Get(c)
 	if err != nil {
 		return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorFetchingSession, err)
@@ -17,7 +29,7 @@ func withUser(c *fiber.Ctx, requireAuth bool, allowedRoles []sqlc.UserRole) erro
 
 	uid := sess.Get("uid")
 	if uid == nil {
-		if !requireAuth {
+		if isAllowed == nil {
 			return c.Next()
 		}
 		return utils.Error(c, fiber.StatusUnauthorized, consts.Unauthorized)
@@ -27,7 +39,7 @@ func withUser(c *fiber.Ctx, requireAuth bool, allowedRoles []sqlc.UserRole) erro
 	if err != nil {
 		return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorFetchingUser, err)
 	}
-	if user == nil || !utils.In(user.Role, allowedRoles) {
+	if user == nil || (isAllowed != nil && !isAllowed(user.Role)) {
 		return utils.Error(c, fiber.StatusForbidden, consts.Forbidden)
 	}
 
@@ -43,19 +55,19 @@ func withUser(c *fiber.Ctx, requireAuth bool, allowedRoles []sqlc.UserRole) erro
 }
 
 func NoAuth(c *fiber.Ctx) error {
-	return withUser(c, false, []sqlc.UserRole{sqlc.UserRolePlayer, sqlc.UserRoleAuthor, sqlc.UserRoleAdmin})
+	return withUser(c, nil)
 }
 
 func Player(c *fiber.Ctx) error {
-	return withUser(c, true, []sqlc.UserRole{sqlc.UserRolePlayer, sqlc.UserRoleAuthor, sqlc.UserRoleAdmin})
+	return withUser(c, IsPlayer)
 }
 
 func Author(c *fiber.Ctx) error {
-	return withUser(c, true, []sqlc.UserRole{sqlc.UserRoleAuthor, sqlc.UserRoleAdmin})
+	return withUser(c, IsAuthor)
 }
 
 func Admin(c *fiber.Ctx) error {
-	return withUser(c, true, []sqlc.UserRole{sqlc.UserRoleAdmin})
+	return withUser(c, IsAdmin)
 }
 
 func Team(c *fiber.Ctx) error {

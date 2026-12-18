@@ -3,6 +3,7 @@ package instances_create
 import (
 	"errors"
 	"time"
+	"trxd/api/middlewares"
 	"trxd/db"
 	"trxd/db/sqlc"
 	"trxd/instancer"
@@ -62,8 +63,8 @@ func createInstance(c *fiber.Ctx, tid int32, chall *db.Chall, role sqlc.UserRole
 			return nil, utils.Error(c, fiber.StatusConflict, consts.MaxInstancesReached)
 		default:
 			msg := consts.ErrorCreatingInstance
-			if utils.In(role, []sqlc.UserRole{sqlc.UserRoleAuthor, sqlc.UserRoleAdmin}) {
-				msg = msg + ": " + err.Error()
+			if middlewares.IsAuthor(role) {
+				msg += ": " + err.Error()
 			}
 			return nil, utils.Error(c, fiber.StatusInternalServerError, msg, err)
 		}
@@ -117,8 +118,7 @@ func Route(c *fiber.Ctx) error {
 		return utils.Error(c, fiber.StatusNotFound, consts.ChallengeNotFound)
 	}
 
-	if chall.Hidden && !utils.In(role,
-		[]sqlc.UserRole{sqlc.UserRoleAuthor, sqlc.UserRoleAdmin}) {
+	if chall.Hidden && !middlewares.IsAuthor(role) {
 		return utils.Error(c, fiber.StatusNotFound, consts.ChallengeNotFound)
 	}
 	if chall.InstanceType == sqlc.InstanceTypeStatic {

@@ -38,7 +38,7 @@ func Attachments(c *fiber.Ctx) error {
 		return utils.Error(c, fiber.StatusInternalServerError, consts.InternalServerError, err)
 	}
 	if res == nil || // challenge not found
-		(res.Hidden && !utils.In(role, []sqlc.UserRole{sqlc.UserRoleAuthor, sqlc.UserRoleAdmin})) || // hidden challenge and not author/admin
+		(res.Hidden && !IsAuthor(role)) || // hidden challenge and not author/admin
 		!utils.In(path[3]+"/"+path[4], res.Attachments) { // attachment not found
 		return utils.Error(c, fiber.StatusNotFound, consts.NotFound)
 	}

@@ -1,6 +1,7 @@
 package challenges_get_all
 
 import (
+	"trxd/api/middlewares"
 	"trxd/db/sqlc"
 	"trxd/utils"
 	"trxd/utils/consts"
@@ -20,7 +21,7 @@ func Route(c *fiber.Ctx) error {
 	uid := c.Locals("uid").(int32)
 	role := c.Locals("role").(sqlc.UserRole)
 
-	all := utils.In(role, []sqlc.UserRole{sqlc.UserRoleAuthor, sqlc.UserRoleAdmin})
+	all := middlewares.IsAuthor(role)
 	challenges, err := GetChallenges(c.Context(), uid, all)
 	if err != nil {
 		return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorFetchingChallenges, err)

@@ -4,9 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"time"
+	"trxd/api/middlewares"
 	"trxd/db"
 	"trxd/db/sqlc"
-	"trxd/utils"
 )
 
 type UserData struct {
@@ -33,7 +33,7 @@ func GetUser(ctx context.Context, id int32, admin bool) (*UserData, error) {
 		return nil, nil
 	}
 
-	if !admin && utils.In(user.Role, []sqlc.UserRole{sqlc.UserRoleAuthor, sqlc.UserRoleAdmin}) {
+	if !admin && middlewares.IsAuthor(user.Role) {
 		return nil, nil
 	}
 
