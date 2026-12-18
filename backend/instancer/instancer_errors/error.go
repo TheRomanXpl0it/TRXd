@@ -2,6 +2,15 @@ package instancer_errors
 
 import "fmt"
 
+func IsInstanceError(err error) bool {
+	switch err.(type) {
+	case *InvalidInstanceError, *RaceConditionError, *PortConflictError, *MaxInstancesError:
+		return true
+	default:
+		return false
+	}
+}
+
 // InvalidInstanceError represents an error that occurs when an instance is invalid.
 
 type InvalidInstanceError struct {
@@ -26,4 +35,28 @@ func (e *RaceConditionError) Error() string {
 
 func NewRaceConditionError() *RaceConditionError {
 	return &RaceConditionError{}
+}
+
+// PortConflictError represents an error that occurs when a port conflict is detected.
+
+type PortConflictError struct{}
+
+func (e *PortConflictError) Error() string {
+	return "port conflict"
+}
+
+func NewPortConflictError() *PortConflictError {
+	return &PortConflictError{}
+}
+
+// MaxInstancesError represents an error that occurs when the maximum number of instances is reached.
+
+type MaxInstancesError struct{}
+
+func (e *MaxInstancesError) Error() string {
+	return "maximum instances reached"
+}
+
+func NewMaxInstancesError() *MaxInstancesError {
+	return &MaxInstancesError{}
 }

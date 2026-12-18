@@ -107,12 +107,39 @@ var DefaultConfigsList = []Config{
 	//! ######################### INSTANCES ######################### !\\
 
 	{
+		Key:         "max-instances",
+		Name:        "Max Instances",
+		Value:       -1,
+		Type:        "int",
+		Category:    "instances",
+		Description: "The maximum number of instances a team/user can have (negative value for unlimited)",
+		Secret:      false,
+	},
+	{
+		Key:         "reclaim-instance-interval",
+		Name:        "Reclaim Instance Interval",
+		Value:       5 * 60, // 5 minutes
+		Type:        "duration",
+		Category:    "instances",
+		Description: "the interval for reclaiming instances in seconds",
+		Secret:      false,
+	},
+	{
 		Key:         "domain",
 		Name:        "Domain",
 		Value:       "",
 		Type:        "remote",
 		Category:    "instances",
 		Description: "the domain used for the instances (e.g. domain.com)",
+		Secret:      false,
+	},
+	{
+		Key:         "hash-len",
+		Name:        "Hash Domain Length",
+		Value:       12,
+		Type:        "int",
+		Category:    "instances",
+		Description: "the length of the random hash used into the instance domain (e.g. abcdef123456.domain.com)",
 		Secret:      false,
 	},
 	{
@@ -131,24 +158,6 @@ var DefaultConfigsList = []Config{
 		Type:        "port",
 		Category:    "instances",
 		Description: "the maximum port number for instance allocation",
-		Secret:      false,
-	},
-	{
-		Key:         "hash-len",
-		Name:        "Hash Domain Length",
-		Value:       12,
-		Type:        "int",
-		Category:    "instances",
-		Description: "the length of the random hash used into the instance domain (e.g. abcdef123456.domain.com)",
-		Secret:      false,
-	},
-	{
-		Key:         "reclaim-instance-interval",
-		Name:        "Reclaim Instance Interval",
-		Value:       5 * 60, // 5 minutes
-		Type:        "duration",
-		Category:    "instances",
-		Description: "the interval for reclaiming instances in seconds",
 		Secret:      false,
 	},
 	{

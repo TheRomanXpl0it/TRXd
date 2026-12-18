@@ -55,6 +55,11 @@ func createInstance(c *fiber.Ctx, tid int32, chall *db.Chall, role sqlc.UserRole
 			return nil, utils.Error(c, fiber.StatusInternalServerError, err.Error())
 		case *instancer_errors.RaceConditionError:
 			return nil, utils.Error(c, fiber.StatusConflict, consts.AlreadyAnActiveInstance)
+		case *instancer_errors.PortConflictError:
+			// TODO: handle this (should not be reachable)
+			return nil, utils.Error(c, fiber.StatusInternalServerError, consts.InternalServerError, err)
+		case *instancer_errors.MaxInstancesError:
+			return nil, utils.Error(c, fiber.StatusConflict, consts.MaxInstancesReached)
 		default:
 			msg := consts.ErrorCreatingInstance
 			if utils.In(role, []sqlc.UserRole{sqlc.UserRoleAuthor, sqlc.UserRoleAdmin}) {
@@ -84,7 +89,7 @@ func createInstance(c *fiber.Ctx, tid int32, chall *db.Chall, role sqlc.UserRole
 // @Failure 400 {object} models.Error "Possible errors: `Invalid JSON format` | `Missing required fields` | `ChallID must be at least 0` | `Challenge is not instanciable`"
 // @Failure 403 {object} models.Error "Possible errors: `Team not Found`"
 // @Failure 404 {object} models.Error "Possible errors: `Challenge not found`"
-// @Failure 409 {object} models.Error "Possible errors: `Already an active instance`"
+// @Failure 409 {object} models.Error "Possible errors: `Already an active instance` | `Maximum number of instances reached`"
 // @Failure 500 {object} models.Error "Possible errors: `Error fetching challenge` | `Error fetching instance` | `Error creating instance` | `Error creating instance: {error message}` | `invalid instance: {error message}`"
 // @Router /api/instances [post]
 func Route(c *fiber.Ctx) error {

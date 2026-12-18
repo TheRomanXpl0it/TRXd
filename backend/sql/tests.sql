@@ -32,6 +32,7 @@ RETURNS VOID AS $$
 BEGIN
   INSERT INTO configs (key, type, value, name) VALUES ('chall-min-points', 'int', '100', 'Minimum Points');
   INSERT INTO configs (key, type, value, name) VALUES ('chall-points-decay', 'int', '5', 'Points Decay');
+  INSERT INTO configs (key, type, value, name) VALUES ('max-instances', 'int', '2', 'Max Instances');
 END;
 $$ LANGUAGE plpgsql;
 
@@ -451,6 +452,73 @@ BEGIN
   PERFORM assert(sort_order=1, 'sort_order_move_chall_3_up_chall_1') FROM challenges WHERE name='chall-1';
   PERFORM assert(sort_order=3, 'sort_order_move_chall_3_up_chall_3') FROM challenges WHERE name='chall-3';
   PERFORM assert(sort_order=2, 'sort_order_move_chall_3_up_chall_4') FROM challenges WHERE name='chall-4';
+
+  -- add a valid instance of chall-1 to team 'A'
+  PERFORM assert(COUNT(*)=0, 'max_instances_not_reached_0') FROM instances WHERE team_id=(SELECT id FROM teams WHERE name='A');
+  INSERT INTO instances (team_id, chall_id, expires_at, host, port) VALUES (
+    (SELECT id FROM teams WHERE name='A'),
+    (SELECT id FROM challenges WHERE name='chall-1'),
+    (NOW() + INTERVAL '1 hour')::TIMESTAMP,
+    '', 1);
+  PERFORM assert(COUNT(*)=1, 'max_instances_not_reached_1') FROM instances WHERE team_id=(SELECT id FROM teams WHERE name='A');
+
+  -- add a valid instance of chall-2 to team 'A'
+  INSERT INTO instances (team_id, chall_id, expires_at, host, port) VALUES (
+    (SELECT id FROM teams WHERE name='A'),
+    (SELECT id FROM challenges WHERE name='chall-2'),
+    (NOW() + INTERVAL '1 hour')::TIMESTAMP,
+    '', 2);
+  PERFORM assert(COUNT(*)=2, 'max_instances_not_reached_2') FROM instances WHERE team_id=(SELECT id FROM teams WHERE name='A');
+
+  -- add a valid instance of chall-3 to team 'A', but it exceeds the intsances max limit
+  BEGIN
+    INSERT INTO instances (team_id, chall_id, expires_at, host, port) VALUES (
+      (SELECT id FROM teams WHERE name='A'),
+      (SELECT id FROM challenges WHERE name='chall-3'),
+      (NOW() + INTERVAL '1 hour')::TIMESTAMP,
+      '', 3);
+  EXCEPTION
+    WHEN SQLSTATE 'P0001' THEN NULL;
+  END;
+  PERFORM assert(COUNT(*)=2, 'max_instances_reached_2') FROM instances WHERE team_id=(SELECT id FROM teams WHERE name='A');
+
+  -- increase the instances limit to 3, and add a valid instance of chall-3 to team 'A'
+  UPDATE configs SET value='3' WHERE key='max-instances';
+  INSERT INTO instances (team_id, chall_id, expires_at, host, port) VALUES (
+    (SELECT id FROM teams WHERE name='A'),
+    (SELECT id FROM challenges WHERE name='chall-3'),
+    (NOW() + INTERVAL '1 hour')::TIMESTAMP,
+    '', 3);
+  PERFORM assert(COUNT(*)=3, 'max_instances_not_reached_3') FROM instances WHERE team_id=(SELECT id FROM teams WHERE name='A');
+  
+  -- add a valid instance of chall-4 to team 'A', but it exceeds the intsances max limit
+  BEGIN
+    INSERT INTO instances (team_id, chall_id, expires_at, host, port) VALUES (
+      (SELECT id FROM teams WHERE name='A'),
+      (SELECT id FROM challenges WHERE name='chall-4'),
+      (NOW() + INTERVAL '1 hour')::TIMESTAMP,
+      '', 4);
+  EXCEPTION
+    WHEN SQLSTATE 'P0001' THEN NULL;
+  END;
+  PERFORM assert(COUNT(*)=3, 'max_instances_reached_3') FROM instances WHERE team_id=(SELECT id FROM teams WHERE name='A');
+  
+   -- increase the instances limit to a negative, so the new limit is unlimited, and add a valid instance of chall-4 to team 'A'
+  UPDATE configs SET value='-1' WHERE key='max-instances';
+  INSERT INTO instances (team_id, chall_id, expires_at, host, port) VALUES (
+    (SELECT id FROM teams WHERE name='A'),
+    (SELECT id FROM challenges WHERE name='chall-4'),
+    (NOW() + INTERVAL '1 hour')::TIMESTAMP,
+    '', 4);
+  PERFORM assert(COUNT(*)=4, 'max_instances_not_reached_4') FROM instances WHERE team_id=(SELECT id FROM teams WHERE name='A');
+  
+  -- add a valid instance of chall-5 to team 'A'
+  INSERT INTO instances (team_id, chall_id, expires_at, host, port) VALUES (
+    (SELECT id FROM teams WHERE name='A'),
+    (SELECT id FROM challenges WHERE name='chall-5'),
+    (NOW() + INTERVAL '1 hour')::TIMESTAMP,
+    '', 5);
+  PERFORM assert(COUNT(*)=5, 'max_instances_not_reached_5') FROM instances WHERE team_id=(SELECT id FROM teams WHERE name='A');
 
 END;
 $$ LANGUAGE plpgsql;

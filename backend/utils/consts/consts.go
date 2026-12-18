@@ -174,5 +174,8 @@ const (
 	NotStartedYet             = "Not started yet"
 	AlreadyEnded              = "Already ended"
 	EmailClientNotInitialized = "email client is not initialized"
-	VerificationAlreadySent   = "verification email already sent recently"
+
+	MaxInstancesReached = "Maximum number of instances reached"
+
+	VerificationAlreadySent = "verification email already sent recently"
 )

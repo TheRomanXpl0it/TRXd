@@ -3,10 +3,10 @@ package instancer
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"time"
 	"trxd/db"
 	"trxd/db/sqlc"
+	"trxd/instancer/instancer_errors"
 	"trxd/utils/consts"
 
 	"github.com/lib/pq"
@@ -38,12 +38,18 @@ func dbCreateInstance(ctx context.Context, teamID, challID int32,
 	})
 	if err != nil {
 		if pqErr, ok := err.(*pq.Error); ok {
-			if pqErr.Code == consts.PGUniqueViolation {
+			switch pqErr.Code {
+			case consts.PGUniqueViolation:
 				if pqErr.Constraint == "instances_port_key" {
-					return nil, errors.New("[port conflict]")
+					// TODO: maybe use a trigger instead of the pg_xact_lock for port conflict
+					return nil, instancer_errors.NewPortConflictError()
 				}
-				return nil, nil
+			case "P0001":
+				if pqErr.Message == "Team has reached the maximum number of instances" {
+					return nil, instancer_errors.NewMaxInstancesError()
+				}
 			}
+			return nil, nil
 		}
 		return nil, err
 	}

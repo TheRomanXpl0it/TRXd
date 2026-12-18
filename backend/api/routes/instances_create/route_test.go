@@ -231,4 +231,26 @@ func TestRoute(t *testing.T) {
 	} else if !Bool(hashDomain) {
 		t.Fatalf("Expected hash_domain to be true in response: %+v", body)
 	}
+
+	test_utils.UpdateConfig(t, "max-instances", "1")
+	session.Post("/instances", JSON{"chall_id": challID3}, http.StatusConflict)
+	session.CheckResponse(errorf(consts.MaxInstancesReached))
+
+	test_utils.UpdateConfig(t, "max-instances", "2")
+	session.Post("/instances", JSON{"chall_id": challID3}, http.StatusOK)
+	body = session.Body()
+	if _, ok := Json(body)["host"]; !ok {
+		t.Fatalf("Expected host to be present in response: %+v", body)
+	}
+	if _, ok := Json(body)["port"]; ok {
+		t.Fatalf("Expected port to not be present in response: %+v", body)
+	}
+	if _, ok := Json(body)["timeout"]; !ok {
+		t.Fatalf("Expected timeout to be present in response: %+v", body)
+	}
+	if hashDomain, ok := Json(body)["hash_domain"]; !ok {
+		t.Fatalf("Expected hash_domain to be present in response: %+v", body)
+	} else if !Bool(hashDomain) {
+		t.Fatalf("Expected hash_domain to be true in response: %+v", body)
+	}
 }

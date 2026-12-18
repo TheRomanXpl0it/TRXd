@@ -994,7 +994,7 @@ const docTemplate = `{
                         }
                     },
                     "409": {
-                        "description": "Possible errors: ` + "`" + `Already an active instance` + "`" + `",
+                        "description": "Possible errors: ` + "`" + `Already an active instance` + "`" + ` | ` + "`" + `Maximum number of instances reached` + "`" + `",
                         "schema": {
                             "$ref": "#/definitions/models.Error"
                         }
