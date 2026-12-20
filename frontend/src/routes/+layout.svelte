@@ -4,6 +4,7 @@
 	import { ModeWatcher } from 'mode-watcher';
 	import Layout from '$lib/components/Layout.svelte';
 	import { siteContent } from '$lib/site-content';
+	import { applyTheme } from '$lib/branding';
 	import { authState } from '$lib/stores/auth';
 	import { QueryClient, QueryClientProvider } from '@tanstack/svelte-query';
 	import * as Tooltip from '$lib/components/ui/tooltip/index.js';
@@ -14,6 +15,8 @@
 	import ErrorMessage from '$lib/components/ui/error-message.svelte';
 
 	let { children, data } = $props();
+	$effect.pre(() => applyTheme($siteContent.theme));
+
 	let retrying = $state(false);
 	async function retryInfo() {
 		if (retrying) return;
@@ -44,6 +47,7 @@
 
 <svelte:head>
 	<title>{$siteContent.brand.browserTitle}</title>
+	<link rel="icon" href={$siteContent.brand.favicon} />
 </svelte:head>
 
 <QueryClientProvider client={queryClient}>

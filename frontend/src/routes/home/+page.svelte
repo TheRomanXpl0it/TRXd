@@ -39,15 +39,41 @@
 	const challengesLink = $derived(
 		!home.primaryCtaHref || home.primaryCtaHref === '/home' || home.primaryCtaHref === '/'
 	);
+	const primaryLabel = $derived(
+		challengesLink && (!home.primaryCtaLabel || home.primaryCtaLabel === 'Play')
+			? 'View challenges'
+			: home.primaryCtaLabel || 'Play'
+	);
 </script>
 
-<header class="cover">
+<header class="cover" data-template={home.template}>
+	{#if home.template === 'banner' && home.artwork}
+		{#key home.artwork}
+			<img
+				class="artwork"
+				src={home.artwork}
+				alt=""
+				fetchpriority="high"
+				onerror={(event) => event.currentTarget.setAttribute('hidden', '')}
+			/>
+		{/key}
+	{/if}
 	<div class="stage">
 		<div class="intro">
+			{#if home.template === 'terminal'}
+				<div class="shell" aria-hidden="true">
+					<span></span>
+					<span>~/ctf</span>
+				</div>
+			{/if}
 			<div class="kicker">
 				<span class="inline-flex items-center gap-2">
 					<svg aria-hidden="true" width="18" height="18" viewBox="0 0 16 16" fill="currentColor">
-						<path d="M1 1h8v2h6v8H8V9H3v6H1z" />
+						{#if home.template === 'terminal'}
+							<path d="m1 3 1.5-1.5L9 8l-6.5 6.5L1 13l5-5zM9 12h6v2H9z" />
+						{:else}
+							<path d="M1 1h8v2h6v8H8V9H3v6H1z" />
+						{/if}
 					</svg>
 					Capture the flag
 				</span>
@@ -63,7 +89,7 @@
 			{/if}
 			<div class="actions">
 				<a class="primary" href={challengesLink ? '/challenges' : home.primaryCtaHref}>
-					{challengesLink ? 'View challenges' : home.primaryCtaLabel || 'Play'}
+					{primaryLabel}
 					<ArrowRight size={19} aria-hidden="true" />
 				</a>
 				{#if home.secondaryCtaLabel && home.secondaryCtaHref}
@@ -77,12 +103,14 @@
 				{/if}
 			</div>
 		</div>
-		<div class="scene"><Rome /></div>
+		{#if home.template === 'rome'}
+			<div class="scene"><Rome /></div>
+		{/if}
 	</div>
 </header>
 
 {#if facts.length}
-	<dl aria-label="Event details" class="facts">
+	<dl id="details" aria-label="Event details" class="facts">
 		{#each facts as fact}
 			<div>
 				<dt><fact.icon aria-hidden="true" size={18} />{fact.title}</dt>
@@ -143,6 +171,17 @@
 		--sky: #08161e;
 		--horizon: #12363e;
 		--ground: #05131a;
+	}
+
+	:global([data-brand-colors]) .cover,
+	.cover:not([data-template='rome']) {
+		--accent: var(--brand-ink);
+		--ink: var(--foreground);
+		--action: var(--brand-solid);
+		--button-ink: var(--brand-on-solid);
+		--sky: color-mix(in srgb, var(--brand-primary) 6%, var(--background));
+		--horizon: color-mix(in srgb, var(--brand-secondary) 9%, var(--background));
+		--ground: color-mix(in srgb, var(--brand-primary) 16%, #070b15);
 	}
 
 	.stage {
@@ -223,14 +262,14 @@
 		min-height: 3.2rem;
 		padding: 0.75rem 1.3rem;
 		border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
-		border-radius: 0.7rem;
+		border-radius: var(--brand-radius, 0.7rem);
 		font-size: 1rem;
 		line-height: 1.25;
 		font-weight: 680;
 	}
 
 	.actions .primary {
-		background: var(--accent);
+		background: var(--action, var(--accent));
 		color: var(--button-ink);
 		border-color: transparent;
 	}
@@ -246,7 +285,7 @@
 	}
 
 	.actions .primary:hover {
-		background: color-mix(in srgb, var(--accent) 88%, var(--ink));
+		background: color-mix(in srgb, var(--action, var(--accent)) 88%, var(--ink));
 	}
 
 	.scene {
@@ -279,6 +318,10 @@
 
 	:global(.dark) dt {
 		color: #5eeaca;
+	}
+
+	:global([data-brand-colors]) dt {
+		color: var(--brand-ink);
 	}
 
 	dd strong {
@@ -427,6 +470,156 @@
 		}
 		h1 {
 			font-size: min(7.85vw, 6rem);
+		}
+	}
+
+	/* Centered editorial layout with the year set alongside the event name. */
+	.cover[data-template='minimal'] {
+		background: var(--background);
+		border-bottom: 1px solid var(--border);
+	}
+
+	[data-template='minimal'] .intro {
+		margin: auto;
+		width: 100%;
+		text-align: center;
+		padding: clamp(3rem, 8vw, 7rem) 1rem;
+	}
+
+	[data-template='minimal'] .kicker,
+	[data-template='minimal'] .actions {
+		justify-content: center;
+	}
+
+	[data-template='minimal'] h1 {
+		max-width: 18ch;
+		margin-inline: auto;
+		letter-spacing: -0.06em;
+		line-height: 1.05;
+	}
+
+	[data-template='minimal'] h1 span {
+		display: inline;
+		font-weight: 400;
+	}
+
+	[data-template='minimal'] .subtitle {
+		margin-inline: auto;
+		max-width: 48ch;
+	}
+
+	/* A console frame that follows both the light and dark palettes. */
+	.cover[data-template='terminal'] {
+		--grid: color-mix(in srgb, var(--brand-ink) 9%, transparent);
+		background:
+			linear-gradient(var(--grid) 1px, transparent 1px) 50% 50% / 32px 32px,
+			linear-gradient(90deg, var(--grid) 1px, transparent 1px) 50% 50% / 32px 32px,
+			linear-gradient(135deg, var(--sky), var(--horizon));
+		padding: clamp(1.75rem, 4vw, 4rem) 1rem;
+		font-family: var(--font-mono);
+	}
+
+	[data-template='terminal'] .stage {
+		min-height: 0;
+		max-width: 65rem;
+	}
+
+	[data-template='terminal'] .intro {
+		--inset: clamp(1rem, 4vw, 3.75rem);
+		padding: 0 var(--inset) var(--inset);
+		width: 100%;
+		border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--background));
+		border-radius: var(--brand-radius);
+		background: var(--background);
+		text-align: left;
+		box-shadow: 0.5rem 0.5rem 0 color-mix(in srgb, var(--brand-secondary) 20%, transparent);
+	}
+
+	.shell {
+		display: flex;
+		align-items: center;
+		gap: 2.8rem;
+		margin: 0 calc(-1 * var(--inset)) var(--inset);
+		padding: 0.75rem 1rem;
+		border-bottom: 1px solid var(--border);
+		color: var(--muted-foreground);
+		font-size: 0.8rem;
+	}
+
+	.shell span:first-child {
+		width: 0.55rem;
+		height: 0.55rem;
+		border-radius: 50%;
+		background: var(--accent);
+		box-shadow:
+			0.95rem 0 var(--brand-secondary),
+			1.9rem 0 var(--border);
+	}
+
+	[data-template='terminal'] .kicker,
+	[data-template='terminal'] .actions {
+		justify-content: flex-start;
+	}
+
+	[data-template='terminal'] h1 {
+		font-size: clamp(2.15rem, 8vw, 5rem);
+		line-height: 1.1;
+	}
+
+	[data-template='terminal'] h1 span {
+		display: inline;
+	}
+
+	[data-template='terminal'] h1::after {
+		content: '';
+		display: inline-block;
+		width: 0.46em;
+		height: 0.83em;
+		margin-left: 0.16em;
+		background: var(--accent);
+		vertical-align: -0.08em;
+	}
+
+	[data-template='terminal'] .subtitle {
+		margin-inline: 0;
+		max-width: 58ch;
+	}
+
+	/* The opaque side of the scrim sits behind the text, even on a white photo. */
+	.cover[data-template='banner'] {
+		--ink: white;
+		--accent: color-mix(in srgb, var(--brand-primary) 35%, white);
+		background:
+			repeating-radial-gradient(ellipse at 87% 90%, transparent 0 2.5rem, #ffffff2b 2.6rem 2.65rem),
+			linear-gradient(130deg, #0d1327 15%, var(--brand-secondary), var(--brand-primary));
+	}
+
+	.artwork,
+	[data-template='banner']::before {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+
+	[data-template='banner']::before {
+		content: '';
+		z-index: 1;
+		background: linear-gradient(0deg, #06101af7, #06101ad6 calc(100% - 7rem), transparent);
+	}
+
+	[data-template='banner'] .intro {
+		padding-block: 8rem 2.5rem;
+	}
+
+	@media (width >= 52rem) {
+		[data-template='banner']::before {
+			background: linear-gradient(90deg, #06101af7, #06101ad6 50%, #06101a1a 92%);
+		}
+
+		[data-template='banner'] .intro {
+			padding-block: 4rem;
 		}
 	}
 

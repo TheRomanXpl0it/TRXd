@@ -7,7 +7,7 @@
 
 <div class="mx-auto max-w-7xl space-y-12 px-4 py-10 wrap-anywhere sm:px-6 sm:py-14 lg:px-8">
 	{#if home.rulesTitle || home.rulesMarkdown}
-		<section class="grid gap-4 md:grid-cols-3">
+		<section id="rules" class="grid gap-4 md:grid-cols-3">
 			<h2>{home.rulesTitle || 'Rules'}</h2>
 			{#if home.rulesMarkdown}
 				<Markdown content={home.rulesMarkdown} class="min-w-0 leading-7 md:col-span-2" />
@@ -16,7 +16,7 @@
 	{/if}
 
 	{#if home.prizes.length}
-		<section class="grid gap-4 md:grid-cols-3">
+		<section id="prizes" class="grid gap-4 md:grid-cols-3">
 			<h2>Prizes</h2>
 			<ul class="divide-y md:col-span-2">
 				{#each home.prizes as prize}
@@ -35,7 +35,7 @@
 	{/if}
 
 	{#if home.sponsors.length}
-		<section class="grid gap-4 md:grid-cols-3">
+		<section id="sponsors" class="grid gap-4 md:grid-cols-3">
 			<h2>{home.sponsorsTitle || 'Sponsors'}</h2>
 			<ul class="space-y-8 md:col-span-2">
 				{#each home.sponsors as sponsor}

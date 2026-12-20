@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { siteContent } from '$lib/site-content';
+
 	let { team = false }: { team?: boolean } = $props();
 </script>
 
@@ -85,7 +87,7 @@
 			<path d="M-7 1H47" stroke="#09232c" stroke-width="3" />
 			<path d="M5 2H42V76L23 92 5 76Z" fill="#092932" />
 			<path d="M9 3H38V74L23 86 9 74Z" fill="none" stroke="#2e8877" />
-			<image href="/trx.svg" x="11" y="24" width="26" height="26" />
+			<image href={$siteContent.brand.logo} x="11" y="24" width="26" height="26" />
 		</g>
 		<g id="entry-player">
 			<path
@@ -196,10 +198,6 @@
 	<path d="m210 22 7 12-7 16-7-16Z" fill="#43a492" />
 	<use href="#entry-column" />
 	<use href="#entry-column" transform="translate(420) scale(-1 1)" />
-	<g class="standards">
-		<use href="#entry-banner" x="77" y="180" />
-		<use href="#entry-banner" x="297" y="180" />
-	</g>
 
 	<!-- The landing and the steps leading up to it -->
 	<g class="landing">
@@ -227,9 +225,26 @@
 			<use href="#entry-player" x="209" y="380" />
 		</g>
 	</g>
+	<!-- Tint the scenery, keeping uploaded logos in their original colors. -->
+	<rect class="brand-tint" width="420" height="560" />
+	<g class="standards">
+		<use href="#entry-banner" x="77" y="180" />
+		<use href="#entry-banner" x="297" y="180" />
+	</g>
 </svg>
 
 <style>
+	.brand-tint {
+		display: none;
+	}
+
+	:global([data-brand-colors]) .brand-tint {
+		display: block;
+		fill: var(--brand-primary);
+		mix-blend-mode: color;
+		opacity: 0.9;
+	}
+
 	@media (width < 48rem) {
 		.sun {
 			transform: translate(210px, 268px) scale(0.63) translate(-210px, -256px);

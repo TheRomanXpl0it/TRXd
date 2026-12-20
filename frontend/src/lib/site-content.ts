@@ -1,7 +1,13 @@
 import { writable } from 'svelte/store';
+import { defaultTheme, normalizeTheme, type BrandTheme } from './branding';
 
-// Vite reads the editable public JSON at build time, before the first route loads.
+// The build's public JSON remains the fallback for installations without a Studio export.
 declare const __SITE_CONTENT__: unknown;
+declare global {
+	interface Window {
+		__TRXD_CONFIG__?: unknown;
+	}
+}
 
 export interface SponsorContent {
 	name: string;
@@ -17,16 +23,21 @@ export interface PrizeContent {
 }
 
 export interface SiteContent {
+	theme: BrandTheme;
 	brand: {
 		shortName: string;
 		browserTitle: string;
 		footerText: string;
+		logo: string;
+		favicon: string;
 		logoAlt: string;
 		adminTitleSuffix: string;
 		heroSubtitle: string;
 		discordUrl: string;
 	};
 	home: {
+		template: 'rome' | 'minimal' | 'terminal' | 'banner';
+		artwork: string;
 		heroTitle: string;
 		heroDescription: string;
 		primaryCtaLabel: string;
@@ -62,16 +73,21 @@ export interface SiteContent {
 }
 
 const defaultSiteContent: SiteContent = {
+	theme: defaultTheme,
 	brand: {
 		shortName: 'TRXd',
 		browserTitle: 'TRXD',
 		footerText: 'TRXd Platform © 2026',
+		logo: '/trx.svg',
+		favicon: '/favicon.ico',
 		logoAlt: 'TRXD Logo',
 		adminTitleSuffix: 'TRXd Admin',
 		heroSubtitle: 'A CTF BY THEROMANXPL0IT',
 		discordUrl: ''
 	},
 	home: {
+		template: 'rome',
+		artwork: '',
 		heroTitle: 'Welcome to TRXD',
 		heroDescription: 'A platform for hackers and cybersecurity enthusiasts',
 		primaryCtaLabel: 'Play',
@@ -187,16 +203,24 @@ export function normalizeSiteContent(value: unknown): SiteContent {
 		: normalizeLegacyPrizes(home);
 
 	return {
+		theme: normalizeTheme(source.theme),
 		brand: {
 			shortName: asString(brand.shortName, defaultSiteContent.brand.shortName),
 			browserTitle: asString(brand.browserTitle, defaultSiteContent.brand.browserTitle),
 			footerText: asString(brand.footerText, defaultSiteContent.brand.footerText),
+			logo: asString(brand.logo, '').trim() || defaultSiteContent.brand.logo,
+			favicon: asString(brand.favicon, '').trim() || defaultSiteContent.brand.favicon,
 			logoAlt: asString(brand.logoAlt, defaultSiteContent.brand.logoAlt),
 			adminTitleSuffix: asString(brand.adminTitleSuffix, defaultSiteContent.brand.adminTitleSuffix),
 			heroSubtitle: asString(brand.heroSubtitle, defaultSiteContent.brand.heroSubtitle),
 			discordUrl: asString(brand.discordUrl, defaultSiteContent.brand.discordUrl)
 		},
 		home: {
+			template:
+				home.template === 'minimal' || home.template === 'terminal' || home.template === 'banner'
+					? home.template
+					: 'rome',
+			artwork: asString(home.artwork, '').trim(),
 			heroTitle: asString(home.heroTitle, defaultSiteContent.home.heroTitle),
 			heroDescription: asString(home.heroDescription, defaultSiteContent.home.heroDescription),
 			primaryCtaLabel: asString(home.primaryCtaLabel, defaultSiteContent.home.primaryCtaLabel),
@@ -256,5 +280,25 @@ export function normalizeSiteContent(value: unknown): SiteContent {
 	};
 }
 
-export const siteContent = writable<SiteContent>(normalizeSiteContent(__SITE_CONTENT__));
+export function resolveSiteContent(baked: unknown, runtime: unknown): SiteContent {
+	if (!isRecord(runtime)) return normalizeSiteContent(baked);
+	const base = isRecord(baked) ? baked : {};
+	const merged: Record<string, unknown> = {};
+	for (const section of Object.keys(defaultSiteContent)) {
+		const defaults = base[section];
+		const overrides = runtime[section];
+		merged[section] = {
+			...(isRecord(defaults) ? defaults : {}),
+			...(isRecord(overrides) ? overrides : {})
+		};
+	}
+	return normalizeSiteContent(merged);
+}
+
+export const siteContent = writable<SiteContent>(
+	resolveSiteContent(
+		typeof __SITE_CONTENT__ === 'undefined' ? undefined : __SITE_CONTENT__,
+		typeof window === 'undefined' ? undefined : window.__TRXD_CONFIG__
+	)
+);
 export const siteContentDefaults = defaultSiteContent;

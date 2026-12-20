@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest';
+import { normalizeSiteContent } from '$lib/site-content';
+import { createBrandingFiles, importBranding } from '../../../studio/packaging';
+import { createZip } from '../../../studio/zip';
+
+const html =
+	'<!-- app-title:start --><title>Original</title><!-- app-title:end -->' +
+	'<script src="/theme.js"></script><script src="/_app/hash.js"></script>';
+const logo =
+	'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+const profile = normalizeSiteContent({
+	brand: { browserTitle: 'A & B <$&>', logo, favicon: logo },
+	home: { template: 'banner', artwork: logo, sponsors: [{ name: 'Sponsor', logo }] },
+	theme: { primary: '#e24b94', radius: 0 }
+});
+const encode = (value: string) => new TextEncoder().encode(value);
+
+describe('Studio deployment', () => {
+	it('escapes the title, preserves build references and delivers colors in the existing script', () => {
+		const output = createBrandingFiles(profile, html, '// saved mode');
+		expect(output['index.html']).toContain('<title>A &amp; B &lt;$&amp;&gt;</title>');
+		expect(output['index.html']).toContain('/_app/hash.js');
+		expect(output['index.html']).toMatch(/theme\.js\?v=[a-f0-9-]+/);
+		expect(output['theme.js']).toContain('// saved mode');
+		expect(output['theme.js']).toContain('--brand-primary');
+		expect(output['theme.js']).toContain('"--brand-radius":"0px"');
+		expect(output['theme.js']).not.toContain('base64');
+		expect(output['theme.js']).not.toContain('<$&>');
+		expect(output['site-content.json']).not.toContain('base64');
+		expect(Object.keys(output).filter((key) => key.startsWith('branding/'))).toHaveLength(4);
+		expect(profile.brand.logo).toBe(logo);
+	});
+	it('round-trips an archive as data and replaces previous build files', () => {
+		const files = createBrandingFiles(profile, html, '');
+		files['theme.js'] = 'old script';
+		files['index.html'] = 'old page';
+		const imported = importBranding(createZip(files));
+		expect(imported).toEqual(profile);
+		const exported = createBrandingFiles(imported, html, '');
+		expect(exported['theme.js']).not.toContain('old script');
+		expect(exported['index.html']).not.toContain('old page');
+		expect(importBranding(encode(JSON.stringify(profile)))).toEqual(imported);
+	});
+	it('reports missing assets before generating an incomplete export', () => {
+		const files = createBrandingFiles(profile, html, '');
+		const json = files['site-content.json'] as string;
+		expect(() => importBranding(encode(json))).toThrow(/original ZIP/);
+		expect(() => importBranding(createZip({ 'site-content.json': json }))).toThrow(/missing/);
+		expect(() => importBranding(createZip({ 'index.html': html }))).toThrow(/branding ZIP/);
+		expect(() => createBrandingFiles(profile, '<title>Missing markers</title>', '')).toThrow(
+			/markers/
+		);
+	});
+});

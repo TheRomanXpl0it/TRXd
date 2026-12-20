@@ -7,11 +7,57 @@ The frontend is a static SvelteKit app. Run the commands below from `frontend/`.
 Run `npm run dev` to start Vite. Its `/api` proxy targets `http://localhost:1337`.
 Run `npm run build` to write the production site to `build/` and `npm run preview` to serve that build locally.
 
-The build reads branding from `static/site-content.json`. It includes the SVGs for the countries listed in `src/lib/data/countries.json`. The deployment editor loads Monaco and its YAML support when you open the relevant form panel.
+The build takes its default branding from `static/site-content.json`. An exported `theme.js` can override those defaults before the first paint. The build includes the SVGs for the countries listed in `src/lib/data/countries.json`. The deployment editor loads Monaco and its YAML support when you open the relevant form panel.
+
+## TRXd Studio
+
+Build the player site and its offline editor together.
+
+```sh
+npm run build
+npm run studio
+```
+
+Open `studio-build/index.html` in your browser. Start a draft or import a Studio JSON profile, a legacy `site-content.json` or a ZIP exported by Studio. Preview branding, colors, homepage layouts and event content with sample data. The live schedule, registration, scoring and team mode stay under **Admin** > **Configuration**.
+
+Use the event name in the top bar to switch, duplicate or create profiles. In **Home**, choose Pixel Rome, Minimal, Terminal or Banner. Use the page selector above the preview to see the landing page, sign-in screen, challenges and scoreboard. The device controls simulate a desktop, tablet or phone.
+
+Images are processed locally. Studio rasterizes SVG uploads, scales down large images and accepts up to 5 MiB per file and 24 MiB of converted images per profile. Paths to custom files on your server can be deployed, but the offline preview can only display uploaded images and the built-in logo and favicon.
+
+Drafts stay in this browser. Export a JSON profile to keep a portable backup with uploaded images. Export a ZIP to deploy. Studio never publishes changes directly. All exported event content is public.
+
+### Deploy an event
+
+Extract the ZIP over a **clean copy of the exact player build used by Studio**, keeping `_app/` and the other original files. The ZIP supplies `index.html`, `theme.js`, `site-content.json` and any uploaded files under `branding/`. You can switch events without recompiling. After a new player build, run `npm run studio` again, import the saved profile or ZIP and export again. The old HTML refers to the previous build's hashed assets.
+
+For command-line deployment, run one of these alternatives after building.
+
+```sh
+npm run customize -- my-ctf
+npm run customize -- ./event.json
+npm run customize -- ./branding.zip --out ./my-export
+```
+
+The first command reads `events/my-ctf/event.json`. Relative image paths in JSON resolve inside the profile directory. Paths starting with `/` refer to existing site assets, except for `/branding/`, which is reserved for exported images. Keep that folder next to an exported `site-content.json` when using the CLI. The CLI writes to `branding-export/` by default, leaving `build/` unchanged. Use a fresh destination if you edited a previous export.
+
+### Docker Compose
+
+For a Studio-compatible Docker image, keep the image's own `index.html` and `_app/`. This works even when Docker compiled the same version independently. In a Compose override next to `compose.yml`, add individual read-only mounts. Omit the final mount if the export has no `branding/` directory.
+
+```yaml
+services:
+  app:
+    volumes:
+      - ./frontend/branding-export/theme.js:/app/frontend/theme.js:ro
+      - ./frontend/branding-export/site-content.json:/app/frontend/site-content.json:ro
+      - ./frontend/branding-export/branding:/app/frontend/branding:ro
+```
+
+Recreate the app container after replacing an export so its mounts point at the new files. In this setup `theme.js` sets the title when it runs. If a proxy caches that script, configure revalidation or purge the cached file when switching events.
 
 ## Event home
 
-Edit `static/site-content.json` and rebuild to change the homepage. With `features.noLandingPage` enabled, opening `/` loads the same assets as `/home`. Disable it to keep a separate event landing page.
+Use Studio to edit the homepage, or edit `static/site-content.json` and rebuild to set new defaults. With `features.noLandingPage` enabled, opening `/` loads the same assets as `/home`. Disable it to keep a separate event landing page.
 
 The main action on `/home` opens the challenges when `home.primaryCtaHref` is empty or points to `/` or `/home`. Other destinations use the configured link and label. A blank `home.heroDescription` falls back to `brand.heroSubtitle`.
 
@@ -19,7 +65,7 @@ The schedule, duration and format use the event text in `home`. Leave a value em
 
 ## Account access
 
-Set `auth.supportEmail` in `static/site-content.json` to show a public support address on the password recovery page. If it is empty, the page uses `brand.discordUrl` when configured. With both fields empty, players can copy a generic request to send privately. Rebuild the frontend after changing the file.
+Set `auth.supportEmail` in the event profile to show a public support address on the password recovery page. If it is empty, the page uses `brand.discordUrl` when configured. With both fields empty, players can copy a generic request to send privately.
 
 If event information is unavailable, choose **Retry** to load it again. A challenge link keeps its destination through sign-in and team setup.
 
@@ -95,9 +141,12 @@ The browser tests use the production build and mock API responses, so they can r
 
 ```sh
 npm run check
+npm run check:studio
 npm run test:run -- --maxWorkers=1
 npm run build
 npm run test:browser
+npm run studio
+npm run test:studio
 ```
 
 By default, Playwright uses its own Chromium. To use an existing browser, set `CHROMIUM_PATH` to its executable when running `npm run test:browser`.

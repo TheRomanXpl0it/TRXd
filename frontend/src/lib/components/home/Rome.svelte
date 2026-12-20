@@ -251,6 +251,31 @@
 		color: #ca7051;
 	}
 
+	/* Tint the landscape and shadowed stone, keeping the sunlit edges warm. */
+	:global([data-brand-colors]) svg {
+		--speck: var(--brand-ink);
+		--arch: color-mix(in srgb, var(--brand-primary) 16%, #071021);
+		--shade: color-mix(in srgb, var(--brand-primary) 30%, #09121e);
+		--far: color-mix(in srgb, var(--brand-secondary) 42%, var(--horizon));
+		--middle: color-mix(in srgb, var(--brand-primary) 65%, var(--horizon));
+		--near: color-mix(in srgb, var(--brand-primary) 28%, var(--ground));
+	}
+
+	:global([data-brand-colors]) .tone-0 {
+		color: color-mix(in srgb, var(--shade) 80%, var(--far));
+		--edge: var(--middle);
+	}
+
+	:global([data-brand-colors]) .tone-1 {
+		color: color-mix(in srgb, var(--shade) 55%, var(--middle));
+		--edge: color-mix(in srgb, var(--middle) 70%, var(--light));
+	}
+
+	:global([data-brand-colors]) .tone-2 {
+		color: var(--middle);
+		--edge: color-mix(in srgb, var(--middle) 35%, var(--light));
+	}
+
 	@media (prefers-reduced-motion: no-preference) {
 		.clouds {
 			animation: drift 4s steps(8) both;

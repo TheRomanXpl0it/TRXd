@@ -81,7 +81,11 @@
 							<div class="flex h-full flex-col bg-background/80">
 								<div class="border-b border-muted/20 px-6 py-8">
 									<div class="flex items-center gap-4">
-										<img src="/trx.svg" alt={$siteContent.brand.logoAlt} class="h-10 w-10" />
+										<img
+											src={$siteContent.brand.logo}
+											alt={$siteContent.brand.logoAlt}
+											class="size-10 object-contain"
+										/>
 										<Sheet.Title class="truncate text-xl font-black tracking-tight">
 											{$siteContent.brand.shortName}
 										</Sheet.Title>
@@ -122,9 +126,9 @@
 					>
 						<div class="relative shrink-0">
 							<img
-								src="/trx.svg"
+								src={$siteContent.brand.logo}
 								alt={$siteContent.brand.logoAlt}
-								class="relative size-9 drop-shadow-sm md:size-12"
+								class="relative size-9 object-contain drop-shadow-sm md:size-12"
 							/>
 						</div>
 						<span

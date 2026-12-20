@@ -24,16 +24,20 @@
 		<!-- Full-Screen Hero -->
 		<header class:hero-shell--compact={collapseSponsorsUnderHero} class="hero-shell">
 			<div class="flex flex-col items-center space-y-8">
-				<img src="/trx.svg" alt={$siteContent.brand.logoAlt} class="h-32 w-32" />
+				<img
+					src={$siteContent.brand.logo}
+					alt={$siteContent.brand.logoAlt}
+					class="size-32 object-contain"
+				/>
 				<div>
 					<h1
-						class="hero-title mb-3 text-center text-5xl font-black uppercase tracking-tighter sm:text-6xl"
+						class="hero-title mb-3 text-center text-5xl font-black tracking-tighter uppercase sm:text-6xl"
 					>
-						{$siteContent.home.heroTitle}
+						{$siteContent.home.heroTitle.trim() || $siteContent.brand.shortName}
 					</h1>
 					{#if $siteContent.brand.heroSubtitle}
 						<p
-							class="text-zinc-muted mt-4 inline-block border-t border-zinc-800 px-12 pt-6 text-center text-xs font-bold uppercase tracking-widest opacity-80"
+							class="text-zinc-muted mt-4 inline-block border-t border-zinc-800 px-12 pt-6 text-center text-xs font-bold tracking-widest uppercase opacity-80"
 						>
 							{$siteContent.brand.heroSubtitle}
 						</p>
@@ -45,15 +49,15 @@
 			<div class="flex translate-y-4 flex-col items-center gap-8">
 				<a
 					href={$siteContent.home.primaryCtaHref}
-					class="ambient-button rounded-2xl px-14 py-5 font-black uppercase tracking-tight opacity-90 transition-all hover:opacity-100 active:scale-[0.98]"
+					class="ambient-button rounded-2xl px-14 py-5 font-black tracking-tight uppercase opacity-90 transition-all hover:opacity-100 active:scale-[0.98]"
 				>
 					{$siteContent.home.primaryCtaLabel}
 				</a>
 				{#if $siteContent.brand.discordUrl}
-					<p class="text-zinc-muted text-xs font-bold uppercase tracking-widest opacity-60">
+					<p class="text-zinc-muted text-xs font-bold tracking-widest uppercase opacity-60">
 						Join the <a
 							href={$siteContent.brand.discordUrl}
-							class="decoration-[var(--alive-cell)]/30 text-[var(--lp-foreground)] underline decoration-2 underline-offset-8 transition-all hover:decoration-[var(--alive-cell)]"
+							class="text-[var(--lp-foreground)] underline decoration-[var(--alive-cell)]/30 decoration-2 underline-offset-8 transition-all hover:decoration-[var(--alive-cell)]"
 						>
 							Discord server
 						</a>
@@ -73,7 +77,7 @@
 				>
 					{#if $siteContent.home.eventTimelineValue}
 						<div class="card-custom space-y-3 rounded-2xl p-8">
-							<span class="text-zinc-muted text-[10px] font-black uppercase tracking-widest"
+							<span class="text-zinc-muted text-[10px] font-black tracking-widest uppercase"
 								>Timeline</span
 							>
 							<p class="text-lg font-bold">{$siteContent.home.eventTimelineValue}</p>
@@ -84,7 +88,7 @@
 					{/if}
 					{#if $siteContent.home.eventDurationValue}
 						<div class="card-custom space-y-3 rounded-2xl p-8">
-							<span class="text-zinc-muted text-[10px] font-black uppercase tracking-widest"
+							<span class="text-zinc-muted text-[10px] font-black tracking-widest uppercase"
 								>Duration</span
 							>
 							<p class="text-lg font-bold">{$siteContent.home.eventDurationValue}</p>
@@ -95,7 +99,7 @@
 					{/if}
 					{#if $siteContent.home.eventFormatValue}
 						<div class="card-custom space-y-3 rounded-2xl p-8">
-							<span class="text-zinc-muted text-[10px] font-black uppercase tracking-widest"
+							<span class="text-zinc-muted text-[10px] font-black tracking-widest uppercase"
 								>Format</span
 							>
 							<p class="text-lg font-bold">{$siteContent.home.eventFormatValue}</p>
@@ -111,7 +115,7 @@
 				<!-- Prizes Section -->
 				<section class="space-y-10">
 					<div class="space-y-2 text-center">
-						<p class="text-2xl font-black uppercase tracking-tighter">Prizes</p>
+						<p class="text-2xl font-black tracking-tighter uppercase">Prizes</p>
 					</div>
 					<!-- Unified Bunker Layout -->
 					<div class="card-custom shrink-0 overflow-hidden rounded-3xl">
@@ -127,7 +131,7 @@
 									<div class="space-y-1">
 										<p class="text-3xl font-black tracking-tighter">{prize.amount}</p>
 										{#if prize.label}
-											<p class="text-zinc-muted text-[10px] font-bold uppercase tracking-widest">
+											<p class="text-zinc-muted text-[10px] font-bold tracking-widest uppercase">
 												{prize.label}
 											</p>
 										{/if}
@@ -148,7 +152,7 @@
 				<!-- Sponsors Section -->
 				<section class="space-y-12">
 					<div class="space-y-2 text-center">
-						<h2 class="text-3xl font-black uppercase tracking-tighter sm:text-4xl">
+						<h2 class="text-3xl font-black tracking-tighter uppercase sm:text-4xl">
 							{$siteContent.home.sponsorsTitle || 'Sponsors'}
 						</h2>
 					</div>
@@ -163,7 +167,7 @@
 									{#if sponsor.logo}
 										<img src={sponsor.logo} alt={sponsor.name} class="h-20 w-20 object-contain" />
 									{:else}
-										<span class="text-[10px] font-bold italic tracking-widest text-zinc-500"
+										<span class="text-[10px] font-bold tracking-widest text-zinc-500 italic"
 											>LOGO</span
 										>
 									{/if}
@@ -175,19 +179,19 @@
 											href={sponsor.url}
 											target="_blank"
 											rel="noopener noreferrer"
-											class="text-lg font-black uppercase tracking-tighter opacity-80 transition-colors hover:text-[var(--alive-cell)]"
+											class="text-lg font-black tracking-tighter uppercase opacity-80 transition-colors hover:text-[var(--alive-cell)]"
 										>
 											{sponsor.name}
 										</a>
 									{:else}
-										<h3 class="text-lg font-black uppercase tracking-tighter opacity-80">
+										<h3 class="text-lg font-black tracking-tighter uppercase opacity-80">
 											{sponsor.name}
 										</h3>
 									{/if}
 									{#if sponsor.description}
 										<Markdown
 											content={sponsor.description}
-											class="text-zinc-muted text-lg font-medium leading-relaxed"
+											class="text-zinc-muted text-lg leading-relaxed font-medium"
 										/>
 									{/if}
 								</div>
@@ -198,8 +202,8 @@
 			{/if}
 		</div>
 
-		<footer class="pb-12 pt-20 text-center opacity-30">
-			<p class="text-[10px] font-bold uppercase tracking-widest">
+		<footer class="pt-20 pb-12 text-center opacity-30">
+			<p class="text-[10px] font-bold tracking-widest uppercase">
 				{$siteContent.brand.footerText}
 			</p>
 		</footer>
@@ -237,6 +241,12 @@
 		background-color: var(--lp-background);
 	}
 
+	:global([data-brand-colors]) #landing-page {
+		--alive-cell: var(--brand-ink);
+		--lp-button: var(--brand-solid);
+		--lp-button-ink: var(--brand-on-solid);
+	}
+
 	#landing-page {
 		min-height: 100vh;
 		position: relative;
@@ -268,8 +278,8 @@
 	}
 
 	.ambient-button {
-		background-color: var(--lp-foreground) !important;
-		color: var(--lp-background) !important;
+		background-color: var(--lp-button, var(--lp-foreground)) !important;
+		color: var(--lp-button-ink, var(--lp-background)) !important;
 	}
 
 	header img {
