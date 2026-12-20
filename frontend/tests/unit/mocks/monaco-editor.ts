@@ -33,6 +33,12 @@ function createEditor(_container: HTMLElement, options: Options) {
 	};
 }
 
+export const languages = {
+	register: vi.fn(),
+	setLanguageConfiguration: vi.fn(),
+	setMonarchTokensProvider: vi.fn()
+};
+
 export const editor = {
 	create: vi.fn(createEditor),
 	defineTheme: vi.fn(),

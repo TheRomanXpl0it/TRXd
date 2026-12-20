@@ -1,245 +1,148 @@
 <script lang="ts">
-	import LoadingRows from '$lib/components/LoadingRows.svelte';
-	import { getInstances, adminStopInstance } from '$lib/instances';
-	import { onMount } from 'svelte';
+	import { Boxes, Clock3, Cpu, Power } from '@lucide/svelte';
+	import { useQueryClient } from '@tanstack/svelte-query';
+	import { adminStopInstance } from '$lib/instances';
+	import { adminInstancesKey, loadAdminInstances } from '$lib/utils/admin-instances';
 	import { authState } from '$lib/stores/auth';
-	import { siteContent } from '$lib/site-content';
-	import { Button } from '$lib/components/ui/button';
-	import { Trash2, RefreshCw } from '@lucide/svelte';
-	import { showSuccess, showError } from '$lib/utils/toast';
-	import { Spinner } from '$lib/components/ui/spinner/index.js';
-	import * as Card from '$lib/components/ui/card/index.js';
-	import * as Table from '$lib/components/ui/table';
+	import type { AdminInstance } from '$lib/types';
+	import { AdminListState } from '$lib/utils/admin-list.svelte';
 	import { formatConnectionString } from '$lib/utils/connection';
+	import { showSuccess } from '$lib/utils/toast';
+	import { Button } from '$lib/components/ui/button';
+	import * as Table from '$lib/components/ui/table';
+	import AdminList from '$lib/components/admin/AdminList.svelte';
+	import AdminDialog from '$lib/components/admin/AdminDialog.svelte';
+	import ActivityLink from '$lib/components/admin/ActivityLink.svelte';
+	import ExpandableCode from '$lib/components/admin/ExpandableCode.svelte';
 
-	let instances = $state<any[]>([]);
-	let loading = $state(true);
-	let error = $state<string | null>(null);
-	let stopping = $state<Record<string, boolean>>({});
+	const client = useQueryClient();
+	const list: AdminListState<AdminInstance> = new AdminListState<AdminInstance>(
+		async (page, size) => {
+			const refresh = list.updated !== null && page === list.page;
+			const instances = await loadAdminInstances(client, refresh);
+			return { rows: instances.slice((page - 1) * size, page * size), total: instances.length };
+		},
+		50
+	);
+	let selected = $state.raw<AdminInstance | null>(null);
 	let now = $state(Date.now());
 
 	$effect(() => {
-		const id = setInterval(() => {
-			now = Date.now();
-		}, 1000);
-		return () => clearInterval(id);
+		if (!list.rows.some((instance) => instance.expires_at)) return;
+		now = Date.now();
+		const interval = setInterval(() => (now = Date.now()), 1000);
+		return () => clearInterval(interval);
 	});
 
-	function timeUntil(dateStr: string): string {
-		const diff = Math.round((new Date(dateStr).getTime() - now) / 1000);
+	function timeUntil(expires: string | null) {
+		if (!expires) return 'Never';
+		const diff = Math.ceil((Date.parse(expires) - now) / 1000);
+		if (!Number.isFinite(diff)) return 'Unknown';
 		if (diff <= 0) return 'Expired';
 		if (diff < 60) return `in ${diff}s`;
 		if (diff < 3600) return `in ${Math.round(diff / 60)}m`;
 		return `in ${Math.round(diff / 3600)}h`;
 	}
 
-	const isAdmin = $derived(authState.user?.role === 'Admin');
-
-	async function loadInstances() {
-		if (!isAdmin) return;
-		loading = true;
-		error = null;
-		try {
-			instances = await getInstances();
-		} catch (err: any) {
-			error = err?.message ?? 'Failed to load instances';
-		} finally {
-			loading = false;
-		}
-	}
-
-	onMount(() => {
-		loadInstances();
-	});
-
-	async function stop(teamId: number, challId: number) {
-		if (!confirm('Are you sure you want to stop this instance?')) return;
-		const key = `${teamId}-${challId}`;
-		if (stopping[key]) return;
-
-		stopping[key] = true;
-		try {
-			await adminStopInstance(teamId, challId);
-			showSuccess('Instance stopped successfully.');
-			loadInstances(); // Refresh the list
-		} catch (err: any) {
-			showError(err, 'Failed to stop instance.');
-		} finally {
-			stopping[key] = false;
-		}
-	}
-
-	function formatConn(inst: any) {
-		return formatConnectionString({
-			host: inst.host,
-			port: inst.port,
-			connType: inst.conn_type,
-			sslWithoutPort: true
-		});
+	async function stop(instance: AdminInstance) {
+		await adminStopInstance(instance.team_id, instance.chall_id);
+		client.removeQueries({ queryKey: adminInstancesKey });
+		void client.invalidateQueries({ queryKey: ['challenges'] });
+		selected = null;
+		showSuccess('Instance stopped successfully.');
+		void list.refreshAfterRemoval(instance);
 	}
 </script>
 
-<svelte:head>
-	<title>Instances | {$siteContent.brand.adminTitleSuffix}</title>
-</svelte:head>
+<AdminList
+	{list}
+	rowKey={(instance) => `${instance.team_id}-${instance.chall_id}`}
+	layout="instances"
+	title="Instances"
+	icon={Cpu}
+	section="Challenge containers"
+	sectionIcon={Boxes}
+	columns={[
+		{ label: authState.userMode ? 'Player' : 'Team' },
+		{ label: 'Challenge' },
+		{ label: 'Docker ID', width: 'w-1/5', skeleton: 'badge' },
+		{ label: 'Connection', width: 'w-1/4' },
+		{ label: 'Expires', width: 'w-24', skeleton: 'badge' },
+		{ label: 'Actions', width: 'w-16', skeleton: 'action' }
+	]}
+>
+	{#snippet children(instance)}
+		{@const expiry = timeUntil(instance.expires_at)}
+		{@const connection = formatConnectionString({
+			host: instance.host,
+			port: instance.port,
+			connType: instance.conn_type,
+			sslWithoutPort: true
+		})}
 
-<div class="space-y-6">
-	<div class="flex flex-wrap items-center justify-between gap-3">
-		<div>
-			<h1 class="text-3xl font-bold tracking-tight">Instances</h1>
-			<p class="mt-1 text-muted-foreground">Manage active challenge containers</p>
-		</div>
-		<Button variant="outline" size="sm" onclick={loadInstances} disabled={loading}>
-			<RefreshCw class="mr-2 h-4 w-4 {loading ? 'animate-spin' : ''}" />
-			Refresh
-		</Button>
-	</div>
+		<Table.Cell class="wrap-anywhere whitespace-normal @max-3xl/admin:col-span-full">
+			<ActivityLink kind="team" id={instance.team_id} name={instance.team_name} showId />
+		</Table.Cell>
+		<Table.Cell
+			class="wrap-anywhere whitespace-normal @max-3xl/admin:col-span-full @max-3xl/admin:row-start-1"
+		>
+			<ActivityLink kind="challenge" id={instance.chall_id} name={instance.chall_name} showId />
+		</Table.Cell>
+		<Table.Cell class="min-w-0 @max-3xl/admin:col-span-full">
+			<div class="flex items-center gap-2 @3xl/admin:block">
+				<span class="shrink-0 text-xs text-muted-foreground @3xl/admin:hidden">Docker ID</span>
+				{#if instance.docker_id}
+					<ExpandableCode label="Docker ID" value={instance.docker_id} />
+				{:else}
+					<span class="text-xs text-muted-foreground">N/A</span>
+				{/if}
+			</div>
+		</Table.Cell>
+		<Table.Cell class="wrap-anywhere whitespace-normal @max-3xl/admin:col-span-full">
+			<code class="cursor-text text-xs text-muted-foreground select-all">{connection || 'N/A'}</code
+			>
+		</Table.Cell>
+		<Table.Cell>
+			<span class="mr-1 text-xs text-muted-foreground @3xl/admin:hidden">Expires</span>
+			<span
+				title={instance.expires_at ? new Date(instance.expires_at).toLocaleString() : undefined}
+				class="inline-flex items-center gap-1.5 rounded-full px-2 py-1 align-middle text-xs font-medium tabular-nums {expiry ===
+				'Expired'
+					? 'bg-destructive/10 text-destructive'
+					: 'bg-teal-500/10 text-teal-700 dark:text-teal-400'}"
+			>
+				<Clock3 class="size-3.5" aria-hidden="true" />{expiry}
+			</span>
+		</Table.Cell>
+		<Table.Cell class="text-right">
+			<Button
+				variant="ghost"
+				size="icon"
+				class="rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+				aria-label="Stop instance for {instance.team_name} - {instance.chall_name}"
+				title="Stop instance"
+				onclick={() => (selected = instance)}
+				disabled={list.loading}
+			>
+				<Power aria-hidden="true" />
+			</Button>
+		</Table.Cell>
+	{/snippet}
+</AdminList>
 
-	{#if error && instances.length === 0}
-		<div class="rounded-lg border border-destructive/20 bg-destructive/10 p-4 text-destructive">
-			<p class="font-semibold">Error loading instances</p>
-			<p class="text-sm">{error}</p>
-		</div>
-	{:else}
-		<Card.Root class="content-reveal overflow-hidden border-0 shadow-sm">
-			<Card.Content class="p-0">
-				<div class="relative mx-4 overflow-auto sm:mx-6">
-					<Table.Root class="@max-3xl/admin:block @3xl/admin:table-fixed" aria-busy={loading}>
-						<Table.Header class="bg-transparent @max-3xl/admin:sr-only [&_tr]:border-b-0">
-							<Table.Row class="border-none hover:bg-transparent">
-								<Table.Head
-									class="text-[10px] font-bold tracking-wider text-muted-foreground/70 uppercase"
-									>Team<span class="hidden sm:inline"> (id)</span></Table.Head
-								>
-								<Table.Head
-									class="text-[10px] font-bold tracking-wider text-muted-foreground/70 uppercase"
-									>Challenge<span class="hidden sm:inline"> (id)</span></Table.Head
-								>
-								<Table.Head
-									class="hidden text-[10px] font-bold tracking-wider text-muted-foreground/70 uppercase sm:table-cell"
-									>Docker id</Table.Head
-								>
-								<Table.Head
-									class="hidden text-[10px] font-bold tracking-wider text-muted-foreground/70 uppercase sm:table-cell"
-									>Connection</Table.Head
-								>
-								<Table.Head
-									class="w-24 text-[10px] font-bold tracking-wider text-muted-foreground/70 uppercase"
-									>Expires</Table.Head
-								>
-								<Table.Head
-									class="w-20 text-right text-[10px] font-bold tracking-wider text-muted-foreground/70 uppercase"
-									>Actions</Table.Head
-								>
-							</Table.Row>
-						</Table.Header>
-						<Table.Body class="@max-3xl/admin:block @max-3xl/admin:divide-y">
-							{#if loading && !instances.length}
-								<LoadingRows
-									label="Loading instances"
-									layout="instances"
-									columns={['text', 'text', 'badge', 'text', 'text', 'action']}
-								/>
-							{:else if !instances.length}
-								<Table.Row class="hover:bg-transparent @max-3xl/admin:block">
-									<Table.Cell
-										colspan={6}
-										class="h-36 text-center whitespace-normal text-muted-foreground @max-3xl/admin:flex @max-3xl/admin:h-60 @max-3xl/admin:items-center @max-3xl/admin:justify-center"
-										>No active instances found.</Table.Cell
-									>
-								</Table.Row>
-							{:else}
-								{#each instances as inst (`${inst.team_id}-${inst.chall_id}`)}
-									<Table.Row
-										class="group transition-colors @max-3xl/admin:grid @max-3xl/admin:grid-cols-[minmax(0,1fr)_auto] @max-3xl/admin:items-center @max-3xl/admin:py-2 @3xl/admin:border-none @max-3xl/admin:[&>td]:px-0"
-									>
-										<Table.Cell
-											class="wrap-anywhere whitespace-normal @max-3xl/admin:col-span-full"
-										>
-											<span class="text-xs text-muted-foreground @3xl/admin:hidden"
-												>{authState.userMode ? 'Player' : 'Team'}&nbsp;</span
-											>
-											{#if inst.team_id}
-												<a
-													href={authState.userMode
-														? `/account/${inst.team_id}`
-														: `/team/${inst.team_id}`}
-													class="cursor-pointer text-inherit no-underline hover:underline"
-												>
-													{inst.team_name}
-												</a>
-											{:else}
-												{inst.team_name}
-											{/if}
-											<span class="hidden text-xs text-muted-foreground sm:inline"
-												>({inst.team_id})</span
-											>
-										</Table.Cell>
-										<Table.Cell
-											class="font-medium wrap-anywhere whitespace-normal @max-3xl/admin:col-span-full @max-3xl/admin:row-start-1"
-										>
-											{#if inst.chall_id}
-												<a
-													href="/challenges?id={inst.chall_id}"
-													class="cursor-pointer text-inherit no-underline hover:underline"
-												>
-													{inst.chall_name}
-												</a>
-											{:else}
-												{inst.chall_name}
-											{/if}
-											<span class="hidden text-xs text-muted-foreground sm:inline"
-												>({inst.chall_id})</span
-											>
-										</Table.Cell>
-										<Table.Cell
-											class="max-w-[180px] truncate @max-3xl/admin:hidden"
-											title={inst.docker_id || ''}
-										>
-											<code class="rounded bg-muted px-1.5 py-0.5 text-xs"
-												>{inst.docker_id || '-'}</code
-											>
-										</Table.Cell>
-										<Table.Cell class="wrap-anywhere whitespace-normal @max-3xl/admin:hidden">
-											<code class="rounded bg-muted px-1.5 py-0.5 text-xs">{formatConn(inst)}</code>
-										</Table.Cell>
-										<Table.Cell class="font-mono text-xs">
-											<span class="text-muted-foreground @3xl/admin:hidden">Expires </span>
-											{#if inst.expires_at}
-												<span
-													class={timeUntil(inst.expires_at) === 'Expired'
-														? 'text-destructive'
-														: 'text-foreground'}
-												>
-													{timeUntil(inst.expires_at)}
-												</span>
-											{:else}
-												<span class="text-muted-foreground">Never</span>
-											{/if}
-										</Table.Cell>
-										<Table.Cell class="text-right">
-											<Button
-												variant="ghost"
-												size="icon"
-												class="h-8 w-8 text-muted-foreground transition-colors hover:text-destructive"
-												aria-label="Stop instance for {inst.team_name} - {inst.chall_name}"
-												onclick={() => stop(inst.team_id, inst.chall_id)}
-												disabled={stopping[`${inst.team_id}-${inst.chall_id}`]}
-											>
-												{#if stopping[`${inst.team_id}-${inst.chall_id}`]}
-													<Spinner class="h-4 w-4" />
-												{:else}
-													<Trash2 class="h-4 w-4" />
-												{/if}
-											</Button>
-										</Table.Cell>
-									</Table.Row>
-								{/each}
-							{/if}
-						</Table.Body>
-					</Table.Root>
-				</div>
-			</Card.Content>
-		</Card.Root>
-	{/if}
-</div>
+{#if selected}
+	{@const instance = selected}
+	<AdminDialog
+		title="Stop instance?"
+		icon={Power}
+		action="Stop instance"
+		destructive
+		onconfirm={() => stop(instance)}
+		onclose={() => (selected = null)}
+	>
+		{#snippet description()}
+			This will stop <strong class="text-foreground">{instance.chall_name}</strong> for
+			<strong class="text-foreground">{instance.team_name}</strong> and disconnect active sessions.
+		{/snippet}
+	</AdminDialog>
+{/if}

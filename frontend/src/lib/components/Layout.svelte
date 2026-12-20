@@ -33,14 +33,10 @@
 		blurAmount: 3
 	};
 
+	const isHome = $derived(page.url.pathname === '/home');
 	const shouldShowBackground = $derived.by(() => {
 		const { pathname } = page.url;
-		return (
-			pathname === '/' ||
-			pathname === '/home' ||
-			pathname === '/scoreboard' ||
-			pathname.startsWith('/challenges')
-		);
+		return pathname === '/' || pathname === '/scoreboard' || pathname.startsWith('/challenges');
 	});
 
 	const routeBackgroundConfig = $derived.by(() => {
@@ -71,7 +67,11 @@
 			<Navbar {user} {userMode} />
 
 			<main class="min-h-0 flex-1">
-				<div class="router-content mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+				<div
+					class={isHome
+						? 'router-content'
+						: 'router-content mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8'}
+				>
 					{@render children?.()}
 				</div>
 			</main>

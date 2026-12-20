@@ -1,11 +1,8 @@
 import { api } from '$lib/api';
 
 export async function getInfo(): Promise<any | null> {
-	try {
-		return await api<any>('/info');
-	} catch {
-		return null;
-	}
+	// Guests also receive a successful response with event settings.
+	return api('/info');
 }
 
 export async function login(email: string, password: string): Promise<any> {

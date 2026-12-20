@@ -28,7 +28,8 @@
     "prizes": []
   },
   "auth": {
-    "signUpDescription": "Choose a username for the scoreboard."
+    "signUpDescription": "Choose a username for the scoreboard.",
+    "supportEmail": ""
   },
   "settings": {
     "appearanceDescription": "Customize how TRX CTF looks for you."

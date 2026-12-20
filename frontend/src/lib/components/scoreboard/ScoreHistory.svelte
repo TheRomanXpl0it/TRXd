@@ -10,14 +10,14 @@
 	let {
 		history,
 		userMode,
-		compact,
+		showLegend,
 		loading,
 		error,
 		retry
 	}: {
 		history: History;
 		userMode: boolean;
-		compact: boolean;
+		showLegend: boolean;
 		loading: boolean;
 		error?: string;
 		retry: () => void;
@@ -32,7 +32,9 @@
 	const series = $derived(history.series);
 	const end = $derived(history.end);
 	const start = $derived(range ? Math.max(history.start, end - range * hour) : history.start);
-	const focus = $derived(!compact && series.some((item) => item.id === selected) ? selected : null);
+	const focus = $derived(
+		showLegend && series.some((item) => item.id === selected) ? selected : null
+	);
 	const time = $derived(Math.min(end, Math.max(start, position ?? preview ?? end)));
 	const snapshots = $derived(series.map((item) => snapshotAt(item.points, time)));
 	const scores = $derived(snapshots.map((current) => current.score));
@@ -68,7 +70,7 @@
 	}
 
 	$effect(() => {
-		if (compact || !series.some((item) => item.id === selected)) selected = null;
+		if (!showLegend || !series.some((item) => item.id === selected)) selected = null;
 		if (!series.length) playing = false;
 	});
 
@@ -95,9 +97,7 @@
 <section
 	aria-label="Score progression"
 	aria-busy={loading}
-	class="flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card [color-scheme:light] shadow-sm lg:flex-row dark:[color-scheme:dark] {compact
-		? 'h-56 sm:h-64'
-		: 'h-[clamp(27rem,55svh,31rem)] sm:h-[clamp(30rem,57svh,37rem)] lg:h-[clamp(25rem,48svh,34rem)]'}"
+	class="flex h-[clamp(27rem,55svh,31rem)] min-w-0 flex-col overflow-hidden rounded-xl border bg-card [color-scheme:light] shadow-sm sm:h-[clamp(30rem,57svh,37rem)] lg:h-[clamp(25rem,48svh,34rem)] lg:flex-row dark:[color-scheme:dark]"
 >
 	{#if error && !series.length}
 		<div class="m-auto w-full max-w-lg p-4">
@@ -217,7 +217,7 @@
 						{start}
 						{end}
 						{focus}
-						{compact}
+						{showLegend}
 						{inspecting}
 						{label}
 						replaying={position !== null}
@@ -235,7 +235,7 @@
 			</div>
 		</div>
 
-		{#if !compact && (loading || series.length)}
+		{#if showLegend}
 			<aside
 				class="flex h-43.5 min-w-0 shrink-0 flex-col border-t bg-muted/25 p-1.5 sm:h-40.5 sm:p-2 lg:h-full lg:w-[32%] lg:max-w-sm lg:border-t-0 lg:border-l lg:p-4"
 			>
@@ -243,8 +243,8 @@
 					class="hidden h-10 shrink-0 items-center justify-between px-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase lg:flex"
 				>
 					<span
-						>Top {series.length || ''}
-						{userMode ? 'player' : 'team'}{series.length === 1 ? '' : 's'}</span
+						>{series.length || ''}
+						{userMode ? 'player' : 'team'}{series.length === 1 ? '' : 's'} shown</span
 					>
 					<span class="tabular-nums">{inspecting ? clock.format(time) : 'Points'}</span>
 				</h3>

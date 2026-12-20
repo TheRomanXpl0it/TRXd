@@ -18,14 +18,21 @@ export interface ScoreHistory {
 	solves?: [number, number, Timestamp][];
 }
 
-export async function getScoreboard(page = 1, limit = 20): Promise<PaginatedResponse<Ranking>> {
-	const offset = (page - 1) * limit;
+type StandingsPage = PaginatedResponse<Ranking> & { leader?: number };
+
+export async function getScoreboard(page = 1, limit = 20): Promise<StandingsPage> {
+	// Page two previously fetched both pages separately to calculate the gap to first.
+	// Keep the request bounded for all later pages.
+	const combined = page === 2;
+	const offset = combined ? 0 : (page - 1) * limit;
 	const response = await api<{ total: number; teams: Ranking[] }>(
-		`/scoreboard?offset=${offset}&limit=${limit}`
+		`/scoreboard?offset=${offset}&limit=${combined ? 2 * limit : limit}`
 	);
+	const rows = response.teams ?? [];
 	return {
 		success: true,
-		data: response.teams ?? [],
+		data: combined ? rows.slice(limit) : rows,
+		leader: page <= 2 ? rows[0]?.score : undefined,
 		pagination: {
 			total: response.total,
 			page,

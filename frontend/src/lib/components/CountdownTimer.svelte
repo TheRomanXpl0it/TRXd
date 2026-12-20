@@ -1,64 +1,50 @@
 <script lang="ts">
-	import { Clock } from '@lucide/svelte';
+	import { onMount } from 'svelte';
 
-	let { endTime, label = '' }: { endTime: string | null; label?: string } = $props();
+	let { startTime, endTime }: { startTime: string | null; endTime: string | null } = $props();
 
-	let timeLeft = $state(0);
-	let isRunning = $state(false);
+	const start = $derived(Date.parse(startTime ?? ''));
+	const end = $derived(Date.parse(endTime ?? ''));
+	let now = $state(Date.now());
+	let visible = $state(true);
+	const ended = $derived(end <= now);
+	const upcoming = $derived(!ended && start > now);
+	const target = $derived(upcoming ? start : end);
+	const seconds = $derived(Math.ceil((target - now) / 1000));
 
-	$effect(() => {
-		const target = endTime ? new Date(endTime).getTime() : NaN;
-		if (!endTime || Number.isNaN(target)) {
-			timeLeft = 0;
-			isRunning = false;
-			return;
+	onMount(() => {
+		function sync() {
+			visible = !document.hidden;
+			if (visible) now = Date.now();
 		}
-
-		const update = () => {
-			const remaining = Math.max(0, Math.floor((target - Date.now()) / 1000));
-			timeLeft = remaining;
-			isRunning = remaining > 0;
-			return remaining > 0;
-		};
-
-		if (!update()) return;
-
-		const interval = setInterval(() => {
-			if (!update()) clearInterval(interval);
-		}, 1000);
-
-		return () => clearInterval(interval);
+		sync();
+		document.addEventListener('visibilitychange', sync);
+		return () => document.removeEventListener('visibilitychange', sync);
 	});
 
-	function formatTime(seconds: number) {
-		const days = Math.floor(seconds / (3600 * 24));
-		const hours = Math.floor((seconds % (3600 * 24)) / 3600);
-		const minutes = Math.floor((seconds % 3600) / 60);
-		const secs = seconds % 60;
+	$effect(() => {
+		if (!visible || ended || !Number.isFinite(target)) return;
+		const timer = setInterval(() => (now = Date.now()), 1000);
+		return () => clearInterval(timer);
+	});
 
-		const parts = [];
-		if (days > 0) parts.push(`${days}d`);
-		if (hours > 0 || days > 0) parts.push(`${hours}h`);
-		parts.push(`${minutes}m`);
-		parts.push(`${secs}s`);
-
-		return parts.join(' ');
+	function pad(value: number) {
+		return String(Math.floor(value) % 60).padStart(2, '0');
 	}
 </script>
 
-{#if endTime && isRunning}
-	<div
-		class="flex items-center gap-2 rounded-full bg-primary/10 px-4 py-1.5 text-primary"
-		title="Time remaining until event ends"
-	>
-		<Clock class="h-4 w-4" />
-		<div class="flex items-center gap-1.5 text-sm font-bold">
-			{#if label}
-				<span class="opacity-70 uppercase tracking-tight">{label}</span>
-			{/if}
-			<span class="font-mono tabular-nums">
-				{formatTime(timeLeft)}
-			</span>
-		</div>
-	</div>
+{#if ended}
+	<span>Event ended</span>
+{:else if seconds > 0}
+	<span role="timer">
+		{upcoming ? 'Starts in' : 'Ends in'}
+		<time
+			class="ml-1 font-mono tracking-normal tabular-nums"
+			datetime={new Date(target).toISOString()}
+		>
+			{#if seconds >= 86400}{Math.floor(seconds / 86400)}d{' '}{/if}{pad(
+				(seconds / 3600) % 24
+			)}:{pad(seconds / 60)}:{pad(seconds)}
+		</time>
+	</span>
 {/if}

@@ -9,6 +9,29 @@ vi.mock('$lib/api', () => ({
 }));
 
 import { completeVerifiedRegistration, register } from '../../../src/lib/auth';
+import { authState, clearUser, loadUser } from '$lib/stores/auth';
+
+describe('account information', () => {
+	it('retries failed initialization and keeps the active user during a failed refresh', async () => {
+		clearUser();
+		const user = { id: 42, user_mode: false, name: 'Participant' };
+		api
+			.mockRejectedValueOnce(new Error('Offline'))
+			.mockResolvedValueOnce(user)
+			.mockRejectedValueOnce(new Error('Unavailable'))
+			.mockResolvedValueOnce({ user_mode: true });
+		await expect(loadUser(false)).rejects.toThrow('Offline');
+		expect(authState.ready).toBe(false);
+		await loadUser(false);
+		await expect(loadUser()).rejects.toThrow('Unavailable');
+		expect(authState.user).toEqual(user);
+		expect(authState.userMode).toBe(false);
+		await loadUser();
+		expect(authState.user).toBeNull();
+		expect(authState.ready).toBe(true);
+		clearUser();
+	});
+});
 
 describe('frontend registration requests', () => {
 	beforeEach(() => {

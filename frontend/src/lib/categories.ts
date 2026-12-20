@@ -8,10 +8,11 @@ export function createCategory(name: string): Promise<any> {
 	});
 }
 
-export function getCategories(): Promise<string[]> {
-	return api<string[]>(`/categories`, {
+export async function getCategories(): Promise<string[]> {
+	const categories = await api<string[] | null>(`/categories`, {
 		method: 'GET'
 	});
+	return categories ?? [];
 }
 
 export function deleteCategory(name: string): Promise<any> {

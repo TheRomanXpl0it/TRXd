@@ -1,13 +1,17 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authState } from '$lib/stores/auth';
 import Page from '../../../../../src/routes/admin/teams/+page.svelte';
 
 const getTeamByNameMock = vi.hoisted(() => vi.fn());
+const getTeamsMock = vi.hoisted(() => vi.fn());
 const resetTeamPasswordMock = vi.hoisted(() => vi.fn());
 const showSuccessMock = vi.hoisted(() => vi.fn());
+const password = randomUUID();
 
 vi.mock('$lib/team', () => ({
+	getTeams: getTeamsMock,
 	getTeamByName: getTeamByNameMock,
 	getTeamByEmail: vi.fn(),
 	resetTeamPassword: resetTeamPasswordMock
@@ -22,19 +26,42 @@ describe('Admin teams page', () => {
 	beforeEach(() => {
 		authState.ready = true;
 		authState.userMode = false;
-		authState.user = { id: 1, role: 'Admin' } as any;
+		authState.user = { id: 1, role: 'Admin' };
+		getTeamsMock.mockReset().mockResolvedValue({
+			data: [{ id: 9, name: 'Byte Club', country: 'ITA' }],
+			pagination: { total: 1 }
+		});
 		getTeamByNameMock.mockReset();
 		resetTeamPasswordMock.mockReset();
 		showSuccessMock.mockReset();
 		getTeamByNameMock.mockResolvedValue([
 			{ id: 42, name: 'Team Alpha', email: 'alpha@example.com', country: 'ITA' }
 		]);
-		resetTeamPasswordMock.mockResolvedValue({ new_password: 'new-secret-pass' });
+		resetTeamPasswordMock.mockResolvedValue({ new_password: password });
 	});
 
 	afterEach(() => {
 		authState.ready = false;
 		authState.user = null;
+	});
+
+	it('browses teams on open and restores the list when search is cleared', async () => {
+		render(Page);
+		expect(await screen.findByText('Byte Club')).toBeInTheDocument();
+		expect(getTeamsMock).toHaveBeenCalledExactlyOnceWith(1, 20);
+		expect(screen.getByRole('link', { name: 'Profile' })).toHaveAttribute('href', '/team/9');
+		expect(screen.getByAltText('IT flag')).toBeInTheDocument();
+
+		const input = screen.getByRole('searchbox');
+		await fireEvent.input(input, { target: { value: 'Alpha' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+		expect(await screen.findByText('Team Alpha')).toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+		expect(getTeamByNameMock).toHaveBeenCalledTimes(2);
+		await fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+		expect(screen.getByText('Byte Club')).toBeInTheDocument();
+		expect(getTeamsMock).toHaveBeenCalledOnce();
+		expect(input).toHaveFocus();
 	});
 
 	it('shows search results with team fields and lets admin reset password', async () => {
@@ -54,10 +81,14 @@ describe('Admin teams page', () => {
 		await fireEvent.click(screen.getByRole('button', { name: /generate password/i }));
 
 		expect(resetTeamPasswordMock).toHaveBeenCalledWith(42);
-		expect(await screen.findByText('new-secret-pass')).toBeInTheDocument();
-
-		const closeBtn = screen.getAllByRole('button', { name: /close/i })[0];
-		await fireEvent.click(closeBtn);
-		await new Promise((r) => setTimeout(r, 100));
+		expect(await screen.findByText(password)).toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+		await waitFor(() => expect(screen.queryByText(password)).not.toBeInTheDocument());
+		await fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+		expect(screen.getByRole('dialog')).toHaveTextContent('Byte Club');
+		expect(screen.queryByText(password)).not.toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+		await waitFor(() => expect(document.body.style.overflow).not.toBe('hidden'));
 	});
 });

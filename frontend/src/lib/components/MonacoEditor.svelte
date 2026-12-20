@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { mode } from 'mode-watcher';
+	import { loadMonaco } from '$lib/load-monaco';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import type { editor as Monaco } from 'monaco-editor/esm/vs/editor/editor.api';
 
@@ -36,7 +37,7 @@
 
 		async function initialize() {
 			try {
-				const monaco = await import('$lib/monaco');
+				const monaco = await loadMonaco();
 				if (disposed) return;
 				api = monaco.editor;
 				const instance = api.create(container, {
@@ -106,7 +107,7 @@
 </script>
 
 <div
-	class="relative min-h-45 overflow-hidden rounded-md border border-input bg-zinc-50 shadow-xs transition-shadow focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-zinc-950 {className}"
+	class="relative min-h-45 overflow-hidden rounded-lg border border-input bg-zinc-50 shadow-xs transition-shadow focus-within:border-teal-600 focus-within:ring-3 focus-within:ring-teal-600/20 dark:bg-zinc-950 dark:focus-within:border-teal-400 dark:focus-within:ring-teal-400/15 {className}"
 >
 	{#if loadingFailed}
 		<div class="flex h-full flex-col">

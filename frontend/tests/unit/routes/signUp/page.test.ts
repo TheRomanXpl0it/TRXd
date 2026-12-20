@@ -191,6 +191,23 @@ describe('Sign Up Page', () => {
 		expect(goto).toHaveBeenCalledWith('/challenges');
 	});
 
+	it('can recover a failed profile fetch without registering twice', async () => {
+		loadUser.mockRejectedValueOnce(new Error('Offline'));
+		const user = userEvent.setup();
+		renderWithProviders(Page);
+		await user.type(screen.getByLabelText(/username/i), 'tester');
+		await user.type(screen.getByLabelText(/^email$/i), 'tester@example.com');
+		await user.type(screen.getByLabelText(/^password$/i), password);
+		await user.type(screen.getByLabelText(/confirm password/i), password);
+		await user.click(screen.getByRole('button', { name: /^sign up$/i }));
+		expect(await screen.findByRole('alert')).toHaveTextContent('Account created');
+		expect(goto).not.toHaveBeenCalled();
+		await user.click(screen.getByRole('button', { name: 'Retry loading account' }));
+		expect(register).toHaveBeenCalledOnce();
+		expect(loadUser).toHaveBeenCalledTimes(2);
+		expect(goto).toHaveBeenCalledWith('/team');
+	});
+
 	it('shows backend signup errors to the user', async () => {
 		vi.mocked(register).mockRejectedValue(new Error('Invalid user name'));
 		const user = userEvent.setup();

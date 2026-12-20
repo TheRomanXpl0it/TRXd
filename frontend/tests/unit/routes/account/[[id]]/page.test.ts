@@ -245,7 +245,7 @@ describe('Account Profile Page', () => {
 		expect(screen.getByText(new RegExp(expectedDateStr))).toBeInTheDocument();
 		expect(screen.getByRole('link', { name: /change password/i })).toHaveAttribute(
 			'href',
-			'/settings/profile'
+			'/settings/profile#security'
 		);
 	});
 });

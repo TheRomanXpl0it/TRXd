@@ -4,32 +4,19 @@ export function formatDate(iso?: string): string {
 	return Number.isNaN(+date) ? '-' : date.toLocaleString();
 }
 
-export function formatTimeSince(iso?: string): string {
+export function formatTimeSince(iso?: string, now = Date.now()): string {
 	if (!iso) return '-';
-	const seconds = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
-
+	const elapsed = now - Date.parse(iso);
+	if (!Number.isFinite(elapsed)) return '-';
+	const seconds = Math.max(0, Math.floor(elapsed / 1000));
 	const minutes = Math.floor(seconds / 60);
 	const hours = Math.floor(minutes / 60);
 	const days = Math.floor(hours / 24);
-	const months = Math.floor(days / 30);
 
-	if (months > 0) {
-		const remDays = days % 30;
-		return `${months}m ${remDays}d`;
-	}
-	if (days > 0) {
-		const remHours = hours % 24;
-		return `${days}d ${remHours}hrs`;
-	}
-	if (hours > 0) {
-		const remMinutes = minutes % 60;
-		return `${hours}hrs ${remMinutes}min`;
-	}
-	if (minutes > 0) {
-		const remSeconds = seconds % 60;
-		return `${minutes}min ${remSeconds}s`;
-	}
-	return `${seconds}second${seconds !== 1 ? 's' : ''}`;
+	if (days) return `${days}d` + (hours % 24 ? ` ${hours % 24}h` : '');
+	if (hours) return `${hours}h` + (minutes % 60 ? ` ${minutes % 60}m` : '');
+	if (minutes) return `${minutes}m` + (seconds % 60 ? ` ${seconds % 60}s` : '');
+	return `${seconds}s`;
 }
 
 export function formatNumber(value: any): number {

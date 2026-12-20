@@ -1,12 +1,15 @@
 <script lang="ts">
-	import { Container, X, RefreshCw } from '@lucide/svelte';
+	import { Container, Power, RefreshCw } from '@lucide/svelte';
+	import ConfirmDialog from '$lib/components/admin/AdminDialog.svelte';
+	import { Button } from '$lib/components/ui/button';
 	import { Spinner } from '$lib/components/ui/spinner/index.js';
 	import { toast } from 'svelte-sonner';
 	import { stopInstance, startInstance, renewInstance } from '$lib/instances';
 	import { useQueryClient } from '@tanstack/svelte-query';
 	import { Clock } from '@lucide/svelte';
 	import { formatConnectionString } from '$lib/utils/connection';
-	import { updateChallengeCache } from '$lib/utils/challenge-cache';
+	import { instanceDeadline, updateChallengeCache } from '$lib/utils/challenge-cache';
+	import { adminInstancesKey } from '$lib/utils/admin-instances';
 	import { copyToClipboard as copy } from '$lib/utils/clipboard';
 
 	let {
@@ -29,6 +32,32 @@
 	let creatingInstance = $state(false);
 	let destroyingInstance = $state(false);
 	let renewingInstance = $state(false);
+	let checking = $state(false);
+	let confirmingStop = $state(false);
+	let conflict = $state('');
+	const busy = $derived(creatingInstance || destroyingInstance || renewingInstance || checking);
+	const expired = $derived(countdown <= 0 && !!challenge?.instance_host);
+
+	$effect(() => {
+		if (countdown <= 0) confirmingStop = false;
+		else conflict = '';
+	});
+
+	async function checkStatus() {
+		if (checking) return;
+		checking = true;
+		try {
+			await queryClient.refetchQueries(
+				{ queryKey: ['challenges'], type: 'active' },
+				{ throwOnError: true }
+			);
+			conflict = '';
+		} catch {
+			toast.error('Could not refresh instance status. Please try again.');
+		} finally {
+			checking = false;
+		}
+	}
 
 	async function copyToClipboard(text: string) {
 		try {
@@ -40,6 +69,7 @@
 	}
 
 	function updateChallengeQueryCache(patch: Record<string, any>) {
+		void queryClient.invalidateQueries({ queryKey: adminInstancesKey });
 		queryClient.setQueryData(['challenges'], (old: any) =>
 			updateChallengeCache(old, challenge.id, patch)
 		);
@@ -50,7 +80,8 @@
 	}
 
 	async function createInstance() {
-		if (creatingInstance || !challenge?.id) return;
+		if (busy || expired || !challenge?.id) return;
+		conflict = '';
 		creatingInstance = true;
 		try {
 			const { host, port, timeout, hash_domain, instance_renewable } = await startInstance(
@@ -62,6 +93,7 @@
 				instance_port: port ?? null,
 				instance_hash_domain: instanceHashDomain,
 				timeout,
+				instanceExpiresAt: instanceDeadline(timeout),
 				instance_renewable
 			};
 			const updated = { ...challenge, ...patch };
@@ -74,6 +106,13 @@
 			toast.success('Instance created!');
 			onInstanceChange?.(updated);
 		} catch (err: any) {
+			if (err?.status === 409) {
+				conflict = /maximum|limit/i.test(err.message)
+					? 'Instance limit reached. Stop another instance or wait for an expired slot to be released.'
+					: 'An instance already exists. Check its status before trying again.';
+				void queryClient.invalidateQueries({ queryKey: ['challenges'] });
+				return;
+			}
 			console.error(err);
 			toast.error(`Error: ${err?.message ?? err}`);
 		} finally {
@@ -82,13 +121,14 @@
 	}
 
 	async function destroyInstance() {
-		if (destroyingInstance || !challenge?.id) return;
+		if (busy || !confirmingStop || countdown <= 0 || !challenge?.id) return;
 		destroyingInstance = true;
 		try {
 			await stopInstance(Number(challenge.id));
 			const patch = {
 				instance_host: null,
 				instance_port: null,
+				instanceExpiresAt: undefined,
 				timeout: null
 			};
 			const updated = { ...challenge, ...patch };
@@ -105,16 +145,18 @@
 			toast.error(`Error: ${err?.message ?? err}`);
 		} finally {
 			destroyingInstance = false;
+			confirmingStop = false;
 		}
 	}
 
 	async function renew() {
-		if (renewingInstance || !challenge?.id) return;
+		if (busy || confirmingStop || !challenge?.id) return;
 		renewingInstance = true;
 		try {
 			const { timeout, instance_renewable } = await renewInstance(Number(challenge.id));
 			const patch = {
 				timeout,
+				instanceExpiresAt: instanceDeadline(timeout),
 				instance_renewable
 			};
 			const updated = { ...challenge, ...patch };
@@ -160,7 +202,7 @@
 
 <div class={hideHeader ? '' : 'mb-6'}>
 	{#if !hideHeader}
-		<h3 class="text-muted-foreground/70 mb-3 text-xs font-bold uppercase tracking-tight">
+		<h3 class="mb-3 text-xs font-bold tracking-tight text-muted-foreground/70 uppercase">
 			Instance
 		</h3>
 	{/if}
@@ -184,12 +226,12 @@
 				<div class="flex shrink-0 items-center gap-2">
 					{#if showTimer && (challenge?.instance_renewable ?? challenge?.renewable) !== false}
 						<div
-							class="bg-muted/40 border-border/60 flex h-11 flex-1 shrink-0 items-center gap-2 rounded-lg border px-3 text-green-600 sm:flex-none dark:text-green-500"
+							class="flex h-11 flex-1 shrink-0 items-center gap-2 rounded-lg border border-border/60 bg-muted/40 px-3 text-green-600 sm:flex-none dark:text-green-500"
 						>
 							<button
 								type="button"
 								onclick={renew}
-								disabled={renewingInstance}
+								disabled={busy}
 								class="hover:text-green-700 disabled:opacity-50 dark:hover:text-green-400"
 								title="Renew Instance"
 								aria-label="Renew Instance"
@@ -200,7 +242,7 @@
 									<RefreshCw class="h-4 w-4" />
 								{/if}
 							</button>
-							<div class="bg-border/70 h-5 w-px"></div>
+							<div class="h-5 w-px bg-border/70"></div>
 							<div
 								class="flex shrink-0 items-center gap-1.5 font-mono text-sm font-black tabular-nums"
 							>
@@ -210,7 +252,7 @@
 						</div>
 					{:else if showTimer}
 						<div
-							class="bg-muted/40 border-border/60 flex h-11 flex-1 shrink-0 items-center gap-3 rounded-lg border px-4 text-green-600 sm:flex-none dark:text-green-500"
+							class="flex h-11 flex-1 shrink-0 items-center gap-3 rounded-lg border border-border/60 bg-muted/40 px-4 text-green-600 sm:flex-none dark:text-green-500"
 						>
 							<div
 								class="flex shrink-0 items-center gap-1.5 font-mono text-sm font-black tabular-nums"
@@ -223,8 +265,9 @@
 
 					<button
 						type="button"
-						onclick={destroyInstance}
-						disabled={destroyingInstance}
+						onclick={() => (confirmingStop = true)}
+						disabled={busy}
+						aria-haspopup="dialog"
 						class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-red-600 text-white shadow-sm transition-all hover:bg-red-700 active:scale-[0.95] disabled:opacity-50"
 						title="Stop Instance"
 						aria-label="Stop Instance"
@@ -232,18 +275,27 @@
 						{#if destroyingInstance}
 							<Spinner class="h-4 w-4" />
 						{:else}
-							<X class="h-4 w-4" />
+							<Power class="h-4 w-4" />
 						{/if}
 					</button>
 				</div>
 			</div>
+		{:else if expired || conflict}
+			<div class="flex flex-wrap items-center gap-3 rounded-lg border p-3">
+				<p role="status" class="min-w-40 flex-1 text-sm">
+					{expired ? 'Instance expired. The server may still be releasing its slot.' : conflict}
+				</p>
+				<Button type="button" variant="outline" onclick={checkStatus} disabled={busy}>
+					<RefreshCw class={checking ? 'motion-safe:animate-spin' : ''} />
+					Check status
+				</Button>
+			</div>
 		{:else}
-			<!-- Idle State: Start Instance (Blue) -->
 			<button
 				type="button"
 				onclick={createInstance}
-				disabled={creatingInstance}
-				class="flex h-12 w-full items-center justify-center gap-3 rounded-lg bg-blue-600 text-[11px] font-bold uppercase tracking-[0.1em] text-white shadow-sm transition-all hover:bg-blue-700 active:scale-[0.98] disabled:opacity-50"
+				disabled={busy}
+				class="flex h-12 w-full items-center justify-center gap-3 rounded-lg bg-blue-600 text-[11px] font-bold tracking-[0.1em] text-white uppercase shadow-sm transition-all hover:bg-blue-700 active:scale-[0.98] disabled:opacity-50"
 			>
 				{#if creatingInstance}
 					<Spinner class="h-4 w-4" />
@@ -256,3 +308,19 @@
 		{/if}
 	</div>
 </div>
+
+{#if confirmingStop && countdown > 0}
+	<ConfirmDialog
+		title="Stop instance?"
+		icon={Power}
+		action="Confirm stop"
+		destructive
+		onconfirm={destroyInstance}
+		onclose={() => (confirmingStop = false)}
+	>
+		{#snippet description()}
+			This will disconnect everyone using <strong>{challenge.name || 'this instance'}</strong>.
+			Unsaved work in the instance will be lost.
+		{/snippet}
+	</ConfirmDialog>
+{/if}

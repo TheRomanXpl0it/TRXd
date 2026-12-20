@@ -1,5 +1,6 @@
 import { api } from '$lib/api';
-import type { Challenge, Solve } from '$lib/types';
+import { instanceDeadline } from '$lib/utils/challenge-cache';
+import type { Challenge, Solve, Submission } from '$lib/types';
 
 export async function getSolves(chall_id: string | number): Promise<Solve[]> {
 	const ch = await api<Solve[]>(`/challenges/${chall_id}/solves`);
@@ -7,7 +8,13 @@ export async function getSolves(chall_id: string | number): Promise<Solve[]> {
 }
 
 export async function getChallenges(): Promise<Challenge[]> {
-	return api<Challenge[]>('/challenges');
+	const rows = await api<Challenge[]>('/challenges');
+	const receivedAt = Date.now();
+	return (rows ?? []).map((challenge) =>
+		challenge.timeout
+			? { ...challenge, instanceExpiresAt: instanceDeadline(challenge.timeout, receivedAt) }
+			: challenge
+	);
 }
 
 export async function getChallenge(
@@ -29,15 +36,18 @@ export async function submitFlag(
 	});
 }
 
-export async function getSubmissions(page = 1, limit = 50): Promise<any> {
+export async function getSubmissions(page = 1, limit = 50) {
 	const offset = (page - 1) * limit;
-	return api<any>(`/submissions?offset=${offset}&limit=${limit}`, {
-		method: 'GET'
-	});
+	return api<{ total: number; submissions: Submission[] }>(
+		`/submissions?offset=${offset}&limit=${limit}`,
+		{
+			method: 'GET'
+		}
+	);
 }
 
-export async function deleteSubmission(id: number | string): Promise<any> {
-	return api<any>(`/submissions`, {
+export async function deleteSubmission(id: number | string): Promise<void> {
+	return api<void>(`/submissions`, {
 		headers: { 'content-type': 'application/json' },
 		method: 'DELETE',
 		body: JSON.stringify({ sub_id: Number(id) })

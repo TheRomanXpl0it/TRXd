@@ -80,6 +80,23 @@ describe('frontend challenge requests', () => {
 		expect(api).toHaveBeenCalledWith('/challenges');
 	});
 
+	it('anchors instance timeouts to the response time so cached data cannot extend them', async () => {
+		const receivedAt = Date.now();
+		const clock = vi.spyOn(Date, 'now').mockReturnValue(receivedAt);
+		try {
+			api.mockResolvedValue([
+				{ id: 8, timeout: 15 },
+				{ id: 3, timeout: 0 }
+			]);
+			const rows = await getChallenges();
+			clock.mockReturnValue(receivedAt + 10_000);
+			expect(rows[0].instanceExpiresAt! - Date.now()).toBe(5_000);
+			expect(rows[1].instanceExpiresAt).toBeUndefined();
+		} finally {
+			clock.mockRestore();
+		}
+	});
+
 	it('loads solves through the player-accessible solves endpoint', async () => {
 		const solves = [{ id: 7, name: 'Team', timestamp: '2026-10-25T10:00:00Z' }];
 		api.mockResolvedValue(solves);

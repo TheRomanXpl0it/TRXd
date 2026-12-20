@@ -44,17 +44,23 @@ async function setup(
 						end_time: at(24)
 					}
 				});
-			case '/api/scoreboard':
+			case '/api/scoreboard': {
 				calls.rankings++;
+				const offset = Number(url.searchParams.get('offset'));
+				const limit = Number(url.searchParams.get('limit'));
+				const rows = [
+					...ranked,
+					...Array.from({ length: 20 - ranked.length }, (_, i) => ({
+						id: 100 + i,
+						name: 'Team ' + (i + ranked.length + 1),
+						score: 500 - i
+					})),
+					{ id: 25, name: 'Astra', score: 75 }
+				];
 				return route.fulfill({
-					json: {
-						total: 21,
-						teams:
-							url.searchParams.get('offset') === '20'
-								? [{ id: 25, name: 'Astra', score: 75 }]
-								: ranked
-					}
+					json: { total: rows.length, teams: rows.slice(offset, offset + limit) }
 				});
+			}
 			case '/api/scoreboard/graph':
 				calls.graph++;
 				return route.fulfill({ json: graph });
@@ -142,7 +148,7 @@ test('a trailing window keeps earlier points and mobile selection preserves the 
 test('solo rankings show the right account, country, badge and official gap even when graph totals differ', async ({
 	page
 }) => {
-	await setup(page, { solo: true, graph: history.slice(1) });
+	const calls = await setup(page, { solo: true, graph: history.slice(1) });
 	await page.goto('/scoreboard');
 	const table = page.getByRole('table');
 	await expect(table.getByRole('columnheader', { name: 'Player' })).toBeVisible();
@@ -161,6 +167,9 @@ test('solo rankings show the right account, country, badge and official gap even
 	await expect(table.getByRole('link', { name: 'Astra' })).toHaveAttribute('href', '/account/25');
 	await expect(table.getByText('−1,125', { exact: true })).toBeVisible();
 	await expect(table.getByText('#21')).toBeVisible();
+	expect(calls.rankings).toBe(2);
+	await page.getByRole('button', { name: 'Refresh scores' }).click();
+	await expect.poll(() => calls.rankings).toBe(3);
 });
 
 test('manual refresh keeps both panels visible and updates them together', async ({ page }) => {
@@ -201,12 +210,31 @@ test('the live window starts polling and stops after the final refresh', async (
 	await expect.poll(() => calls.graph).toBe(2);
 	await page.clock.fastForward(31_000);
 	await expect.poll(() => calls.rankings).toBe(3);
+	expect(calls.graph).toBe(2);
+	await page.clock.fastForward(31_000);
+	await expect.poll(() => calls.graph).toBe(3);
 	await page.clock.fastForward(24 * hour);
 	await expect(page.getByText('Final', { exact: true })).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Refresh scores' })).toBeEnabled();
 	const final = { ...calls };
 	await page.clock.fastForward(2 * hour);
 	expect(calls).toEqual(final);
+});
+
+test('only polls history while the graph is in view and catches up on return', async ({ page }) => {
+	await page.clock.install({ time: start + 20 * hour });
+	await page.setViewportSize({ width: 1200, height: 600 });
+	const calls = await setup(page);
+	await page.goto('/scoreboard');
+	const graph = page.getByRole('img', { name: 'Score history' });
+	await expect(graph).toBeInViewport();
+	await page.getByRole('table').getByRole('row').last().scrollIntoViewIfNeeded();
+	await expect(graph).not.toBeInViewport();
+	await page.clock.fastForward(61_000);
+	await expect.poll(() => calls.rankings).toBe(2);
+	expect(calls.graph).toBe(1);
+	await graph.scrollIntoViewIfNeeded();
+	await expect.poll(() => calls.graph).toBe(2);
 });
 
 test('large point totals, badges and unbroken names fit the smallest supported viewports', async ({
@@ -230,15 +258,16 @@ test('large point totals, badges and unbroken names fit the smallest supported v
 	}
 });
 
+const topTen = Array.from({ length: 10 }, (_, i) => ({
+	...history[i % history.length],
+	team_id: i + 1,
+	team_name: 'Contender ' + (i + 1)
+}));
+
 test('all ten leaders are visible at once on narrow phones, tablets and desktops', async ({
 	page
 }) => {
-	const graph = Array.from({ length: 10 }, (_, i) => ({
-		...history[i % history.length],
-		team_id: i + 1,
-		team_name: 'Contender ' + (i + 1)
-	}));
-	await setup(page, { graph });
+	await setup(page, { graph: topTen });
 	await page.goto('/scoreboard');
 	const entries = page.getByRole('button', { name: /^Contender / });
 	await expect(entries).toHaveCount(10);
@@ -246,6 +275,49 @@ test('all ten leaders are visible at once on narrow phones, tablets and desktops
 		await page.setViewportSize({ width, height: 900 });
 		await expect(entries.first()).toBeInViewport({ ratio: 1 });
 		await expect(entries.last()).toBeInViewport({ ratio: 1 });
+	}
+});
+
+test('hiding the legend gives the plot its space without moving the standings', async ({
+	page
+}) => {
+	await setup(page, { graph: topTen });
+	await page.goto('/scoreboard');
+	const panel = page.getByRole('region', { name: 'Score progression' });
+	const plot = panel.getByRole('img', { name: 'Score history' });
+	const legend = panel.getByRole('complementary');
+	const standings = page.getByRole('table', { name: 'Standings' });
+	await expect(plot).toBeVisible();
+	await expect(standings).toBeVisible();
+
+	for (const [width, height] of [
+		[1920, 1046],
+		[1024, 720],
+		[768, 1024],
+		[375, 812]
+	]) {
+		await page.setViewportSize({ width, height });
+		await expect(legend).toBeVisible();
+		const frame = await panel.boundingBox();
+		const table = await standings.boundingBox();
+		const original = await plot.boundingBox();
+
+		await page.getByRole('button', { name: 'Hide legend', expanded: true }).click();
+		await expect(legend).toBeHidden();
+		expect(await panel.boundingBox()).toEqual(frame);
+		expect(await standings.boundingBox()).toEqual(table);
+		const expanded = await plot.boundingBox();
+		if (width >= 1024) {
+			expect(expanded!.height).toBe(original!.height);
+			expect(expanded!.width).toBeGreaterThan(original!.width);
+		} else {
+			expect(expanded!.height).toBeGreaterThan(original!.height);
+		}
+
+		await page.getByRole('button', { name: 'Show legend', expanded: false }).click();
+		await expect(legend).toBeVisible();
+		expect(await plot.boundingBox()).toEqual(original);
+		expect(await standings.boundingBox()).toEqual(table);
 	}
 });
 

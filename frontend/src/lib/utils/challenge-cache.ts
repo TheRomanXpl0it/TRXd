@@ -2,6 +2,10 @@ import type { Challenge, PaginatedResponse } from '$lib/types';
 
 type ChallengeCache = Challenge[] | PaginatedResponse<Challenge> | null | undefined;
 
+export function instanceDeadline(timeout?: number | null, receivedAt = Date.now()) {
+	return timeout && timeout > 0 ? receivedAt + timeout * 1000 : undefined;
+}
+
 export function updateChallengeCache(
 	cache: ChallengeCache,
 	challengeId: number | string,

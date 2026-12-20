@@ -10,14 +10,17 @@
 	let {
 		challenge,
 		onSolved,
+		onRepeated,
 		submissionsClosed = false
 	}: {
 		challenge: any;
 		onSolved?: (id: number) => void;
+		onRepeated?: () => void;
 		submissionsClosed?: boolean;
 	} = $props();
 
 	let locallySolved = $state(false);
+	let repeated = $state(false);
 	const solved = $derived(challenge?.solved || locallySolved);
 
 	let flag = $state('');
@@ -30,12 +33,13 @@
 			flag = '';
 			flagError = '';
 			locallySolved = false;
+			repeated = false;
 		}
 	});
 
 	async function onSubmitFlag(ev: SubmitEvent) {
 		ev.preventDefault();
-		if (submittingFlag || solved) return;
+		if (submittingFlag || solved || repeated) return;
 		if (submissionsClosed) {
 			toast.error('Flag submissions are closed');
 			return;
@@ -52,12 +56,24 @@
 		flagError = '';
 		try {
 			const res = await submitFlag(id, value);
-			if (res.status === 'Wrong') {
+			if (res.status === 'Repeated') {
+				if (id === challengeId) {
+					flag = '';
+					repeated = true;
+				}
+				onRepeated?.();
+				return;
+			}
+			if (res.status !== 'Correct') {
 				if (id !== challengeId) return;
-				flagError = 'Incorrect flag';
+				flagError =
+					res.status === 'Wrong'
+						? 'Incorrect flag'
+						: 'Submission was not accepted. Please try again.';
 				toast.error(flagError);
 				return;
-			} else if (res.first_blood) {
+			}
+			if (res.first_blood) {
 				toast.success('First blood!');
 			} else {
 				toast.success('Correct flag!');
@@ -79,10 +95,14 @@
 
 <form
 	class="flex w-full items-center gap-2 sm:gap-3"
-	class:justify-center={solved || submissionsClosed}
+	class:justify-center={solved || repeated || submissionsClosed}
 	onsubmit={onSubmitFlag}
 >
-	{#if solved}
+	{#if repeated}
+		<p class="text-sm font-medium text-muted-foreground" role="status">
+			Already solved. No additional points awarded.
+		</p>
+	{:else if solved}
 		<div
 			class="solve-surface solve-border flex items-center gap-2 rounded-lg border px-4 py-3 sm:px-6"
 			role="status"

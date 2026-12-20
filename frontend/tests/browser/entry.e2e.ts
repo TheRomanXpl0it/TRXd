@@ -90,6 +90,22 @@ for (const verification of [true, false]) {
 	});
 }
 
+test('a failed event lookup can be retried without losing a private link', async ({ page }) => {
+	await setup(page, { solo: true });
+	await page.route('**/api/info', (route) => route.fulfill({ status: 503 }), { times: 1 });
+	await page.goto('/settings/profile');
+	await expect(page.getByRole('alert')).toContainText('Unable to load event information');
+	await expect(page).toHaveURL(/\/settings\/profile$/);
+	await page.getByRole('button', { name: 'Retry' }).click();
+	await expect(page).toHaveURL(/\/signIn\?redirect=%2Fsettings%2Fprofile$/);
+	await page.goto('/challenges?id=42');
+	await expect(page).toHaveURL(/\/signIn\?redirect=%2Fchallenges%3Fid%3D42$/);
+	await expect(page.getByRole('link', { name: 'Create an account' })).toHaveAttribute(
+		'href',
+		'/signUp?redirect=%2Fchallenges%3Fid%3D42'
+	);
+});
+
 test('sign in keeps the email and takes the player to the requested form', async ({ page }) => {
 	await setup(page);
 	await page.setViewportSize({ width: 320, height: 640 });
@@ -184,6 +200,60 @@ test('a verification link lets the player choose account details without retypin
 	await fillDetails(page);
 	await page.getByRole('button', { name: 'Complete sign up' }).click();
 	await expect(page).toHaveURL(/\/team$/);
+});
+
+test('a challenge link survives both sign-in and team setup', async ({ page }) => {
+	await setup(page);
+	await page.route('**/api/challenges', (route) =>
+		route.fulfill({
+			json: [
+				{
+					id: 42,
+					name: 'Paper Planes',
+					category: 'Web',
+					tags: [],
+					points: 100
+				}
+			]
+		})
+	);
+	await page.goto('/challenges?id=42');
+	await page.getByLabel('Email', { exact: true }).fill(email);
+	await page.getByLabel('Password', { exact: true }).fill(randomUUID());
+	await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+	await page.getByRole('link', { name: 'Go to Team Page' }).click();
+	await page.getByRole('link', { name: 'Create team' }).click();
+	await expect(page.getByLabel('Confirm password')).toBeVisible();
+	await page.getByRole('link', { name: 'Join team' }).click();
+	await expect(page.getByRole('button', { name: 'Join team' })).toBeVisible();
+	await page.getByLabel('Team name').fill(team.name);
+	await page.getByLabel('Team password', { exact: true }).fill(randomUUID());
+	await page.getByRole('button', { name: 'Join team' }).click();
+	await expect(page).toHaveURL(/\/challenges\?id=42$/);
+	await expect(
+		page.getByRole('dialog').getByRole('heading', { name: 'Paper Planes' })
+	).toBeVisible();
+});
+
+test('retrying a profile lookup after an invite does not use the invite twice', async ({
+	page
+}) => {
+	await setup(page, { signedIn: true });
+	let attempts = 0;
+	let lookups = 0;
+	await page.route('**/api/teams/join?**', (route) => {
+		attempts++;
+		return route.fallback();
+	});
+	await page.route('**/api/info', (route) =>
+		++lookups === 2 ? route.fulfill({ status: 503 }) : route.fallback()
+	);
+	await page.goto('/join?token=' + randomUUID());
+	await expect(page.getByRole('alert')).toContainText('You joined the team');
+	await page.getByRole('button', { name: 'Retry' }).click();
+	await expect(page).toHaveURL(/\/team$/);
+	await expect(page.getByRole('heading', { name: team.name })).toBeVisible();
+	expect(attempts).toBe(1);
 });
 
 test('team setup keeps both controls and the first input in place across layouts', async ({

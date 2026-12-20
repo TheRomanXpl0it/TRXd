@@ -1,8 +1,8 @@
 <script lang="ts" generics="T">
 	import { onDestroy } from 'svelte';
-	import { Search, User, Users } from '@lucide/svelte';
+	import { Mail, Search, SearchX, UserRound, Users, X } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
-	import * as Card from '$lib/components/ui/card';
+	import SettingsTab from '$lib/components/settings/SettingsTab.svelte';
 	import { Input } from '$lib/components/ui/input';
 	import { Spinner } from '$lib/components/ui/spinner';
 	import ErrorMessage from '$lib/components/ui/error-message.svelte';
@@ -16,8 +16,8 @@
 		results = $bindable([])
 	}: {
 		entity: 'team' | 'user';
-		byName: (query: string) => Promise<T[]>;
-		byEmail: (query: string) => Promise<T[]>;
+		byName: (query: string, signal: AbortSignal) => Promise<T[]>;
+		byEmail: (query: string, signal: AbortSignal) => Promise<T[]>;
 		active?: boolean;
 		pending?: boolean;
 		results: T[];
@@ -26,10 +26,12 @@
 	const fields = ['name', 'email'] as const;
 	let field = $state<(typeof fields)[number]>('name');
 	let query = $state('');
+	let input = $state<HTMLInputElement | null>(null);
 	let status = $state<'idle' | 'waiting' | 'loading' | 'done' | 'error'>('idle');
 	let error = $state('');
 	let timer: ReturnType<typeof setTimeout>;
 	let requestId = 0;
+	let controller: AbortController | undefined;
 	const placeholder = $derived(
 		entity === 'team'
 			? field === 'name'
@@ -43,6 +45,8 @@
 	function cancelSearch() {
 		clearTimeout(timer);
 		requestId++;
+		controller?.abort();
+		controller = undefined;
 	}
 
 	onDestroy(cancelSearch);
@@ -58,15 +62,16 @@
 		if (active) timer = setTimeout(search, 400);
 	}
 
-	async function search() {
+	export async function search() {
 		const term = query.trim();
 		if (!term || status === 'loading') return;
 		clearTimeout(timer);
 		const id = ++requestId;
+		controller = new AbortController();
 		pending = true;
 		status = 'loading';
 		try {
-			const rows = await (field === 'name' ? byName : byEmail)(term);
+			const rows = await (field === 'name' ? byName : byEmail)(term, controller.signal);
 			if (id !== requestId) return;
 			results = rows;
 			status = 'done';
@@ -80,85 +85,94 @@
 				status = 'error';
 			}
 		} finally {
-			if (id === requestId) pending = false;
+			if (id === requestId) {
+				controller = undefined;
+				pending = false;
+			}
 		}
 	}
 </script>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title class="text-lg">Search {entity}s</Card.Title>
-		<Card.Description>
-			{entity === 'team'
-				? 'Look up a team by its exact name or email address'
-				: 'Look up a user by name or email address'}
-		</Card.Description>
-	</Card.Header>
-	<Card.Content>
-		<form
-			class="flex flex-col gap-3 @2xl/admin:flex-row @2xl/admin:items-center"
-			onsubmit={(event) => {
-				event.preventDefault();
-				void search();
-			}}
-		>
+<form
+	class="flex flex-col gap-3 @xl/admin:flex-row @xl/admin:items-center @xl/admin:gap-5"
+	onsubmit={(event) => {
+		event.preventDefault();
+		void search();
+	}}
+>
+	<div class="flex shrink-0 gap-x-4 border-b" role="group" aria-label="Search by">
+		{#each fields as option}
+			<SettingsTab
+				icon={option === 'email' ? Mail : entity === 'team' ? Users : UserRound}
+				active={field === option}
+				onclick={() => {
+					if (field !== option) {
+						field = option;
+						updateQuery('');
+					}
+					input?.focus();
+				}}
+			>
+				{option === 'name' ? 'Name' : 'Email'}
+			</SettingsTab>
+		{/each}
+	</div>
+	<div class="flex min-w-0 flex-1 items-center gap-2">
+		<div class="group relative min-w-0 flex-1">
 			<div
-				class="inline-flex shrink-0 gap-1 rounded-lg bg-muted p-1 text-muted-foreground"
-				role="group"
-				aria-label="Search by"
+				class="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-muted-foreground group-focus-within:text-teal-700 @max-xs/admin:hidden dark:group-focus-within:text-teal-300"
 			>
-				{#each fields as option}
-					<button
-						type="button"
-						aria-pressed={field === option}
-						class="flex-1 rounded-md px-4 py-1.5 text-xs font-bold tracking-wider uppercase transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm"
-						onclick={() => {
-							if (field === option) return;
-							field = option;
-							updateQuery('');
-						}}
-					>
-						{option === 'name' ? 'Name' : 'Email'}
-					</button>
-				{/each}
-			</div>
-			<div class="relative min-w-0 flex-1">
 				{#if status === 'loading'}
-					<Spinner class="absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+					<Spinner />
 				{:else}
-					<Search
-						class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-					/>
+					<Search class="size-4" aria-hidden="true" />
 				{/if}
-				<Input
-					type="search"
-					value={query}
-					oninput={(event) => updateQuery(event.currentTarget.value)}
-					aria-label="Search {entity}s by {field}"
-					aria-busy={pending}
-					{placeholder}
-					class="pl-9"
-				/>
 			</div>
-			<Button type="submit" disabled={!active || status === 'loading'} class="shrink-0"
-				>Search</Button
-			>
-		</form>
-	</Card.Content>
-</Card.Root>
+			<Input
+				bind:ref={input}
+				type="search"
+				value={query}
+				oninput={(event) => updateQuery(event.currentTarget.value)}
+				onkeydown={(event) => {
+					if (event.key === 'Escape') updateQuery('');
+				}}
+				aria-label="Search {entity}s by {field}"
+				aria-busy={pending}
+				autocomplete="off"
+				spellcheck={false}
+				{placeholder}
+				class="h-11 rounded-lg bg-background/70 pr-9 pl-10 placeholder-shown:pr-3 focus-visible:border-teal-600 focus-visible:ring-teal-600/20 @max-xs/admin:pl-3 dark:bg-black/25 dark:focus-visible:border-teal-400 dark:focus-visible:ring-teal-400/15 [&::-webkit-search-cancel-button]:hidden"
+			/>
+			{#if query}
+				<button
+					type="button"
+					aria-label="Clear search"
+					class="absolute inset-y-0 right-0 grid w-10 place-items-center rounded-lg text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-teal-600"
+					onclick={() => {
+						updateQuery('');
+						input?.focus();
+					}}
+				>
+					<X class="size-4" aria-hidden="true" />
+				</button>
+			{/if}
+		</div>
+		<Button
+			type="submit"
+			disabled={!active || status === 'loading'}
+			class="h-11 rounded-lg px-3 sm:px-5">Search</Button
+		>
+	</div>
+</form>
 
 {#if status === 'error'}
 	<ErrorMessage title="Failed to search {entity}s" message={error} onRetry={search} />
 {:else if status === 'done' && !results.length}
 	<div
 		role="status"
-		class="content-reveal flex flex-col items-center rounded-lg border border-dashed bg-muted/20 px-4 py-12 text-center"
+		class="content-reveal flex flex-col items-center gap-2 rounded-lg border border-dashed bg-muted/20 px-4 py-12 text-center"
 	>
-		{#if entity === 'team'}
-			<Users class="mb-2 size-10 text-muted-foreground/50" />
-		{:else}
-			<User class="mb-2 size-10 text-muted-foreground/50" />
-		{/if}
+		<SearchX class="size-7 text-teal-700 dark:text-teal-400" aria-hidden="true" />
 		<p class="max-w-full text-sm wrap-anywhere text-muted-foreground">
 			No {entity} found with {field}
 			<span class="font-medium text-foreground">"{query.trim()}"</span>

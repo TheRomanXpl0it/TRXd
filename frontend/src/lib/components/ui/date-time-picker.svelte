@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { MediaQuery } from 'svelte/reactivity';
+	import { Popover as PopoverPrimitive } from 'bits-ui';
+	import { formatLocalDateTime, parseLocalDateTime } from '$lib/utils/date-time';
 	import { CalendarDays, ChevronLeft, ChevronRight, Clock3 } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { cn } from '$lib/utils.js';
@@ -37,82 +40,43 @@
 
 	let {
 		id = undefined,
+		label,
+		'aria-describedby': describedBy,
 		value = $bindable(''),
 		placeholder = 'Select date and time',
 		invalid = false,
 		class: className = ''
 	}: {
 		id?: string;
-		value?: string | boolean;
+		label?: string;
+		'aria-describedby'?: string;
+		value?: string;
 		placeholder?: string;
 		invalid?: boolean;
 		class?: string;
 	} = $props();
 
 	const now = new Date();
+	const compact = new MediaQuery('(width < 48rem), (height < 48rem)');
+	const landscape = new MediaQuery('(width >= 34rem) and (height < 34rem)');
 
 	let open = $state(false);
-	let visibleMonth = $state(startOfMonth(parseLocalDateTime(String(value ?? '')) ?? now));
+	let visibleMonth = $state(startOfMonth(now));
 	let hour = $state(String(now.getHours()).padStart(2, '0'));
 	let minute = $state(String(now.getMinutes()).padStart(2, '0'));
-	let syncedValue = $state(String(value ?? ''));
 
-	const selectedDate = $derived.by(() => parseLocalDateTime(String(value ?? '')));
+	const selectedDate = $derived(parseLocalDateTime(value));
 	const displayValue = $derived(selectedDate ? displayFormatter.format(selectedDate) : '');
 	const calendarDays = $derived.by(() => buildCalendarDays(visibleMonth, selectedDate));
 
 	$effect(() => {
-		const nextValue = String(value ?? '');
-		if (nextValue === syncedValue) return;
-
-		syncedValue = nextValue;
-
-		const parsed = parseLocalDateTime(nextValue);
+		const parsed = selectedDate;
 		if (!parsed) return;
 
 		visibleMonth = startOfMonth(parsed);
 		hour = String(parsed.getHours()).padStart(2, '0');
 		minute = String(parsed.getMinutes()).padStart(2, '0');
 	});
-
-	function parseLocalDateTime(raw: string): Date | null {
-		const match = String(raw ?? '')
-			.trim()
-			.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/);
-
-		if (!match) return null;
-
-		const [, year, month, day, hours, minutes] = match;
-		const date = new Date(
-			Number(year),
-			Number(month) - 1,
-			Number(day),
-			Number(hours),
-			Number(minutes)
-		);
-
-		if (Number.isNaN(date.getTime())) return null;
-
-		if (
-			date.getFullYear() !== Number(year) ||
-			date.getMonth() !== Number(month) - 1 ||
-			date.getDate() !== Number(day)
-		) {
-			return null;
-		}
-
-		return date;
-	}
-
-	function formatLocalDateTime(date: Date): string {
-		const year = String(date.getFullYear());
-		const month = String(date.getMonth() + 1).padStart(2, '0');
-		const day = String(date.getDate()).padStart(2, '0');
-		const hours = String(date.getHours()).padStart(2, '0');
-		const minutes = String(date.getMinutes()).padStart(2, '0');
-
-		return `${year}-${month}-${day}T${hours}:${minutes}`;
-	}
 
 	function startOfMonth(date: Date): Date {
 		return new Date(date.getFullYear(), date.getMonth(), 1);
@@ -153,7 +117,9 @@
 		return Array.from({ length: 42 }, (_, index) => {
 			const date = addDays(firstVisibleDay, index);
 			return {
-				key: formatLocalDateTime(new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, 0)),
+				key: formatLocalDateTime(
+					new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, 0)
+				),
 				date,
 				label: date.getDate(),
 				inMonth: date.getMonth() === month.getMonth(),
@@ -221,6 +187,8 @@
 					className
 				)}
 				aria-invalid={invalid}
+				aria-label={label ? label + ', ' + (displayValue || placeholder) : undefined}
+				aria-describedby={describedBy}
 			>
 				<span class="truncate">{displayValue || placeholder}</span>
 				<CalendarDays class="size-4 opacity-60" />
@@ -228,104 +196,145 @@
 		{/snippet}
 	</Popover.Trigger>
 
-	<Popover.Content class="w-[22rem] max-w-[calc(100vw-2rem)] space-y-4 p-3" align="start">
-		<div class="flex items-center justify-between gap-2">
-			<Button
-				type="button"
-				variant="ghost"
-				size="icon-sm"
-				onclick={() => (visibleMonth = addMonths(visibleMonth, -1))}
-				aria-label="Previous month"
+	{#if compact.current}
+		<PopoverPrimitive.Portal>
+			<PopoverPrimitive.Overlay class="fixed inset-0 z-50 bg-black/50" />
+			<PopoverPrimitive.ContentStatic
+				preventScroll
+				aria-label={label || placeholder}
+				data-slot="popover-content"
+				class="fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-1rem)] max-w-[calc(100vw-2rem)] -translate-1/2 overflow-y-auto overscroll-contain rounded-xl border bg-popover p-3 text-popover-foreground shadow-lg outline-none {landscape.current
+					? 'w-[36rem]'
+					: 'w-[22rem]'}"
 			>
-				<ChevronLeft class="size-4" />
-			</Button>
-
-			<div class="text-sm font-semibold">{monthFormatter.format(visibleMonth)}</div>
-
-			<Button
-				type="button"
-				variant="ghost"
-				size="icon-sm"
-				onclick={() => (visibleMonth = addMonths(visibleMonth, 1))}
-				aria-label="Next month"
-			>
-				<ChevronRight class="size-4" />
-			</Button>
-		</div>
-
-		<div class="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-			{#each weekdayLabels as weekday}
-				<div class="py-1">{weekday}</div>
-			{/each}
-		</div>
-
-		<div class="grid grid-cols-7 gap-1">
-			{#each calendarDays as day (day.key)}
-				<button
-					type="button"
-					class={cn(
-						'inline-flex h-9 items-center justify-center rounded-md text-sm font-medium transition-colors outline-none',
-						'focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]',
-						day.isSelected && 'bg-primary text-primary-foreground hover:bg-primary/90',
-						!day.isSelected && day.inMonth && 'hover:bg-accent hover:text-accent-foreground',
-						!day.isSelected &&
-							!day.inMonth &&
-							'text-muted-foreground/50 hover:bg-accent/50 hover:text-foreground',
-						day.isToday && !day.isSelected && 'ring-primary/30 ring-1'
-					)}
-					onclick={() => selectDate(day.date)}
-					aria-pressed={day.isSelected}
-					aria-label={displayFormatter.format(
-						new Date(day.date.getFullYear(), day.date.getMonth(), day.date.getDate(), Number(hour), Number(minute))
-					)}
-				>
-					{day.label}
-				</button>
-			{/each}
-		</div>
-
-		<div class="border-t pt-3">
-			<div class="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-				<Clock3 class="size-3.5" />
-				Time
-			</div>
-
-			<div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-				<select
-					class="border-input bg-background ring-offset-background focus-visible:border-ring focus-visible:ring-ring/50 rounded-md border px-3 py-2 text-sm font-medium outline-none transition-[color,box-shadow] focus-visible:ring-[3px]"
-					value={hour}
-					onchange={(event) => setHour((event.currentTarget as HTMLSelectElement).value)}
-					aria-label="Hour"
-				>
-					{#each hours as option}
-						<option value={option}>{option}</option>
-					{/each}
-				</select>
-
-				<div class="text-sm font-semibold text-muted-foreground">:</div>
-
-				<select
-					class="border-input bg-background ring-offset-background focus-visible:border-ring focus-visible:ring-ring/50 rounded-md border px-3 py-2 text-sm font-medium outline-none transition-[color,box-shadow] focus-visible:ring-[3px]"
-					value={minute}
-					onchange={(event) => setMinute((event.currentTarget as HTMLSelectElement).value)}
-					aria-label="Minute"
-				>
-					{#each minutes as option}
-						<option value={option}>{option}</option>
-					{/each}
-				</select>
-			</div>
-		</div>
-
-		<div class="flex items-center justify-between gap-2 border-t pt-3">
-			<Button type="button" variant="ghost" size="sm" onclick={setNow}>Now</Button>
-
-			<div class="flex items-center gap-2">
-				<Button type="button" variant="ghost" size="sm" onclick={clearValue} disabled={!value}>
-					Clear
-				</Button>
-				<Button type="button" size="sm" onclick={() => (open = false)}>Done</Button>
-			</div>
-		</div>
-	</Popover.Content>
+				{@render picker()}
+			</PopoverPrimitive.ContentStatic>
+		</PopoverPrimitive.Portal>
+	{:else}
+		<Popover.Content
+			align="start"
+			aria-label={label || placeholder}
+			collisionPadding={8}
+			class="max-h-(--bits-popover-content-available-height) w-[22rem] overflow-y-auto overscroll-contain rounded-xl p-3"
+		>
+			{@render picker()}
+		</Popover.Content>
+	{/if}
 </Popover.Root>
+
+{#snippet picker()}
+	<div class="grid gap-4 {landscape.current ? 'grid-cols-[1fr_12rem] items-center' : ''}">
+		<div class="space-y-2">
+			<div class="flex items-center justify-between gap-2">
+				<Button
+					type="button"
+					variant="ghost"
+					size="icon-sm"
+					onclick={() => (visibleMonth = addMonths(visibleMonth, -1))}
+					aria-label="Previous month"
+				>
+					<ChevronLeft class="size-4" />
+				</Button>
+
+				<div class="text-sm font-semibold">{monthFormatter.format(visibleMonth)}</div>
+
+				<Button
+					type="button"
+					variant="ghost"
+					size="icon-sm"
+					onclick={() => (visibleMonth = addMonths(visibleMonth, 1))}
+					aria-label="Next month"
+				>
+					<ChevronRight class="size-4" />
+				</Button>
+			</div>
+
+			<div
+				class="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold tracking-[0.16em] text-muted-foreground uppercase"
+			>
+				{#each weekdayLabels as weekday}
+					<div class="py-1">{weekday}</div>
+				{/each}
+			</div>
+
+			<div class="grid grid-cols-7 gap-1">
+				{#each calendarDays as day (day.key)}
+					<button
+						type="button"
+						class={cn(
+							'inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors outline-none',
+							landscape.current ? 'h-8' : 'h-9',
+							'focus-visible:ring-2 focus-visible:ring-teal-600 dark:focus-visible:ring-teal-400',
+							day.isSelected && 'bg-teal-700 text-white dark:bg-teal-400 dark:text-zinc-950',
+							!day.isSelected && day.inMonth && 'hover:bg-accent hover:text-accent-foreground',
+							!day.isSelected &&
+								!day.inMonth &&
+								'text-muted-foreground/50 hover:bg-accent/50 hover:text-foreground',
+							day.isToday && !day.isSelected && 'ring-1 ring-primary/30'
+						)}
+						onclick={() => selectDate(day.date)}
+						aria-pressed={day.isSelected}
+						aria-label={displayFormatter.format(
+							new Date(
+								day.date.getFullYear(),
+								day.date.getMonth(),
+								day.date.getDate(),
+								Number(hour),
+								Number(minute)
+							)
+						)}
+					>
+						{day.label}
+					</button>
+				{/each}
+			</div>
+		</div>
+		<div class="space-y-4 {landscape.current ? '' : 'border-t pt-3'}">
+			<div>
+				<div
+					class="mb-2 flex items-center gap-2 text-[11px] font-semibold tracking-[0.16em] text-muted-foreground uppercase"
+				>
+					<Clock3 class="size-3.5" />
+					Time
+				</div>
+
+				<div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+					<select
+						class="rounded-md border border-input bg-background px-3 py-2 text-sm font-medium ring-offset-background transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+						value={hour}
+						onchange={(event) => setHour((event.currentTarget as HTMLSelectElement).value)}
+						aria-label="Hour"
+					>
+						{#each hours as option}
+							<option value={option}>{option}</option>
+						{/each}
+					</select>
+
+					<div class="text-sm font-semibold text-muted-foreground">:</div>
+
+					<select
+						class="rounded-md border border-input bg-background px-3 py-2 text-sm font-medium ring-offset-background transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+						value={minute}
+						onchange={(event) => setMinute((event.currentTarget as HTMLSelectElement).value)}
+						aria-label="Minute"
+					>
+						{#each minutes as option}
+							<option value={option}>{option}</option>
+						{/each}
+					</select>
+				</div>
+			</div>
+
+			<div class="flex items-center justify-between gap-2 border-t pt-3">
+				<Button type="button" variant="ghost" size="sm" onclick={setNow}>Now</Button>
+
+				<div class="flex items-center gap-2">
+					<Button type="button" variant="ghost" size="sm" onclick={clearValue} disabled={!value}>
+						Clear
+					</Button>
+					<Button type="button" size="sm" onclick={() => (open = false)}>Done</Button>
+				</div>
+			</div>
+		</div>
+	</div>
+{/snippet}

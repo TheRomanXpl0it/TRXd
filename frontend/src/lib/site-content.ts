@@ -47,6 +47,7 @@ export interface SiteContent {
 	};
 	auth: {
 		signUpDescription: string;
+		supportEmail: string;
 	};
 	settings: {
 		appearanceDescription: string;
@@ -68,7 +69,7 @@ const defaultSiteContent: SiteContent = {
 		logoAlt: 'TRXD Logo',
 		adminTitleSuffix: 'TRXd Admin',
 		heroSubtitle: 'A CTF BY THEROMANXPL0IT',
-		discordUrl: 'https://discord.gg/trx'
+		discordUrl: ''
 	},
 	home: {
 		heroTitle: 'Welcome to TRXD',
@@ -90,7 +91,8 @@ const defaultSiteContent: SiteContent = {
 		prizes: []
 	},
 	auth: {
-		signUpDescription: 'Join TRXD and start hacking'
+		signUpDescription: 'Join TRXD and start hacking',
+		supportEmail: ''
 	},
 	settings: {
 		appearanceDescription: 'Customize how TRXd looks for you.'
@@ -203,10 +205,7 @@ export function normalizeSiteContent(value: unknown): SiteContent {
 				home.secondaryCtaLabel,
 				defaultSiteContent.home.secondaryCtaLabel
 			),
-			secondaryCtaHref: asString(
-				home.secondaryCtaHref,
-				defaultSiteContent.home.secondaryCtaHref
-			),
+			secondaryCtaHref: asString(home.secondaryCtaHref, defaultSiteContent.home.secondaryCtaHref),
 			rulesTitle: asString(home.rulesTitle, defaultSiteContent.home.rulesTitle),
 			rulesMarkdown: asString(home.rulesMarkdown, defaultSiteContent.home.rulesMarkdown),
 			sponsorsTitle: asString(home.sponsorsTitle, defaultSiteContent.home.sponsorsTitle),
@@ -232,7 +231,11 @@ export function normalizeSiteContent(value: unknown): SiteContent {
 			prizes
 		},
 		auth: {
-			signUpDescription: asString(auth.signUpDescription, defaultSiteContent.auth.signUpDescription)
+			signUpDescription: asString(
+				auth.signUpDescription,
+				defaultSiteContent.auth.signUpDescription
+			),
+			supportEmail: asString(auth.supportEmail, '').trim()
 		},
 		settings: {
 			appearanceDescription: asString(

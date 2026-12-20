@@ -1,172 +1,78 @@
 <script lang="ts">
-	import { authState } from '$lib/stores/auth';
-	import { Button } from '$lib/components/ui/button';
-	import LoadingSection from '$lib/components/LoadingSection.svelte';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import NotFound from '$lib/components/NotFound.svelte';
+	import type { Snippet } from 'svelte';
 	import { goto } from '$app/navigation';
-	import {
-		LayoutDashboard,
-		Cpu,
-		Flag,
-		Settings,
-		Users as UsersIcon,
-		PlusCircle,
-		FolderTree,
-		Joystick,
-		ChevronDown
-	} from '@lucide/svelte';
 	import { page } from '$app/stores';
+	import { ChevronDown } from '@lucide/svelte';
+	import { authState } from '$lib/stores/auth';
 	import { siteContent } from '$lib/site-content';
+	import { adminNavigation } from '$lib/utils/admin-navigation';
+	import { Button } from '$lib/components/ui/button';
+	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import LoadingSection from '$lib/components/LoadingSection.svelte';
+	import NotFound from '$lib/components/NotFound.svelte';
 
-	interface Props {
-		children?: import('svelte').Snippet;
-	}
+	let { children }: { children?: Snippet } = $props();
 
-	let { children }: Props = $props();
-
-	const isAdmin = $derived(authState.user?.role === 'Admin');
-	const isAuthor = $derived(authState.user?.role === 'Admin' || authState.user?.role === 'Author');
-	const ready = $derived(authState.ready);
-	const currentPath = $derived($page.url?.pathname ?? '');
-
-	const adminOnlyRoutes = [
-		'/admin/instances',
-		'/admin/submissions',
-		'/admin/users',
-		'/admin/teams',
-		'/admin/configs'
-	];
-
-	const isCurrentRouteAdminOnly = $derived(
-		adminOnlyRoutes.some((prefix) => currentPath === prefix || currentPath.startsWith(prefix + '/'))
+	const { sections, active } = $derived(
+		adminNavigation($page.url?.pathname ?? '', authState.user?.role, authState.userMode)
 	);
-
-	const isAllowed = $derived(
-		isAuthor &&
-			(!isCurrentRouteAdminOnly || isAdmin) &&
-			!(currentPath.startsWith('/admin/teams') && authState.userMode)
-	);
-
-	const sections = $derived(
-		[
-			{
-				title: 'Dashboard',
-				items: [{ title: 'Overview', href: '/admin', icon: LayoutDashboard, adminOnly: false }]
-			},
-			{
-				title: 'Authors',
-				items: [
-					{ title: 'Categories', href: '/admin/categories', icon: FolderTree, adminOnly: false },
-					{
-						title: 'Manage challenges',
-						href: '/admin/challenges',
-						icon: Joystick,
-						adminOnly: false
-					},
-					{
-						title: 'Create challenge',
-						href: '/admin/challenges/create',
-						icon: PlusCircle,
-						adminOnly: false
-					}
-				]
-			},
-			{
-				title: 'Admin',
-				items: [
-					{ title: 'Submissions', href: '/admin/submissions', icon: Flag, adminOnly: true },
-					{ title: 'Instances', href: '/admin/instances', icon: Cpu, adminOnly: true },
-					{ title: 'Manage users', href: '/admin/users', icon: UsersIcon, adminOnly: true },
-					{
-						title: 'Manage teams',
-						href: '/admin/teams',
-						icon: UsersIcon,
-						adminOnly: true,
-						hideInUserMode: true
-					},
-					{ title: 'Configuration', href: '/admin/configs', icon: Settings, adminOnly: true }
-				]
-			}
-		]
-			.map((section) => ({
-				...section,
-				items: section.items.filter(
-					(item) => (!item.adminOnly || isAdmin) && !(item.hideInUserMode && authState.userMode)
-				)
-			}))
-			.filter((section) => section.items.length > 0)
-	);
-
-	const allItems = $derived(sections.flatMap((s) => s.items));
-	const activeItem = $derived(
-		allItems.find((item) => currentPath === item.href) ??
-			allItems.find((item) => item.href !== '/admin' && currentPath.startsWith(item.href)) ??
-			allItems[0]
-	);
+	const selected =
+		'bg-teal-500/10 font-semibold text-teal-700 hover:bg-teal-500/15 hover:text-teal-800 dark:text-teal-400 dark:hover:bg-teal-400/15 dark:hover:text-teal-300';
+	const heading = 'px-3 text-xs font-semibold tracking-wide text-muted-foreground';
 </script>
 
 <svelte:head>
-	{#if ready && !isAllowed}
+	{#if authState.ready && !active}
 		<title>404 Not Found</title>
-	{:else if activeItem}
-		<title>{activeItem.title} | {$siteContent.brand.adminTitleSuffix}</title>
+	{:else if active}
+		<title>{active.title} | {$siteContent.brand.adminTitleSuffix}</title>
 	{/if}
 </svelte:head>
 
-{#if !ready}
+{#if !authState.ready}
 	<LoadingSection label="Loading administration" />
-{:else if !isAllowed}
+{:else if !active}
 	<NotFound status={404} />
 {:else}
 	<div class="flex flex-col gap-6 pb-6 xl:flex-row xl:gap-8 xl:py-6">
-		<!-- Mobile Dropdown Navigation (< xl) -->
-		<div class="w-full xl:hidden">
+		<div class="mx-auto w-full max-w-5xl xl:hidden">
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger>
 					{#snippet child({ props })}
 						<Button
-							variant="outline"
 							{...props}
-							class="w-full justify-between gap-3 border-input bg-background px-4 py-2.5 text-sm font-medium shadow-xs dark:bg-input/30"
+							variant="outline"
+							class="h-11 w-full justify-start gap-2.5 rounded-lg bg-card focus-visible:border-teal-600 focus-visible:ring-teal-600/20 dark:bg-card"
+							aria-label="Admin navigation, {active.title}"
 						>
-							<div class="flex items-center gap-2.5 truncate">
-								{#if activeItem}
-									<activeItem.icon class="h-4 w-4 shrink-0 text-primary" />
-									<span class="truncate font-semibold">{activeItem.title}</span>
-								{:else}
-									<LayoutDashboard class="h-4 w-4 shrink-0 text-primary" />
-									<span class="truncate font-semibold">Admin navigation</span>
-								{/if}
-							</div>
-							<ChevronDown class="h-4 w-4 shrink-0 opacity-50" />
+							<active.icon class="text-teal-700 dark:text-teal-400" aria-hidden="true" />
+							<span class="truncate font-semibold">{active.title}</span>
+							<ChevronDown class="ml-auto text-muted-foreground" aria-hidden="true" />
 						</Button>
 					{/snippet}
 				</DropdownMenu.Trigger>
 				<DropdownMenu.Content
-					class="w-(--bits-dropdown-menu-anchor-width) min-w-[280px] p-2"
+					class="max-h-(--bits-dropdown-menu-content-available-height) rounded-xl p-2"
 					align="start"
+					aria-label="Admin navigation"
 				>
-					{#each sections as section, sIdx}
-						{#if sIdx > 0}
-							<DropdownMenu.Separator class="my-1.5" />
-						{/if}
+					{#each sections as section, index (section.title)}
+						{#if index}<DropdownMenu.Separator />{/if}
 						<DropdownMenu.Group>
-							<DropdownMenu.GroupHeading
-								class="px-2 py-1.5 text-[10px] font-black tracking-[0.2em] text-muted-foreground/60 uppercase"
-							>
+							<DropdownMenu.GroupHeading class="{heading} py-1.5">
 								{section.title}
 							</DropdownMenu.GroupHeading>
-							{#each section.items as item}
+							{#each section.items as item (item.href)}
 								<DropdownMenu.Item
-									onclick={() => goto(item.href)}
-									class="cursor-pointer gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium {activeItem?.href ===
-									item.href
-										? 'bg-primary/10 font-semibold text-primary'
+									onSelect={() => goto(item.href)}
+									aria-current={item.href === active.href ? 'page' : undefined}
+									class="min-h-10 cursor-pointer gap-2.5 rounded-lg px-3 font-medium {item.href ===
+									active.href
+										? selected
 										: ''}"
 								>
-									<item.icon class="h-4 w-4" />
-									<span>{item.title}</span>
+									<item.icon aria-hidden="true" />
+									{item.title}
 								</DropdownMenu.Item>
 							{/each}
 						</DropdownMenu.Group>
@@ -174,29 +80,26 @@
 				</DropdownMenu.Content>
 			</DropdownMenu.Root>
 		</div>
-
-		<!-- Desktop Sidebar Navigation (xl:) -->
-		<aside class="hidden w-full shrink-0 xl:block xl:w-64">
-			<nav class="flex flex-col gap-6 xl:overflow-visible xl:pb-0">
-				{#each sections as section}
-					<div class="flex flex-col gap-2">
-						<h3
-							class="px-4 text-[10px] font-black tracking-[0.2em] text-muted-foreground uppercase"
-						>
-							{section.title}
-						</h3>
+		<aside class="hidden w-64 shrink-0 xl:block">
+			<nav
+				aria-label="Admin navigation"
+				class="sticky top-[calc(var(--navbar-height)+1.5rem)] max-h-[calc(100dvh-var(--navbar-height)-3rem)] space-y-6 overflow-y-auto p-1"
+			>
+				{#each sections as section (section.title)}
+					<div class="space-y-2">
+						<h2 class={heading}>{section.title}</h2>
 						<div class="flex flex-col gap-1">
-							{#each section.items as item}
+							{#each section.items as item (item.href)}
 								<Button
-									variant={activeItem?.href === item.href ? 'secondary' : 'ghost'}
-									aria-current={activeItem?.href === item.href ? 'page' : undefined}
+									variant="ghost"
+									aria-current={item.href === active.href ? 'page' : undefined}
 									href={item.href}
-									class="justify-start gap-3 px-4 py-2 text-sm font-medium {activeItem?.href ===
-									item.href
-										? 'bg-primary/10 text-primary hover:bg-primary/15'
-										: ''}"
+									class="h-10 justify-start gap-2.5 rounded-lg focus-visible:ring-teal-600/30 {item.href ===
+									active.href
+										? selected
+										: 'text-muted-foreground hover:text-foreground'}"
 								>
-									<item.icon class="h-4 w-4" />
+									<item.icon aria-hidden="true" />
 									{item.title}
 								</Button>
 							{/each}
@@ -205,10 +108,10 @@
 				{/each}
 			</nav>
 		</aside>
-
-		<!-- Main Content -->
 		<div class="@container/admin min-w-0 flex-1">
-			{@render children?.()}
+			{#key authState.user?.id}
+				{@render children?.()}
+			{/key}
 		</div>
 	</div>
 {/if}

@@ -21,7 +21,7 @@ export default defineConfig({
 	resolve: {
 		alias: {
 			'monaco-editor/esm/vs/editor/editor.api': resolve('./tests/unit/mocks/monaco-editor.ts'),
-			'monaco-editor/esm/vs/basic-languages/yaml/yaml.contribution': resolve(
+			'monaco-editor/esm/vs/basic-languages/yaml/yaml.js': resolve(
 				'./tests/unit/mocks/monaco-yaml-contribution.ts'
 			),
 			'monaco-editor': resolve('./tests/unit/mocks/monaco-editor.ts'),

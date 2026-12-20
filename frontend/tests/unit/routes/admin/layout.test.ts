@@ -85,4 +85,25 @@ describe('Admin +layout.svelte', () => {
 		expect(screen.queryByText('404')).not.toBeInTheDocument();
 		expect(screen.getAllByText('Configuration').length).toBeGreaterThan(0);
 	});
+
+	it.each([
+		['/admin/challenges/1/edit', 'Manage challenges'],
+		['/admin/challenges/create', 'Create challenge'],
+		['/admin/categories/', 'Categories']
+	])('marks just the active destination on %s', (url, title) => {
+		authState.user = { role: 'Author' };
+		pageStore.set({ url: new URL(url, 'http://localhost') });
+		render(AdminLayout);
+		expect(screen.getByRole('link', { current: 'page' })).toHaveTextContent(title);
+		expect(screen.queryByRole('link', { name: 'Manage users' })).not.toBeInTheDocument();
+	});
+
+	it('omits team management and rejects the route in solo mode', async () => {
+		authState.user = { role: 'Admin' };
+		authState.userMode = true;
+		render(AdminLayout);
+		expect(screen.queryByText('Manage teams')).not.toBeInTheDocument();
+		pageStore.set({ url: new URL('http://localhost/admin/teams') });
+		expect(await screen.findByText('404')).toBeInTheDocument();
+	});
 });

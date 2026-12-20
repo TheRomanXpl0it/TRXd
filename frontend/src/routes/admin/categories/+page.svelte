@@ -1,263 +1,175 @@
 <script lang="ts">
-	import LoadingRows from '$lib/components/LoadingRows.svelte';
+	import { FolderTree, Layers, Pencil, Plus, Trash2 } from '@lucide/svelte';
+	import { useQueryClient } from '@tanstack/svelte-query';
+	import { getCategories, createCategory, deleteCategory, updateCategory } from '$lib/categories';
+	import { showSuccess, showError } from '$lib/utils/toast';
+	import { AdminListState } from '$lib/utils/admin-list.svelte';
+	import AdminList from '$lib/components/admin/AdminList.svelte';
+	import AdminDialog from '$lib/components/admin/AdminDialog.svelte';
+	import CategoryIcon from '$lib/components/challenges/CategoryIcon.svelte';
+	import { settingsInput } from '$lib/components/settings/styles';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
-	import { Spinner } from '$lib/components/ui/spinner/index.js';
-	import * as Card from '$lib/components/ui/card';
+	import { Spinner } from '$lib/components/ui/spinner';
 	import * as Table from '$lib/components/ui/table';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { showSuccess, showError } from '$lib/utils/toast';
-	import { getCategories, createCategory, deleteCategory, updateCategory } from '$lib/categories';
-	import { useQueryClient } from '@tanstack/svelte-query';
-	import { siteContent } from '$lib/site-content';
-	import { onMount } from 'svelte';
-	import { Plus, Trash2, Pencil, RefreshCw } from '@lucide/svelte';
 
-	let categories = $state<string[]>([]);
-	let loading = $state(true);
-	let error = $state<string | null>(null);
+	const client = useQueryClient();
+	const compareNames = (a: string, b: string) => a.localeCompare(b);
+	const list = new AdminListState(async () => ({
+		rows: [...(await getCategories())].sort(compareNames)
+	}));
+
 	let creating = $state(false);
 	let categoryName = $state('');
-	let renameDialogOpen = $state(false);
-	let renameOriginal = $state('');
 	let renameValue = $state('');
-	let renaming = $state(false);
+	let selected = $state<{ action: 'rename' | 'delete'; name: string } | null>(null);
+	const busy = $derived(creating || list.loading);
 
-	const queryClient = useQueryClient();
-
-	async function loadCategories() {
-		loading = true;
-		error = null;
-		try {
-			const res = await getCategories();
-			categories = [...res].sort((a, b) => a.localeCompare(b));
-		} catch (err: any) {
-			error = err?.message ?? 'Failed to load categories';
-			showError(err, 'Failed to load categories.');
-		} finally {
-			loading = false;
-		}
+	function invalidate() {
+		void client.invalidateQueries({ queryKey: ['categories'] });
+		void client.invalidateQueries({ queryKey: ['challenges'] });
 	}
 
-	async function handleCreate(e: SubmitEvent) {
-		e.preventDefault();
+	async function create(event: SubmitEvent) {
+		event.preventDefault();
 		const name = categoryName.trim();
-		if (!name) return;
-
+		if (!name || busy) return;
 		creating = true;
 		try {
 			await createCategory(name);
-			showSuccess(`Category "${name}" created.`);
 			categoryName = '';
-			queryClient.invalidateQueries({ queryKey: ['categories'] });
-			queryClient.invalidateQueries({ queryKey: ['challenges'] });
-			await loadCategories();
-		} catch (err: any) {
-			showError(err, 'Failed to create category.');
+			list.rows = [...list.rows, name].sort(compareNames);
+			list.total = list.rows.length;
+			showSuccess(`Category "${name}" created.`);
+			invalidate();
+			await list.load();
+		} catch (error) {
+			showError(error, 'Failed to create category.');
 		} finally {
 			creating = false;
 		}
 	}
 
-	async function handleDelete(name: string) {
-		if (!confirm(`Are you sure you want to delete the category "${name}"?`)) return;
-
-		try {
-			await deleteCategory(name);
-			showSuccess(`Category "${name}" deleted.`);
-			queryClient.invalidateQueries({ queryKey: ['categories'] });
-			queryClient.invalidateQueries({ queryKey: ['challenges'] });
-			await loadCategories();
-		} catch (err: any) {
-			showError(err, 'Failed to delete category.');
-		}
+	async function rename(name: string) {
+		const next = renameValue.trim();
+		await updateCategory(name, next);
+		selected = null;
+		list.rows = list.rows.map((item) => (item === name ? next : item)).sort(compareNames);
+		showSuccess(`Category renamed to "${next}".`);
+		invalidate();
+		void list.load();
 	}
 
-	function openRename(name: string) {
-		renameOriginal = name;
-		renameValue = name;
-		renameDialogOpen = true;
+	async function remove(name: string) {
+		await deleteCategory(name);
+		selected = null;
+		showSuccess(`Category "${name}" deleted.`);
+		invalidate();
+		void list.refreshAfterRemoval(name);
 	}
-
-	async function submitRename(e: SubmitEvent) {
-		e.preventDefault();
-		const trimmed = renameValue.trim();
-		if (!trimmed || trimmed === renameOriginal || renaming) return;
-
-		renaming = true;
-		try {
-			await updateCategory(renameOriginal, trimmed);
-			showSuccess(`Category renamed to "${trimmed}".`);
-			renameDialogOpen = false;
-			queryClient.invalidateQueries({ queryKey: ['categories'] });
-			queryClient.invalidateQueries({ queryKey: ['challenges'] });
-			await loadCategories();
-		} catch (err: any) {
-			showError(err, 'Failed to rename category.');
-		} finally {
-			renaming = false;
-		}
-	}
-
-	onMount(loadCategories);
 </script>
 
-<svelte:head>
-	<title>Categories | {$siteContent.brand.adminTitleSuffix}</title>
-</svelte:head>
-
-<div class="space-y-6">
-	<div class="flex flex-wrap items-center justify-between gap-3">
-		<div>
-			<h1 class="text-3xl font-bold tracking-tight">Categories</h1>
-			<p class="mt-1 text-muted-foreground">Manage challenge categories for the platform</p>
-		</div>
-		<Button variant="outline" size="sm" onclick={loadCategories} disabled={loading}>
-			<RefreshCw class="mr-2 h-4 w-4 {loading ? 'animate-spin' : ''}" />
-			Refresh
-		</Button>
-	</div>
-
-	<Card.Root>
-		<Card.Header>
-			<Card.Title class="text-lg">Add new category</Card.Title>
-			<Card.Description>Create a new category for challenges</Card.Description>
-		</Card.Header>
-		<Card.Content>
-			<form onsubmit={handleCreate} class="flex max-w-md items-center gap-3">
-				<div class="min-w-0 flex-1">
-					<Label for="name" class="sr-only">Category Name</Label>
-					<Input
-						id="name"
-						placeholder="e.g. Crypto"
-						bind:value={categoryName}
-						disabled={creating}
-						class="h-9"
-					/>
-				</div>
-				<Button type="submit" disabled={creating || !categoryName.trim()} class="shrink-0 gap-1.5">
-					{#if creating}
-						<Spinner class="h-4 w-4" />
-						Adding...
-					{:else}
-						<Plus class="h-4 w-4" />
-						Add
-					{/if}
+<AdminList
+	{list}
+	layout="categories"
+	rowKey={(name) => name}
+	title="Categories"
+	icon={FolderTree}
+	section="Challenge categories"
+	sectionIcon={Layers}
+	disabled={creating}
+	columns={[{ label: 'Name' }, { label: 'Actions', width: 'w-24', skeleton: 'actions' }]}
+>
+	{#snippet controls()}
+		<form onsubmit={create} class="flex items-end gap-2 sm:gap-3">
+			<div class="min-w-0 flex-1 space-y-2">
+				<Label for="name" class="font-semibold">Category name</Label>
+				<Input
+					id="name"
+					placeholder="e.g. Crypto"
+					bind:value={categoryName}
+					disabled={creating}
+					class={settingsInput}
+					autocomplete="off"
+					required
+				/>
+			</div>
+			<Button type="submit" disabled={busy || !categoryName.trim()} class="h-11 rounded-lg">
+				{#if creating}
+					<Spinner />Adding...
+				{:else}
+					<Plus aria-hidden="true" />Add
+				{/if}
+			</Button>
+		</form>
+	{/snippet}
+	{#snippet children(name)}
+		<Table.Cell class="font-semibold wrap-anywhere whitespace-normal">
+			<div class="flex items-center gap-2.5">
+				<CategoryIcon category={name} />
+				<span class="min-w-0">{name}</span>
+			</div>
+		</Table.Cell>
+		<Table.Cell class="text-right">
+			<div class="flex justify-end gap-1">
+				<Button
+					variant="ghost"
+					size="icon"
+					class="rounded-lg text-muted-foreground hover:bg-teal-500/10 hover:text-teal-700 dark:hover:text-teal-400"
+					disabled={busy}
+					onclick={() => {
+						renameValue = name;
+						selected = { action: 'rename', name };
+					}}
+					aria-label="Rename {name}"
+				>
+					<Pencil aria-hidden="true" />
 				</Button>
-			</form>
-		</Card.Content>
-	</Card.Root>
+				<Button
+					variant="ghost"
+					size="icon"
+					class="rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+					disabled={busy}
+					onclick={() => (selected = { action: 'delete', name })}
+					aria-label="Delete {name}"
+				>
+					<Trash2 aria-hidden="true" />
+				</Button>
+			</div>
+		</Table.Cell>
+	{/snippet}
+</AdminList>
 
-	{#if error && categories.length === 0}
-		<div class="rounded-lg border border-destructive/20 bg-destructive/10 p-4 text-destructive">
-			<p class="font-semibold">Error loading categories</p>
-			<p class="text-sm">{error}</p>
-		</div>
-	{:else}
-		<Card.Root class="content-reveal overflow-hidden border-0 shadow-sm">
-			<Card.Content class="p-0">
-				<div class="w-full overflow-x-auto">
-					<Table.Root class="table-fixed" aria-busy={loading}>
-						<Table.Header class="bg-transparent [&_tr]:border-b-0">
-							<Table.Row class="border-none hover:bg-transparent">
-								<Table.Head
-									class="h-8 py-1 pl-4 text-[10px] font-bold tracking-wider text-muted-foreground/70 uppercase"
-									>Name</Table.Head
-								>
-								<Table.Head
-									class="h-8 w-28 py-1 pr-4 text-right text-[10px] font-bold tracking-wider text-muted-foreground/70 uppercase"
-									>Actions</Table.Head
-								>
-							</Table.Row>
-						</Table.Header>
-						<Table.Body>
-							{#if loading && !categories.length}
-								<LoadingRows
-									label="Loading categories"
-									columns={['text', 'actions']}
-									height="h-9"
-									rows={4}
-								/>
-							{:else if !categories.length}
-								<Table.Row class="hover:bg-transparent">
-									<Table.Cell
-										colspan={2}
-										class="h-36 text-center whitespace-normal text-muted-foreground"
-										>No categories found.</Table.Cell
-									>
-								</Table.Row>
-							{:else}
-								{#each categories as name (name)}
-									<Table.Row class="group border-none transition-colors hover:bg-muted/30">
-										<Table.Cell class="py-1 pl-4 font-bold wrap-anywhere whitespace-normal"
-											>{name}</Table.Cell
-										>
-										<Table.Cell class="space-x-1 py-1 pr-4 text-right whitespace-nowrap">
-											<Button
-												variant="ghost"
-												size="icon"
-												class="h-7 w-7 text-muted-foreground transition-colors hover:text-primary"
-												onclick={() => openRename(name)}
-												aria-label={`Rename ${name}`}
-											>
-												<Pencil class="h-3.5 w-3.5" />
-											</Button>
-											<Button
-												variant="ghost"
-												size="icon"
-												class="h-7 w-7 text-muted-foreground transition-colors hover:text-destructive"
-												onclick={() => handleDelete(name)}
-												aria-label={`Delete ${name}`}
-											>
-												<Trash2 class="h-3.5 w-3.5" />
-											</Button>
-										</Table.Cell>
-									</Table.Row>
-								{/each}
-							{/if}
-						</Table.Body>
-					</Table.Root>
-				</div>
-			</Card.Content>
-		</Card.Root>
-	{/if}
-</div>
-
-<Dialog.Root bind:open={renameDialogOpen}>
-	<Dialog.Content class="sm:max-w-[400px]">
-		<form onsubmit={submitRename}>
-			<Dialog.Header>
-				<Dialog.Title>Rename category</Dialog.Title>
-				<Dialog.Description>
-					Enter a new name for category <span class="font-semibold text-foreground"
-						>{renameOriginal}</span
-					>.
-				</Dialog.Description>
-			</Dialog.Header>
-			<div class="py-4">
-				<Label for="rename-category-input" class="sr-only">New category name</Label>
+{#if selected}
+	{@const name = selected.name}
+	{@const editing = selected.action === 'rename'}
+	<AdminDialog
+		title={editing ? 'Rename category' : 'Delete category?'}
+		icon={editing ? Pencil : Trash2}
+		action={editing ? 'Rename' : 'Delete category'}
+		destructive={!editing}
+		disabled={editing && (!renameValue.trim() || renameValue.trim() === name)}
+		onconfirm={() => (editing ? rename(name) : remove(name))}
+		onclose={() => (selected = null)}
+	>
+		{#snippet description()}
+			{#if editing}
+				Enter a new name for <strong class="text-foreground">{name}</strong>.
+			{:else}
+				This will permanently delete the category <strong class="text-foreground">{name}</strong>.
+			{/if}
+		{/snippet}
+		{#if editing}
+			<div class="space-y-2">
+				<Label for="rename-category-input" class="font-semibold">New category name</Label>
 				<Input
 					id="rename-category-input"
 					bind:value={renameValue}
-					disabled={renaming}
-					placeholder="Category name"
+					class={settingsInput}
+					autocomplete="off"
 				/>
 			</div>
-			<Dialog.Footer>
-				<Button type="button" variant="ghost" onclick={() => (renameDialogOpen = false)}>
-					Cancel
-				</Button>
-				<Button
-					type="submit"
-					disabled={renaming || !renameValue.trim() || renameValue.trim() === renameOriginal}
-				>
-					{#if renaming}
-						<Spinner class="mr-2 h-4 w-4" />
-					{/if}
-					Rename
-				</Button>
-			</Dialog.Footer>
-		</form>
-	</Dialog.Content>
-</Dialog.Root>
+		{/if}
+	</AdminDialog>
+{/if}

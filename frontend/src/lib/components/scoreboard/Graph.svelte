@@ -15,7 +15,7 @@
 		time: number;
 		label: string;
 		focus: string | null;
-		compact: boolean;
+		showLegend: boolean;
 		inspecting: boolean;
 		replaying: boolean;
 		onpreview: (time: number | null) => void;
@@ -30,7 +30,7 @@
 		time,
 		label,
 		focus,
-		compact,
+		showLegend,
 		inspecting,
 		replaying,
 		onpreview,
@@ -78,7 +78,7 @@
 		})
 	);
 	const nearest = $derived.by(() => {
-		if (!compact || pointerY === null) return featured;
+		if (showLegend || pointerY === null) return featured;
 		const target = pointerY;
 		let best = 0;
 		for (let i = 1; i < scores.length; i++) {
@@ -255,7 +255,7 @@
 		>
 			{label}
 		</div>
-		{#if compact}
+		{#if !showLegend}
 			<div
 				class="pointer-events-none absolute top-0 left-0 flex max-w-full items-center gap-2 rounded-md border bg-card/95 px-2 py-1 text-xs shadow-sm"
 			>

@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, screen, waitFor } from '@testing-library/svelte';
+import { renderWithProviders as render } from '../../render';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authState } from '$lib/stores/auth';
 import Page from '../../../../src/routes/admin/+page.svelte';
@@ -51,6 +52,39 @@ describe('Admin dashboard page', () => {
 		expect(screen.getByText('10')).toBeInTheDocument();
 		expect(screen.getByText('3')).toBeInTheDocument();
 		expect(screen.getByText('7')).toBeInTheDocument();
+		expect(screen.queryByRole('link', { name: /Instances/ })).not.toBeInTheDocument();
+		expect(screen.getByRole('link', { name: /Challenges/ })).toHaveAttribute(
+			'href',
+			'/admin/challenges'
+		);
+	});
+
+	it('excludes expired instances from the dashboard total', async () => {
+		authState.user = { name: 'Admin User', role: 'Admin' };
+		authState.ready = true;
+		getInstancesMock.mockResolvedValueOnce([
+			{ expires_at: new Date(Date.now() - 10_000).toISOString() },
+			{ expires_at: new Date(Date.now() + 60_000).toISOString() },
+			{ expires_at: null }
+		]);
+		render(Page);
+		expect(await screen.findByText('2')).toBeInTheDocument();
+		expect(screen.getByText('Active instances')).toBeInTheDocument();
+	});
+
+	it('retains the available counts if the instance service fails, then recovers on refresh', async () => {
+		authState.user = { name: 'Admin User', role: 'Admin' };
+		authState.ready = true;
+		getInstancesMock.mockRejectedValueOnce(new Error('Unavailable'));
+		render(Page);
+		expect(await screen.findByText('6/8')).toBeInTheDocument();
+		const instances = screen.getByRole('link', { name: /Instances/ });
+		expect(instances).toHaveAttribute('href', '/admin/instances');
+		expect(instances).toHaveTextContent('N/A');
+		await fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+		await waitFor(() => expect(instances).toHaveTextContent('3'));
+		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+		expect(getInstancesMock).toHaveBeenCalledTimes(2);
 	});
 
 	it('keeps stat labels visible while loading and waits for an explicit retry after an error', async () => {

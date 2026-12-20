@@ -26,6 +26,8 @@ describe('InstanceControls Component', () => {
 
 	beforeEach(() => {
 		vi.clearAllMocks();
+		vi.mocked(startInstance).mockReset();
+		vi.mocked(stopInstance).mockReset();
 		// Reset clipboard mock
 		Object.defineProperty(navigator, 'clipboard', {
 			value: {
@@ -96,7 +98,7 @@ describe('InstanceControls Component', () => {
 		);
 	});
 
-	it('stops instance when clicking stop button', async () => {
+	it('stops the shared instance only after explicit confirmation', async () => {
 		const challengeId = 42;
 		const user = userEvent.setup();
 		const mockStop = vi.mocked(stopInstance);
@@ -123,6 +125,13 @@ describe('InstanceControls Component', () => {
 		// Should show running state with stop button
 		const stopButton = screen.getByRole('button', { name: /stop instance/i });
 		await user.click(stopButton);
+		expect(await screen.findByText(/disconnect everyone/)).toBeVisible();
+		expect(mockStop).not.toHaveBeenCalled();
+		await user.click(screen.getByRole('button', { name: 'Cancel' }));
+		expect(mockStop).not.toHaveBeenCalled();
+		await waitFor(() => expect(document.body.style.pointerEvents).not.toBe('none'));
+		await user.click(stopButton);
+		await user.click(await screen.findByRole('button', { name: 'Confirm stop' }));
 
 		// Verify API was called
 		await waitFor(() => {
@@ -136,6 +145,7 @@ describe('InstanceControls Component', () => {
 
 		// Verify countdown callback was called with 0
 		expect(onCountdownUpdate).toHaveBeenCalledWith(challengeId, 0);
+		await waitFor(() => expect(document.body.style.pointerEvents).not.toBe('none'));
 	});
 
 	it('copies connection string to clipboard when clicking running instance', async () => {
@@ -234,6 +244,7 @@ describe('InstanceControls Component', () => {
 
 		const stopButton = screen.getByRole('button', { name: /stop instance/i });
 		await user.click(stopButton);
+		await user.click(await screen.findByRole('button', { name: 'Confirm stop' }));
 
 		// Verify error toast
 		await waitFor(() => {
@@ -241,6 +252,7 @@ describe('InstanceControls Component', () => {
 				expect.stringMatching(/Error:.*Instance not found/)
 			);
 		});
+		await waitFor(() => expect(document.body.style.pointerEvents).not.toBe('none'));
 	});
 
 	it('disables start button during instance creation', async () => {
@@ -282,8 +294,12 @@ describe('InstanceControls Component', () => {
 		const mockStop = vi.mocked(stopInstance);
 
 		// Make the API call slow
+		let finish!: () => void;
 		mockStop.mockImplementationOnce(
-			() => new Promise((resolve) => setTimeout(() => resolve(undefined), 100))
+			() =>
+				new Promise((resolve) => {
+					finish = () => resolve(undefined);
+				})
 		);
 
 		const challenge = {
@@ -304,11 +320,13 @@ describe('InstanceControls Component', () => {
 
 		// Click button
 		await user.click(stopButton);
+		await user.click(await screen.findByRole('button', { name: 'Confirm stop' }));
 
-		// Button should be disabled
-		await waitFor(() => {
-			expect(stopButton).toBeDisabled();
-		});
+		expect(stopButton).toBeDisabled();
+		expect(screen.getByRole('button', { name: /Confirm stop$/ })).toBeDisabled();
+		finish();
+		await waitFor(() => expect(stopButton).toBeEnabled());
+		await waitFor(() => expect(document.body.style.pointerEvents).not.toBe('none'));
 	});
 
 	it('prevents multiple simultaneous instance creation requests', async () => {
@@ -647,7 +665,7 @@ describe('InstanceControls Component', () => {
 		).not.toBeInTheDocument();
 	});
 
-	it('handles negative countdown values as 0', () => {
+	it('offers a status check while the server still lists an expired instance', () => {
 		const challengeId = 42;
 		const challenge = {
 			id: challengeId,
@@ -663,10 +681,24 @@ describe('InstanceControls Component', () => {
 			}
 		});
 
-		// With countdown <= 0, should show start button instead of running state
-		expect(screen.getByRole('button', { name: /start.*instance/i })).toBeInTheDocument();
+		expect(screen.getByRole('status')).toHaveTextContent('Instance expired');
+		expect(screen.getByRole('button', { name: 'Check status' })).toBeEnabled();
+		expect(screen.queryByRole('button', { name: /start.*instance/i })).not.toBeInTheDocument();
 		expect(
 			screen.queryByRole('button', { name: /copy instance connection address/i })
 		).not.toBeInTheDocument();
+	});
+
+	it('explains a full quota and never resubmits a start request automatically', async () => {
+		const user = userEvent.setup();
+		vi.mocked(startInstance).mockRejectedValueOnce(
+			Object.assign(new Error('Maximum number of instances reached'), { status: 409 })
+		);
+		renderWithProviders(InstanceControls, { challenge: { id: 42 }, countdown: 0 });
+		await user.click(screen.getByRole('button', { name: 'Start Instance' }));
+		expect(await screen.findByText(/Instance limit reached/)).toHaveAttribute('role', 'status');
+		await user.click(screen.getByRole('button', { name: 'Check status' }));
+		expect(await screen.findByRole('button', { name: 'Start Instance' })).toBeEnabled();
+		expect(startInstance).toHaveBeenCalledTimes(1);
 	});
 });

@@ -21,6 +21,7 @@ vi.mock('svelte-sonner', () => ({
 }));
 
 vi.mock('$app/navigation', () => ({
+	beforeNavigate: vi.fn(),
 	goto: vi.fn()
 }));
 
@@ -52,13 +53,84 @@ vi.mock('$lib/components/MonacoEditor.svelte', () => ({
 
 describe('Admin Challenge Create Page', () => {
 	beforeEach(() => {
-		vi.clearAllMocks();
+		vi.resetAllMocks();
 		vi.mocked(getCategories).mockResolvedValue(['Web']);
 		vi.mocked(createChallenge).mockResolvedValue({} as any);
 		vi.mocked(getChallenges).mockResolvedValue([{ id: 42, name: 'Container Test' }] as any);
 		vi.mocked(updateChallenge).mockResolvedValue(undefined as any);
 		vi.mocked(createFlags).mockResolvedValue(undefined as any);
 		vi.mocked(uploadAttachments).mockResolvedValue(undefined as any);
+	});
+
+	it('keeps the draft and retries only missing work after a partial create', async () => {
+		const user = userEvent.setup();
+		vi.mocked(getCategories).mockRejectedValueOnce(new Error('Unavailable'));
+		vi.mocked(createChallenge).mockResolvedValueOnce({ id: 42 });
+		vi.mocked(updateChallenge).mockRejectedValueOnce(new Error('Failed to finish'));
+		renderWithProviders(Page);
+		await user.click(await screen.findByRole('button', { name: 'Retry loading categories' }));
+		await user.type(screen.getByLabelText(/challenge name/i), 'Paper Planes');
+		await fireEvent.keyDown(screen.getByLabelText('Category'), { key: 'ArrowDown' });
+		await fireEvent.pointerUp(await screen.findByRole('option', { name: 'Web' }));
+		await user.click(screen.getByRole('button', { name: 'Create challenge' }));
+		expect(getCategories).toHaveBeenCalledTimes(2);
+		expect(createChallenge).toHaveBeenCalledTimes(1);
+		expect(getChallenges).not.toHaveBeenCalled();
+		expect(goto).not.toHaveBeenCalled();
+		expect(screen.getByLabelText(/challenge name/i)).toHaveValue('Paper Planes');
+		await user.click(screen.getByRole('button', { name: 'Retry save' }));
+		expect(createChallenge).toHaveBeenCalledTimes(1);
+		expect(updateChallenge).toHaveBeenLastCalledWith(expect.objectContaining({ chall_id: 42 }));
+		expect(goto).toHaveBeenCalledWith('/admin/challenges');
+	});
+
+	it('clears a port saved before a flag failed without repeating a successful update', async () => {
+		const user = userEvent.setup();
+		vi.mocked(createChallenge).mockResolvedValueOnce({ id: 42 });
+		vi.mocked(createFlags)
+			.mockRejectedValueOnce(new Error('Unavailable'))
+			.mockRejectedValueOnce(new Error('Unavailable'));
+		renderWithProviders(Page);
+		await user.type(screen.getByLabelText(/challenge name/i), 'Paper Planes');
+		await fireEvent.keyDown(screen.getByLabelText('Category'), { key: 'ArrowDown' });
+		await fireEvent.pointerUp(await screen.findByRole('option', { name: 'Web' }));
+		await user.click(screen.getByRole('button', { name: 'Flags' }));
+		await fireEvent.input(screen.getByLabelText('Flag 1'), {
+			target: { value: crypto.randomUUID() }
+		});
+		await user.click(screen.getByRole('button', { name: 'Deployment' }));
+		await user.type(screen.getByLabelText('Port'), '3000');
+		await user.click(screen.getByRole('button', { name: 'Create challenge' }));
+		expect(updateChallenge).toHaveBeenLastCalledWith(expect.objectContaining({ port: 3000 }));
+		await user.click(screen.getByRole('button', { name: 'Retry save' }));
+		expect(updateChallenge).toHaveBeenCalledTimes(1);
+		await user.clear(screen.getByLabelText('Port'));
+		await user.click(screen.getByRole('button', { name: 'Retry save' }));
+		expect(createChallenge).toHaveBeenCalledTimes(1);
+		expect(updateChallenge).toHaveBeenCalledTimes(2);
+		expect(updateChallenge).toHaveBeenLastCalledWith(
+			expect.objectContaining({ chall_id: 42, port: 0 })
+		);
+		expect(goto).toHaveBeenCalledWith('/admin/challenges');
+	});
+
+	it('retries the ID lookup using the original name even after a rename', async () => {
+		const user = userEvent.setup();
+		vi.mocked(getChallenges).mockRejectedValueOnce(new Error('Unavailable'));
+		renderWithProviders(Page);
+		const name = screen.getByLabelText(/challenge name/i);
+		await user.type(name, 'Container Test');
+		await fireEvent.keyDown(screen.getByLabelText('Category'), { key: 'ArrowDown' });
+		await fireEvent.pointerUp(await screen.findByRole('option', { name: 'Web' }));
+		await user.click(screen.getByRole('button', { name: 'Create challenge' }));
+		await user.type(name, ' revised');
+		await user.click(screen.getByRole('button', { name: 'Retry save' }));
+		expect(createChallenge).toHaveBeenCalledTimes(1);
+		expect(getChallenges).toHaveBeenCalledTimes(2);
+		expect(updateChallenge).toHaveBeenCalledWith(
+			expect.objectContaining({ chall_id: 42, name: 'Container Test revised' })
+		);
+		expect(goto).toHaveBeenCalledWith('/admin/challenges');
 	});
 
 	it('submits connection settings for container challenges', async () => {

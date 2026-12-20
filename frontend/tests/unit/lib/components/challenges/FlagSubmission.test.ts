@@ -120,6 +120,36 @@ describe('FlagSubmission Component - User Workflow', () => {
 		});
 	});
 
+	it('refreshes an already solved challenge without crediting a second solve', async () => {
+		const user = userEvent.setup();
+		const onSolved = vi.fn();
+		const onRepeated = vi.fn();
+		vi.mocked(submitFlag).mockResolvedValueOnce({ status: 'Repeated' });
+		renderWithProviders(FlagSubmission, { challenge: { id: challengeId }, onSolved, onRepeated });
+		await user.click(screen.getByLabelText('Enter flag'));
+		await user.paste(testFlag);
+		await user.click(screen.getByRole('button', { name: 'Submit flag' }));
+		expect(await screen.findByText(/Already solved/)).toBeVisible();
+		expect(onRepeated).toHaveBeenCalledOnce();
+		expect(onSolved).not.toHaveBeenCalled();
+		expect(toast.success).not.toHaveBeenCalled();
+	});
+
+	it.each(['Invalid', 'Unknown'])('keeps the flag available for retry on %s', async (status) => {
+		const user = userEvent.setup();
+		const onSolved = vi.fn();
+		vi.mocked(submitFlag).mockResolvedValueOnce({ status, first_blood: true });
+		renderWithProviders(FlagSubmission, { challenge: { id: challengeId }, onSolved });
+		const input = screen.getByLabelText('Enter flag');
+		await user.click(input);
+		await user.paste(testFlag);
+		await user.click(screen.getByRole('button', { name: 'Submit flag' }));
+		expect(input).toHaveValue(testFlag);
+		expect(input).toHaveAccessibleDescription(/not accepted/);
+		expect(onSolved).not.toHaveBeenCalled();
+		expect(toast.success).not.toHaveBeenCalled();
+	});
+
 	it('shows first blood toast when challenge is first blood', async () => {
 		const user = userEvent.setup();
 		const mockSubmit = vi.mocked(submitFlag);

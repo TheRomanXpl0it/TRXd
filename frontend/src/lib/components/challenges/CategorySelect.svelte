@@ -6,6 +6,7 @@
 	import { Button } from '$lib/components/ui/button/index.js';
 	import { Input } from '$lib/components/ui/input/index.js';
 	import { cn } from '$lib/utils.js';
+	import { settingsControl } from '$lib/components/settings/styles';
 
 	type Item = { value: string; label: string };
 
@@ -74,19 +75,19 @@
 				aria-expanded={open}
 				class={cn(widthClass, 'cursor-pointer justify-between', className)}
 			>
-				{selectedLabel || placeholder}
-				<ChevronsUpDownIcon class="opacity-50" />
+				<span class="truncate">{selectedLabel || placeholder}</span>
+				<ChevronsUpDownIcon class="opacity-50" aria-hidden="true" />
 			</Button>
 		{/snippet}
 	</Popover.Trigger>
 
-	<Popover.Content class="w-(--bits-popover-anchor-width) p-0">
+	<Popover.Content class="w-(--bits-popover-anchor-width) rounded-lg p-0">
 		<div class="p-2">
 			<Input
 				aria-label={searchPlaceholder}
 				placeholder={searchPlaceholder}
 				bind:value={searchValue}
-				class="h-9"
+				class="{settingsControl} h-9"
 			/>
 		</div>
 
@@ -95,6 +96,7 @@
 		{:else}
 			<div
 				role="listbox"
+				aria-label={groupLabel}
 				class="max-h-[300px] overflow-y-auto border-t p-1"
 				data-command-group
 				data-value={groupLabel}
@@ -104,7 +106,7 @@
 						type="button"
 						role="option"
 						aria-selected={value === item.value}
-						class="relative flex w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none select-none hover:bg-accent hover:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50"
+						class="relative flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none select-none hover:bg-accent focus-visible:bg-accent aria-selected:bg-teal-500/10 aria-selected:text-teal-700 dark:aria-selected:text-teal-400"
 						onclick={() => selectItem(item)}
 					>
 						<CheckIcon class={cn('h-4 w-4', value !== item.value && 'text-transparent')} />

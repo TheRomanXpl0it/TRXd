@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/stores';
 	import { createQuery, keepPreviousData } from '@tanstack/svelte-query';
-	import { Minimize2, Maximize2, RefreshCw } from '@lucide/svelte';
+	import { PanelRightClose, PanelRightOpen, RefreshCw } from '@lucide/svelte';
 	import ScoreHistory from '$lib/components/scoreboard/ScoreHistory.svelte';
 	import Standings from '$lib/components/scoreboard/Standings.svelte';
 	import TablePagination from '$lib/components/TablePagination.svelte';
@@ -16,7 +16,7 @@
 
 	const perPage = 20;
 	const currentPage = $derived(pageFromUrl($page.url));
-	let compact = $state(false);
+	let legendHidden = $state(false);
 	let now = $state(Date.now());
 	const start = $derived(milliseconds(authState.startTime));
 	const end = $derived(milliseconds(authState.endTime));
@@ -24,6 +24,17 @@
 	const ended = $derived(end <= now);
 	const live = $derived(!upcoming && !ended && (Number.isFinite(start) || Number.isFinite(end)));
 	const refreshInterval = $derived(live ? 30_000 : false);
+	const historyInterval = 60_000;
+	let historyVisible = $state(true);
+
+	function observeHistory(node: HTMLElement) {
+		if (typeof IntersectionObserver === 'undefined') return;
+		const observer = new IntersectionObserver(([entry]) => {
+			historyVisible = entry.isIntersecting;
+		});
+		observer.observe(node);
+		return { destroy: () => observer.disconnect() };
+	}
 
 	const rankings = createQuery(() => ({
 		queryKey: ['scoreboard', currentPage, perPage],
@@ -35,21 +46,25 @@
 	const graph = createQuery(() => ({
 		queryKey: ['scoreboard-graph'],
 		queryFn: getGraphData,
-		refetchInterval: refreshInterval
+		enabled: historyVisible,
+		staleTime: historyInterval,
+		refetchInterval: live ? historyInterval : false
 	}));
 
-	// Reuse page one for official gaps. The graph only includes a configured subset.
+	// The graph only includes a configured subset, so it cannot determine the leader.
 	const leaders = createQuery(() => ({
-		queryKey: ['scoreboard', 1, perPage],
-		queryFn: () => getScoreboard(1, perPage),
-		enabled: currentPage > 1,
+		queryKey: ['scoreboard', 1, 1],
+		queryFn: () => getScoreboard(1, 1),
+		enabled: currentPage > 2,
 		refetchInterval: refreshInterval
 	}));
 
 	const rows = $derived((rankings.data?.data ?? []).filter((row) => row.score >= 0));
 	const count = $derived(rankings.data?.pagination?.total ?? rows.length);
 	const displayedPage = $derived(rankings.data?.pagination?.page ?? currentPage);
-	const leader = $derived(displayedPage === 1 ? rows[0]?.score : leaders.data?.data[0]?.score);
+	const leader = $derived(
+		displayedPage > 2 ? leaders.data?.data[0]?.score : (rankings.data?.leader ?? rows[0]?.score)
+	);
 	const history = $derived(
 		buildHistory(
 			graph.data ?? [],
@@ -59,13 +74,17 @@
 		)
 	);
 	const refreshing = $derived(rankings.isFetching || graph.isFetching || leaders.isFetching);
+	const hasLegend = $derived(graph.isLoading || history.series.length > 0);
+	const showLegend = $derived(hasLegend && !legendHidden);
+	const legendLabel = $derived(showLegend ? 'Hide legend' : 'Show legend');
 	const updated = $derived(rankings.dataUpdatedAt ? new Date(rankings.dataUpdatedAt) : null);
 	const entity = $derived(authState.userMode ? 'player' : 'team');
 
 	function refresh() {
-		void rankings.refetch();
-		void graph.refetch();
-		if (currentPage > 1) void leaders.refetch();
+		// A scheduled tick can coincide with the start or end of the event.
+		void rankings.refetch({ cancelRefetch: false });
+		void graph.refetch({ cancelRefetch: false });
+		if (currentPage > 2) void leaders.refetch({ cancelRefetch: false });
 	}
 
 	// Start and stop polling at the event boundaries, even in a tab left open all day.
@@ -138,12 +157,17 @@
 			<Button
 				variant="outline"
 				size="icon"
-				aria-pressed={compact}
-				aria-label={compact ? 'Full View' : 'Compact View (Hide Legend)'}
-				title={compact ? 'Show full chart' : 'Compact chart'}
-				onclick={() => (compact = !compact)}
+				aria-expanded={showLegend}
+				aria-label={legendLabel}
+				title={legendLabel}
+				disabled={!hasLegend}
+				onclick={() => (legendHidden = !legendHidden)}
 			>
-				{#if compact}<Maximize2 />{:else}<Minimize2 />{/if}
+				{#if showLegend}
+					<PanelRightClose class="max-lg:rotate-90" />
+				{:else}
+					<PanelRightOpen class="max-lg:rotate-90" />
+				{/if}
 			</Button>
 		</div>
 	</header>
@@ -155,14 +179,19 @@
 			onRetry={() => graph.refetch()}
 		/>
 	{/if}
-	<ScoreHistory
-		{history}
-		{compact}
-		userMode={authState.userMode}
-		loading={graph.isLoading}
-		error={graph.error?.message}
-		retry={() => graph.refetch()}
-	/>
+	<div use:observeHistory>
+		<ScoreHistory
+			{history}
+			{showLegend}
+			userMode={authState.userMode}
+			loading={graph.isLoading}
+			error={graph.error?.message}
+			retry={() => graph.refetch()}
+		/>
+		<p class="mt-2 text-xs text-muted-foreground">
+			History uses current challenge values. See the standings for official ranks and ties.
+		</p>
+	</div>
 
 	{#if rankings.error}
 		<ErrorMessage

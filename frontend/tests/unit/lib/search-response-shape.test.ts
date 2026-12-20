@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { authState } from '$lib/stores/auth';
-import { getTeamByEmail, getTeamByName } from '$lib/team';
-import { getUserByEmail, getUserByName } from '$lib/user';
+import { getTeamByEmail, getTeamByName, getTeams } from '$lib/team';
+import { getUserByEmail, getUserByName, getUserData, getUsers } from '$lib/user';
 
 const apiMock = vi.hoisted(() => vi.fn());
 
@@ -62,6 +62,18 @@ describe('search response parsing', () => {
 		await expect(getUserByName('missing-user')).resolves.toEqual([]);
 	});
 
+	it('normalizes an empty team list to an empty page', async () => {
+		apiMock.mockResolvedValue({ teams: null, total: 0 });
+		await expect(getTeams()).resolves.toMatchObject({ data: [], pagination: { total: 0 } });
+	});
+
+	it('preserves the first match when multiple team members match an email query', async () => {
+		const team = { id: 3, name: 'Byte Club', email: 'river@example.org' };
+		const other = { id: 9, name: 'Paper Lantern Society' };
+		apiMock.mockResolvedValue([team, other, { ...team, email: 'luna@example.org' }]);
+		await expect(getTeamByEmail('example.org')).resolves.toEqual([team, other]);
+	});
+
 	it('accepts a direct team object from /teams/search', async () => {
 		apiMock.mockResolvedValue({
 			id: 3,
@@ -108,5 +120,22 @@ describe('search response parsing', () => {
 		apiMock.mockResolvedValue([]);
 
 		await expect(getUserByName('missing-team')).resolves.toEqual([]);
+	});
+
+	it('keeps solo pagination and profile IDs alongside the user ID returned by search', async () => {
+		authState.userMode = true;
+		const player = { id: 8, name: 'Taylor' };
+		const account = { ...player, user_id: 13, role: 'Author' };
+		apiMock
+			.mockResolvedValueOnce({ total: 21, teams: [player] })
+			.mockResolvedValueOnce(account)
+			.mockResolvedValueOnce([account]);
+		await expect(getUsers(2)).resolves.toMatchObject({
+			data: [{ ...player, role: 'User' }],
+			pagination: { page: 2, total: 21 }
+		});
+		expect(apiMock).toHaveBeenLastCalledWith('/teams?offset=20&limit=20');
+		await expect(getUserData(player.id)).resolves.toEqual(account);
+		await expect(getUserByEmail('taylor@example.org')).resolves.toEqual([account]);
 	});
 });

@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '../../render';
 import Page from '../../../../src/routes/signIn/+page.svelte';
+import { get } from 'svelte/store';
+import { siteContent } from '$lib/site-content';
 
 const { login, loadUser, authState, goto } = vi.hoisted(() => ({
 	login: vi.fn(),
@@ -78,6 +80,39 @@ describe('Sign in', () => {
 		expect(localStorage.getItem(rememberKey)).toBe(email);
 		expect(JSON.stringify(localStorage)).not.toContain(password);
 		expect(login).toHaveBeenCalledWith(email, password);
+	});
+
+	it('retries account loading without resending the password after sign in succeeds', async () => {
+		loadUser.mockRejectedValueOnce(new Error('Offline'));
+		const user = userEvent.setup();
+		renderWithProviders(Page);
+		await user.type(screen.getByLabelText('Email'), email);
+		await user.type(screen.getByLabelText('Password'), crypto.randomUUID());
+		await user.click(screen.getByRole('button', { name: 'Sign in' }));
+		expect(await screen.findByRole('alert')).toHaveTextContent('Sign-in succeeded');
+		expect(goto).not.toHaveBeenCalled();
+		await user.click(screen.getByRole('button', { name: 'Retry loading account' }));
+		expect(login).toHaveBeenCalledOnce();
+		expect(loadUser).toHaveBeenCalledTimes(2);
+		expect(goto).toHaveBeenCalledWith('/team');
+	});
+
+	it('shows configured support when registration email verification is disabled', () => {
+		authState.emailVerification = false;
+		const previous = get(siteContent);
+		try {
+			siteContent.set({
+				...previous,
+				auth: { ...previous.auth, supportEmail: 'help@example.org' }
+			});
+			renderWithProviders(Page);
+			expect(screen.getByRole('link', { name: 'Forgot password?' })).toHaveAttribute(
+				'href',
+				'/forgot'
+			);
+		} finally {
+			siteContent.set(previous);
+		}
 	});
 
 	it('still signs in when storage is disabled and omits unavailable recovery', async () => {

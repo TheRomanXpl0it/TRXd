@@ -1,7 +1,19 @@
 <script lang="ts">
 	import * as Dialog from '$lib/components/ui/dialog/index.js';
 	import { Button } from '$lib/components/ui/button';
-	import { Download, Droplet, Pen, Trash2, UserCog } from '@lucide/svelte';
+	import {
+		Download,
+		Droplet,
+		Pen,
+		Trash2,
+		UserRound,
+		Flag,
+		UsersRound,
+		Link2,
+		X
+	} from '@lucide/svelte';
+	import ChallengeBookmark from './ChallengeBookmark.svelte';
+	import CategoryIcon from './CategoryIcon.svelte';
 	import { toast } from 'svelte-sonner';
 	import InstanceControls from './InstanceControls.svelte';
 	import FlagSubmission from './FlagSubmission.svelte';
@@ -21,10 +33,13 @@
 		countdown = 0,
 		isAdmin = false,
 		canEdit = false,
+		saved = false,
+		onbookmark,
 		submissionsClosed = false,
 		onEdit,
 		onDelete,
 		onSolved,
+		onRepeated,
 		onCountdownUpdate,
 		onInstanceChange
 	}: {
@@ -33,10 +48,13 @@
 		countdown?: number;
 		isAdmin?: boolean;
 		canEdit?: boolean;
+		saved?: boolean;
+		onbookmark?: () => void;
 		submissionsClosed?: boolean;
 		onEdit?: (challenge: any) => void;
 		onDelete?: (challenge: any) => void;
 		onSolved?: () => void;
+		onRepeated?: () => void;
 		onCountdownUpdate?: (id: string | number, newCountdown: number) => void;
 		onInstanceChange?: (challenge?: any) => void;
 	} = $props();
@@ -48,10 +66,16 @@
 		if (challengeId && open) activeTab = 'details';
 	});
 
-	async function copyToClipboard(text: string) {
+	function copyLink() {
+		const url = new URL('/challenges', window.location.origin);
+		url.searchParams.set('id', String(challengeId));
+		return copyToClipboard(url.href, 'Challenge link copied');
+	}
+
+	async function copyToClipboard(text: string, message = 'Copied to clipboard!') {
 		try {
 			await copy(text);
-			toast.success('Copied to clipboard!');
+			toast.success(message);
 		} catch (err) {
 			toast.error('Failed to copy to clipboard.');
 		}
@@ -63,86 +87,112 @@
 
 <Dialog.Root bind:open>
 	<Dialog.Content
-		class="max-h-[calc(100dvh-2rem)] grid-cols-1 gap-5 overflow-y-auto p-4 sm:max-w-[800px] sm:p-6"
+		class="max-h-[calc(100dvh-2rem)] grid-cols-1 gap-5 overflow-y-auto rounded-2xl p-4 sm:max-w-[46rem] sm:p-6"
+		showCloseButton={false}
 		aria-describedby="challenge-description"
 	>
-		<Dialog.Header>
-			<div class="min-w-0 flex-1">
-				<div class="mb-3 flex items-start gap-2 pr-8">
-					<Dialog.Title
-						class="min-w-0 text-2xl font-black tracking-tighter wrap-anywhere sm:text-3xl"
-					>
-						{challenge?.name ?? 'Challenge'}
-					</Dialog.Title>
-					{#if canEdit && challenge?.id}
-						<Button
-							variant="ghost"
-							size="icon-sm"
-							href={`/admin/challenges/${challenge.id}/edit`}
-							class="mt-0.5 shrink-0"
-							aria-label="Edit challenge"
-							title="Edit challenge"
+		<Dialog.Header class="text-left">
+			<div class="min-w-0">
+				<div class="-mt-1.5 -mr-2 mb-2 flex items-center gap-2 text-muted-foreground">
+					<div class="mr-auto flex min-w-0 items-center gap-2 text-sm font-medium">
+						{#if challenge?.category}
+							<CategoryIcon category={challenge.category} />
+							<span class="truncate" title={challenge.category}>{challenge.category}</span>
+						{:else}
+							<Flag class="size-4" />Challenge
+						{/if}
+					</div>
+					<div class="flex shrink-0 items-center">
+						{#if canEdit && challenge?.id}
+							<Button
+								variant="ghost"
+								size="icon"
+								href={`/admin/challenges/${challenge.id}/edit`}
+								aria-label="Edit challenge"
+								title="Edit challenge"
+							>
+								<Pen />
+							</Button>
+						{/if}
+						{#if onbookmark}
+							<ChallengeBookmark name={challenge.name} {saved} onclick={onbookmark} />
+						{/if}
+						{#if challengeId != null}
+							<Button
+								variant="ghost"
+								size="icon"
+								onclick={copyLink}
+								aria-label="Copy challenge link"
+								title="Copy challenge link"
+							>
+								<Link2 />
+							</Button>
+						{/if}
+						<Dialog.Close
+							class="grid size-9 place-items-center rounded-lg hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+							aria-label="Close"
+							title="Close"
 						>
-							<Pen class="h-4 w-4" aria-hidden="true" />
-						</Button>
-					{/if}
+							<X class="size-[1.125rem]" />
+						</Dialog.Close>
+					</div>
 				</div>
-
-				<!-- Tags & Metadata -->
-				<div class="flex flex-wrap items-center gap-2">
+				<Dialog.Title
+					class="mb-3 text-2xl leading-tight font-extrabold tracking-tight wrap-anywhere sm:text-3xl"
+				>
+					{challenge?.name ?? 'Challenge'}
+				</Dialog.Title>
+				<div
+					class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm font-medium text-muted-foreground tabular-nums"
+				>
 					{#if challenge?.points != null}
-						<span class="text-sm font-bold tabular-nums">{challenge.points} pts</span>
+						<span class="inline-flex items-center gap-1.5 font-semibold text-foreground">
+							<Flag class="size-3.5 text-muted-foreground" />{challenge.points} pts
+						</span>
 					{/if}
-					{#if challenge?.tags && challenge.tags.length > 0}
-						<div role="list" aria-label="Challenge tags" class="contents">
-							{#each challenge.tags as tag}
-								<span
-									class="inline-flex max-w-full items-center rounded-full border border-border/60 bg-muted/75 px-2.5 py-0.5 text-xs font-medium wrap-anywhere text-muted-foreground"
-									role="listitem"
-								>
-									{tag}
-								</span>
-							{/each}
-						</div>
-					{/if}
-
-					<AuthorTags tags={challenge?.author_tags} />
-
 					{#if challenge?.solves === 0}
-						<span class="inline-flex items-center gap-1 text-xs font-medium">
-							<Droplet class="h-4 w-4 text-red-500" aria-hidden="true" />
-							<span class="opacity-70">0 solves</span>
+						<span class="inline-flex items-center gap-1.5">
+							<Droplet class="size-3.5 text-red-500" aria-hidden="true" />
+							0 solves
 						</span>
 					{:else if challenge?.solves}
 						<button
 							type="button"
 							onclick={() => (activeTab = 'solves')}
-							class="cursor-pointer text-xs font-medium opacity-70 transition-opacity hover:underline hover:opacity-100 focus:underline focus:outline-none"
+							class="inline-flex items-center gap-1.5 underline-offset-4 hover:text-foreground hover:underline focus-visible:underline"
 							aria-label="View {challenge.solves} solve{challenge.solves === 1 ? '' : 's'}"
 						>
+							<UsersRound class="size-4" aria-hidden="true" />
 							{challenge.solves}
 							{challenge.solves === 1 ? 'solve' : 'solves'}
 						</button>
 					{/if}
-					{#if challenge?.solved}
-						<span
-							class="solve-surface solve-text-strong inline-flex items-center rounded-md px-2.5 py-0.5 text-[10px] font-black tracking-widest uppercase"
-						>
-							Solved
+					{#if challenge?.authors?.length}
+						<span class="inline-flex min-w-0 items-center gap-1.5 wrap-anywhere">
+							<UserRound class="size-3.5 shrink-0" aria-hidden="true" />
+							<span>By {challenge.authors.join(', ')}</span>
 						</span>
 					{/if}
+					{#if challenge?.solved}
+						<span
+							class="solve-surface solve-text-strong rounded-md px-2 py-0.5 text-xs font-semibold"
+							>Solved</span
+						>
+					{/if}
 				</div>
-
-				<!-- Authors -->
-				{#if challenge?.authors && challenge.authors.length > 0}
-					<div
-						class="mt-2 flex items-center gap-1 text-xs font-medium wrap-anywhere text-muted-foreground"
-					>
-						<UserCog class="h-4 w-4" aria-hidden="true" />
-						<span>By {challenge.authors.join(', ')}</span>
-					</div>
-				{/if}
-
+				<div class="mt-3 flex flex-wrap items-center gap-1.5 empty:hidden">
+					{#if challenge?.tags?.length}
+						<div role="list" aria-label="Challenge tags" class="contents">
+							{#each challenge.tags as tag}
+								<span
+									class="inline-flex max-w-full items-center rounded-md bg-muted px-2 py-1 text-xs font-medium wrap-anywhere text-muted-foreground"
+									role="listitem">{tag}</span
+								>
+							{/each}
+						</div>
+					{/if}
+					<AuthorTags tags={challenge?.author_tags} />
+				</div>
 				<!-- Admin Controls -->
 				{#if isAdmin}
 					<div class="mt-3 flex items-center gap-2" role="group" aria-label="Admin actions">
@@ -177,7 +227,7 @@
 		<ChallengeTabs {challengeId} solveCount={challenge?.solves} bind:value={activeTab}>
 			<!-- Description -->
 			<section aria-labelledby="description-heading">
-				<h3 id="description-heading" class="mb-2 text-sm font-semibold opacity-70">Description</h3>
+				<h3 id="description-heading" class="sr-only">Description</h3>
 				{#if challenge?.description}
 					<Markdown
 						content={challenge.description}
@@ -247,17 +297,19 @@
 						<span class="shrink-0">Instance Management</span>
 						<div class="h-px flex-1 bg-border"></div>
 					</h3>
-					<InstanceControls
-						{challenge}
-						{countdown}
-						{onCountdownUpdate}
-						onInstanceChange={(updated) => {
-							if (updated) challenge = updated;
-							if (onInstanceChange) onInstanceChange(updated);
-						}}
-						hideHeader={true}
-						showTimer={true}
-					/>
+					{#key challenge?.id}
+						<InstanceControls
+							{challenge}
+							{countdown}
+							{onCountdownUpdate}
+							onInstanceChange={(updated) => {
+								if (updated && updated.id === challenge?.id) challenge = updated;
+								if (onInstanceChange) onInstanceChange(updated);
+							}}
+							hideHeader={true}
+							showTimer={true}
+						/>
+					{/key}
 				</section>
 			{/if}
 
@@ -266,6 +318,7 @@
 				<FlagSubmission
 					{challenge}
 					{submissionsClosed}
+					{onRepeated}
 					onSolved={(id) => {
 						if (challenge?.id === id) challenge = { ...challenge, solved: true };
 						onSolved?.();

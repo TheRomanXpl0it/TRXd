@@ -25,7 +25,7 @@ export interface User {
 	image?: string;
 	profileImage?: string;
 	team_id?: number | null;
-	role: 'User' | 'Admin' | 'Author';
+	role: 'User' | 'Player' | 'Admin' | 'Author';
 	country?: string;
 	joined_at?: string;
 	solves?: Solve[]; // Stricter type
@@ -36,6 +36,7 @@ export interface User {
 
 export interface Team {
 	id: number;
+	user_id?: number;
 	name: string;
 	email?: string;
 	country?: string;
@@ -44,10 +45,35 @@ export interface Team {
 	solves?: Solve[]; // Stricter type
 	badges?: Badge[];
 	score?: number;
-	role?: 'User' | 'Admin' | 'Author'; // Match User role enum exactly
+	role?: User['role'];
 	total_category_challenges?: { category: string; count: number }[];
 	created_at?: string;
 	joined_at?: string;
+}
+
+interface ChallengeActivity {
+	team_id: number;
+	team_name: string;
+	chall_id: number;
+	chall_name: string;
+}
+
+export interface AdminInstance extends ChallengeActivity {
+	docker_id: string;
+	host: string;
+	port: number;
+	conn_type: string;
+	expires_at: string | null;
+}
+
+export interface Submission extends ChallengeActivity {
+	id: number;
+	user_id?: number;
+	user_name?: string;
+	flag: string;
+	status: 'Correct' | 'Wrong' | 'Repeated' | 'Invalid';
+	first_blood: boolean;
+	timestamp: string;
 }
 
 export interface Category {
@@ -96,6 +122,8 @@ export interface Challenge {
 	instance_hash_domain?: boolean;
 	instance_renewable?: boolean;
 	timeout?: number | null;
+	// Absolute client time so a cached timeout never restarts on navigation.
+	instanceExpiresAt?: number;
 	image?: string;
 	compose?: string;
 	lifetime?: number;

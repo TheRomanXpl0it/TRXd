@@ -3,6 +3,9 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
+import { buildMonaco } from './scripts/build-monaco';
+import { clientChunk } from './scripts/client-chunks';
+import { clientOnlyViews } from './scripts/client-only-views';
 import { optimizeLucideImports } from './scripts/optimize-lucide';
 import { clientData } from './scripts/client-data';
 
@@ -15,7 +18,7 @@ export default defineConfig(({ command }) => ({
 		__GIT_HASH__: JSON.stringify(getGitHash()),
 		...clientData
 	},
-	plugins: [optimizeLucideImports(), tailwindcss(), sveltekit()],
+	plugins: [clientOnlyViews(), buildMonaco(), optimizeLucideImports(), tailwindcss(), sveltekit()],
 	// Icon imports are rewritten per component. Discovering them one at a time
 	// during development otherwise triggers repeated reloads on first navigation.
 	optimizeDeps: { exclude: ['@lucide/svelte'] },
@@ -53,17 +56,7 @@ export default defineConfig(({ command }) => ({
 		client: {
 			build: {
 				rollupOptions: {
-					output: {
-						experimentalMinChunkSize: 24 * 1024,
-						manualChunks(id) {
-							if (
-								/\/node_modules\/(?:svelte|@tanstack|tailwind-merge|tailwind-variants|clsx)\//.test(
-									id
-								)
-							)
-								return 'framework';
-						}
-					}
+					output: { manualChunks: clientChunk }
 				}
 			}
 		}

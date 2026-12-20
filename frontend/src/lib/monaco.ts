@@ -1,5 +1,15 @@
-import { editor } from 'monaco-editor/esm/vs/editor/editor.api';
-import 'monaco-editor/esm/vs/basic-languages/yaml/yaml.contribution';
+import { editor, languages } from 'monaco-editor/esm/vs/editor/editor.api';
+import { conf, language } from 'monaco-editor/esm/vs/basic-languages/yaml/yaml.js';
+
+// The editor is already lazy. Keep its only grammar in the same download.
+languages.register({
+	id: 'yaml',
+	extensions: ['.yaml', '.yml'],
+	aliases: ['YAML', 'yaml', 'YML', 'yml'],
+	mimetypes: ['application/x-yaml', 'text/x-yaml']
+});
+languages.setLanguageConfiguration('yaml', conf);
+languages.setMonarchTokensProvider('yaml', language);
 
 // Monaco requires hex colors. Use the platform's zinc surfaces and teal logo accent.
 for (const dark of [false, true]) {

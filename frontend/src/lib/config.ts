@@ -1,13 +1,28 @@
 import { api } from '$lib/api';
 
-export async function getConfigs(): Promise<any> {
-	return api<any>(`/configs`);
+export interface Config {
+	key: string;
+	value?: string | number | boolean | null;
+	type?: string | null;
+	category?: string | null;
+	name?: string | null;
+	description?: string | null;
+	secret?: boolean | null;
 }
 
-export async function updateConfigs(configs: any): Promise<any> {
-	return api<any>(`/configs`, {
+export interface ConfigUpdate {
+	key: string;
+	value: string;
+}
+
+export function getConfigs() {
+	return api<Config[]>('/configs');
+}
+
+export function updateConfigs({ key, value }: ConfigUpdate) {
+	return api<unknown>('/configs', {
 		headers: { 'content-type': 'application/json' },
 		method: 'PATCH',
-		body: JSON.stringify(configs)
+		body: JSON.stringify({ key, value })
 	});
 }

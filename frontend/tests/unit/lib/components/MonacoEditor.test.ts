@@ -2,7 +2,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setMode } from 'mode-watcher';
 import MonacoEditor from '$lib/components/MonacoEditor.svelte';
-import { editor } from '../../mocks/monaco-editor';
+import { editor, languages } from '../../mocks/monaco-editor';
+import { conf, language } from '../../mocks/monaco-yaml-contribution';
 
 describe('MonacoEditor', () => {
 	beforeEach(() => {
@@ -15,6 +16,11 @@ describe('MonacoEditor', () => {
 	it('uses both platform themes without replacing the editor or resetting its content', async () => {
 		render(MonacoEditor, { value: 'services:', ariaLabel: 'Docker Compose YAML' });
 		await waitFor(() => expect(editor.create).toHaveBeenCalledOnce());
+		expect(languages.register).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({ id: 'yaml', extensions: ['.yaml', '.yml'] })
+		);
+		expect(languages.setLanguageConfiguration).toHaveBeenCalledExactlyOnceWith('yaml', conf);
+		expect(languages.setMonarchTokensProvider).toHaveBeenCalledExactlyOnceWith('yaml', language);
 		expect(editor.defineTheme.mock.calls.map(([id]) => id)).toEqual(['trxd-light', 'trxd-dark']);
 		expect(editor.create).toHaveBeenCalledWith(
 			expect.any(HTMLElement),

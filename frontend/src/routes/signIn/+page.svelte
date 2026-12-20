@@ -23,6 +23,7 @@
 	let password = $state('');
 	let remember = $state(false);
 	let busy = $state(false);
+	let signedIn = $state(false);
 	let error = $state('');
 
 	onMount(() => {
@@ -55,18 +56,30 @@
 		const address = email.trim();
 		const fallback = 'Could not sign in. Please try again.';
 		try {
-			const result = await login(address, password);
-			if (result !== 'OK') throw new Error(fallback);
+			if (!signedIn) {
+				const result = await login(address, password);
+				if (result !== 'OK') throw new Error(fallback);
+				signedIn = true;
+				password = '';
+				queryClient.clear();
+				rememberEmail(address);
+			}
 
 			await loadUser();
-			queryClient.clear();
-			rememberEmail(address);
+			if (!authState.user) {
+				signedIn = false;
+				throw new Error('Your session is unavailable. Please sign in again.');
+			}
 			toast.success('Welcome back!');
 			await goto(
 				links.redirect ?? (authState.userMode || authState.user?.team_id ? '/challenges' : '/team')
 			);
 		} catch (cause) {
-			error = cause instanceof Error && cause.message ? cause.message : fallback;
+			error = signedIn
+				? 'Sign-in succeeded, but your account could not be loaded. Please retry.'
+				: cause instanceof Error && cause.message
+					? cause.message
+					: fallback;
 		} finally {
 			busy = false;
 		}
@@ -80,44 +93,48 @@
 <EntryPanel title="Welcome back" description={`Sign in to ${$siteContent.brand.shortName}.`}>
 	<form onsubmit={onSubmit} oninput={() => (error = '')} aria-busy={busy}>
 		<fieldset disabled={busy} class="min-w-0 space-y-5">
-			<EntryField
-				id="email"
-				label="Email"
-				type="email"
-				icon={Mail}
-				autocomplete="username"
-				placeholder="name@example.com"
-				bind:value={email}
-			/>
-			<EntryField
-				id="password"
-				label="Password"
-				type="password"
-				autocomplete="current-password"
-				placeholder="Your password"
-				bind:value={password}
-			>
-				{#snippet aside()}
-					{#if authState.emailVerification}
-						<a
-							href={links.forgot}
-							class="text-xs font-medium text-muted-foreground hover:text-foreground hover:underline"
-						>
-							Forgot password?
-						</a>
-					{/if}
-				{/snippet}
-			</EntryField>
-			<div class="flex items-center gap-2.5">
-				<Checkbox id="remember" bind:checked={remember} disabled={busy} />
-				<Label
-					for="remember"
-					class="cursor-pointer text-sm font-normal text-muted-foreground hover:text-foreground"
+			{#if signedIn}
+				<EntrySubmit label="Retry loading account" busyLabel="Loading account..." {busy} {error} />
+			{:else}
+				<EntryField
+					id="email"
+					label="Email"
+					type="email"
+					icon={Mail}
+					autocomplete="username"
+					placeholder="name@example.com"
+					bind:value={email}
+				/>
+				<EntryField
+					id="password"
+					label="Password"
+					type="password"
+					autocomplete="current-password"
+					placeholder="Your password"
+					bind:value={password}
 				>
-					Remember my email
-				</Label>
-			</div>
-			<EntrySubmit label="Sign in" busyLabel="Signing in..." {busy} {error} />
+					{#snippet aside()}
+						{#if authState.emailVerification || $siteContent.auth.supportEmail || $siteContent.brand.discordUrl}
+							<a
+								href={links.forgot}
+								class="text-xs font-medium text-muted-foreground hover:text-foreground hover:underline"
+							>
+								Forgot password?
+							</a>
+						{/if}
+					{/snippet}
+				</EntryField>
+				<div class="flex items-center gap-2.5">
+					<Checkbox id="remember" bind:checked={remember} disabled={busy} />
+					<Label
+						for="remember"
+						class="cursor-pointer text-sm font-normal text-muted-foreground hover:text-foreground"
+					>
+						Remember my email
+					</Label>
+				</div>
+				<EntrySubmit label="Sign in" busyLabel="Signing in..." {busy} {error} />
+			{/if}
 		</fieldset>
 	</form>
 

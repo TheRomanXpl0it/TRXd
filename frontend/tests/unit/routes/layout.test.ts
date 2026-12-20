@@ -12,8 +12,29 @@ vi.mock('$lib/stores/auth', () => ({
 }));
 
 import { load } from '../../../src/routes/+layout';
+import { reroute } from '../../../src/hooks';
+import { siteContent } from '$lib/site-content';
+import { get } from 'svelte/store';
 
 describe('Root Layout Auth Guard', () => {
+	it('preloads only the active entry page and keeps the optional landing page available', async () => {
+		const original = get(siteContent);
+		const root = { url: new URL('http://localhost/'), fetch };
+		try {
+			siteContent.set({ ...original, features: { ...original.features, noLandingPage: true } });
+			expect(reroute(root)).toBe('/home');
+			expect(reroute({ url: new URL('http://localhost/scoreboard'), fetch })).toBeUndefined();
+			await expect(load(root)).rejects.toSatisfy(
+				(err) => isRedirect(err) && err.location === '/home'
+			);
+			siteContent.set({ ...original, features: { ...original.features, noLandingPage: false } });
+			expect(reroute(root)).toBeUndefined();
+			await expect(load(root)).resolves.toEqual({});
+		} finally {
+			siteContent.set(original);
+		}
+	});
+
 	beforeEach(() => {
 		vi.clearAllMocks();
 		authState.user = null;
@@ -47,14 +68,25 @@ describe('Root Layout Auth Guard', () => {
 		await expect(load({ url: new URL('http://localhost/account/7') } as any)).resolves.toEqual({});
 	});
 
-	it('redirects unauthenticated visitors away from /team or /account without id', async () => {
-		authState.user = null;
-		await expect(load({ url: new URL('http://localhost/team') } as any)).rejects.toSatisfy(
-			(err) => isRedirect(err) && err.location === '/signIn'
+	it.each([
+		'/team',
+		'/account',
+		'/settings/profile',
+		'/challenges?id=42',
+		'/challenges?challenge=8'
+	])('preserves the protected destination %s through sign in', async (destination) => {
+		await expect(load({ url: new URL(destination, 'http://localhost') })).rejects.toSatisfy(
+			(err) =>
+				isRedirect(err) && err.location === '/signIn?redirect=' + encodeURIComponent(destination)
 		);
-		await expect(load({ url: new URL('http://localhost/account') } as any)).rejects.toSatisfy(
-			(err) => isRedirect(err) && err.location === '/signIn'
-		);
+	});
+
+	it('shows a retry on connection failure without redirecting to sign in', async () => {
+		loadUser.mockRejectedValueOnce(new Error('Offline'));
+		const url = new URL('http://localhost/challenges?id=42');
+		await expect(load({ url })).resolves.toEqual({ infoUnavailable: true });
+		authState.user = { id: 8 };
+		await expect(load({ url })).resolves.toEqual({});
 	});
 
 	it('redirects logged-in users away from guest-only routes', async () => {

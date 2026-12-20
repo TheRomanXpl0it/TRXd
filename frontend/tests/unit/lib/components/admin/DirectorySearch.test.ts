@@ -11,8 +11,12 @@ describe('Admin directory search', () => {
 	afterEach(() => vi.useRealTimers());
 
 	function setup() {
-		const byName = vi.fn<(name: string) => Promise<unknown[]>>().mockResolvedValue([]);
-		const byEmail = vi.fn<(email: string) => Promise<unknown[]>>().mockResolvedValue([]);
+		const byName = vi
+			.fn<(name: string, signal: AbortSignal) => Promise<unknown[]>>()
+			.mockResolvedValue([]);
+		const byEmail = vi
+			.fn<(email: string, signal: AbortSignal) => Promise<unknown[]>>()
+			.mockResolvedValue([]);
 		const { unmount } = render(DirectorySearch, { entity: 'team', byName, byEmail, results: [] });
 		const input = screen.getByRole('searchbox', { name: 'Search teams by name' });
 		const submit = screen.getByRole('button', { name: 'Search' });
@@ -23,7 +27,7 @@ describe('Admin directory search', () => {
 		const { byName, input, submit, unmount } = setup();
 		await fireEvent.input(input, { target: { value: '  Paper Lantern  ' } });
 		await fireEvent.click(submit);
-		expect(byName).toHaveBeenCalledExactlyOnceWith('Paper Lantern');
+		expect(byName).toHaveBeenCalledExactlyOnceWith('Paper Lantern', expect.any(AbortSignal));
 		await vi.advanceTimersByTimeAsync(500);
 		expect(byName).toHaveBeenCalledOnce();
 		await fireEvent.input(input, { target: { value: 'Byte Club' } });
@@ -38,12 +42,31 @@ describe('Admin directory search', () => {
 		byName.mockReturnValueOnce(new Promise((done) => (resolve = done)));
 		await fireEvent.input(input, { target: { value: 'Paper' } });
 		await vi.advanceTimersByTimeAsync(400);
+		const signal = byName.mock.calls[0][1];
+		expect(signal.aborted).toBe(false);
 		await fireEvent.input(input, { target: { value: 'Paper Lantern' } });
+		expect(signal.aborted).toBe(true);
 		resolve([{ name: 'Paper' }]);
 		await tick();
 		expect(input).toHaveAttribute('aria-busy', 'true');
 		await vi.advanceTimersByTimeAsync(400);
 		expect(screen.getByRole('status')).toHaveTextContent('No team found with name "Paper Lantern"');
+	});
+
+	it('aborts an in-flight request on unmount', async () => {
+		const { byName, input, unmount } = setup();
+		byName.mockImplementationOnce(
+			(_, signal) =>
+				new Promise((_, reject) => {
+					signal.addEventListener('abort', () => reject(new Error('Cancelled')));
+				})
+		);
+		await fireEvent.input(input, { target: { value: 'Paper' } });
+		await vi.advanceTimersByTimeAsync(400);
+		const signal = byName.mock.calls[0][1];
+		expect(signal.aborted).toBe(false);
+		unmount();
+		expect(signal.aborted).toBe(true);
 	});
 
 	it('keeps existing results in place until a repeated search completes', async () => {

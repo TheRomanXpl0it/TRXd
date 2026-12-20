@@ -88,8 +88,19 @@ test.beforeEach(async ({ page }) => {
 		const url = new URL(route.request().url());
 		const key = url.pathname.slice('/api'.length);
 		if (key === '/scoreboard') {
-			const rows = url.searchParams.get('offset') === '20' ? [teams[1]] : teams;
-			return route.fulfill({ json: { total: 21, teams: rows } });
+			const rows = [
+				...teams,
+				...Array.from({ length: 21 - teams.length }, (_, i) => ({
+					id: teams.length + i + 1,
+					name: 'Team ' + (teams.length + i + 1),
+					score: 700 - i
+				}))
+			];
+			const offset = Number(url.searchParams.get('offset'));
+			const limit = Number(url.searchParams.get('limit'));
+			return route.fulfill({
+				json: { total: rows.length, teams: rows.slice(offset, offset + limit) }
+			});
 		}
 		expect(responses, 'Unexpected API call: ' + key).toHaveProperty(key);
 		return route.fulfill({ json: responses[key] });
@@ -119,23 +130,23 @@ test('Monaco loads on demand, follows the theme and keeps YAML edits across tabs
 	const manifest = JSON.parse(
 		readFileSync('.svelte-kit/output/client/.vite/manifest.json', 'utf8')
 	) as Record<string, { name?: string; file: string }>;
-	const bundle = Object.values(manifest).find((chunk) => chunk.name === 'monaco');
+	const bundle = manifest['src/lib/monaco.ts'];
 	if (!bundle) throw new Error('Expected the build to contain a separate Monaco chunk');
 	const releaseEditor = await holdResponse(page, '/' + bundle.file);
-	let requested = false;
+	let requests = 0;
 	page.on('request', (request) => {
-		if (request.url().endsWith(bundle.file)) requested = true;
+		if (request.url().endsWith(bundle.file)) requests++;
 	});
 	await page.goto('/admin/challenges/1/edit');
 	const deployment = page.getByRole('button', { name: 'Deployment', exact: true });
 	await expect(deployment).toBeVisible();
-	expect(requested).toBe(false);
+	expect(requests).toBe(0);
 	await deployment.click();
 	const placeholder = page.getByRole('status', { name: 'Loading editor' });
 	await expect(placeholder).toBeVisible();
 	await expect(placeholder.locator('[data-slot=skeleton]').first()).toBeVisible();
 	const reserved = await placeholder.boundingBox();
-	await expect.poll(() => requested).toBe(true);
+	await expect.poll(() => requests).toBe(1);
 	releaseEditor();
 	const editor = page.locator('.monaco-editor').first();
 	await expect(editor.locator('.view-lines')).toContainText('restart');
@@ -144,8 +155,12 @@ test('Monaco loads on demand, follows the theme and keeps YAML edits across tabs
 	expect(await editor.boundingBox()).toEqual({ ...reserved, height: Math.floor(reserved!.height) });
 	const surface = editor.locator('.monaco-editor-background').first();
 	await expect(surface).toHaveCSS('background-color', 'rgb(9, 9, 11)');
+	// YAML keys have a different token color from the colon and plain text.
+	const key = editor.locator('.view-line').first().getByText('services', { exact: true });
+	await expect(key).toHaveCSS('color', 'rgb(94, 234, 212)');
 	await page.emulateMedia({ colorScheme: 'light' });
 	await expect(surface).toHaveCSS('background-color', 'rgb(250, 250, 250)');
+	await expect(key).toHaveCSS('color', 'rgb(15, 118, 110)');
 	await editor.locator('.view-line').first().click();
 	await page.keyboard.press('End');
 	await page.keyboard.insertText(' # edited');
@@ -154,6 +169,7 @@ test('Monaco loads on demand, follows the theme and keeps YAML edits across tabs
 	await page.setViewportSize(phone);
 	await deployment.click();
 	await expect(editor.locator('.view-lines')).toContainText('edited');
+	expect(requests).toBe(1);
 	await expectLayoutFits(page);
 });
 
@@ -229,13 +245,14 @@ test('mobile scores fit, chart highlighting clears and page links update ranks',
 	await expect(lines).toHaveCount(2);
 	await page.getByRole('button', { name: 'Byte Club' }).click();
 	await expect(lines.last()).toHaveAttribute('opacity', '0.12');
-	await page.getByRole('button', { name: /Compact View/ }).click();
+	await page.getByRole('button', { name: 'Hide legend' }).click();
 	await expect(lines.last()).toHaveAttribute('opacity', '1');
 	await expect(page.getByText('900 pts')).toBeVisible();
 	await expectLayoutFits(page);
 	await page.getByRole('button', { name: 'Go to next page' }).click();
 	await expect(page).toHaveURL(/\?page=2$/);
 	await expect(page.getByText('#21', { exact: true })).toBeVisible();
+	await expect(page.getByRole('table').getByText('Team 21')).toBeVisible();
 	await page.reload();
 	await expect(page.getByText('#21', { exact: true })).toBeVisible();
 	await expect(page.getByText('Page 2 of 2')).toBeVisible();
@@ -251,6 +268,7 @@ test('small screens keep country details, configuration tabs and admin actions i
 		'/users',
 		'/teams',
 		'/admin/users',
+		'/admin/teams',
 		'/admin/instances',
 		'/admin/submissions',
 		'/admin/challenges'
@@ -465,6 +483,7 @@ for (const [view, endpoint, data, message] of [
 	['admin/instances', 'instances', [], 'No active instances found.'],
 	['admin/categories', 'categories', [], 'No categories found.'],
 	['admin/users', 'users**', { total: 0, users: [] }, 'No users found.'],
+	['admin/teams', 'teams**', { total: 0, teams: null }, 'No teams found.'],
 	['users', 'users**', { total: 0, users: [] }, 'No users found'],
 	['teams', 'teams**', { total: 0, teams: [] }, 'No teams found'],
 	['scoreboard', 'scoreboard?**', { total: 0, teams: [] }, 'No data yet']

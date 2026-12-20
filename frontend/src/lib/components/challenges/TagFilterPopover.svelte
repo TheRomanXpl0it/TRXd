@@ -1,9 +1,7 @@
 <script lang="ts">
-	import { mergeProps } from 'bits-ui';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import * as Popover from '$lib/components/ui/popover';
-	import * as Tooltip from '$lib/components/ui/tooltip';
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import { Tag } from '@lucide/svelte';
 
@@ -38,38 +36,26 @@
 		if (!isOpen) tagSearch = '';
 	}}
 >
-	<Tooltip.Root>
-		<Tooltip.Trigger>
-			{#snippet child({ props: tooltipProps })}
-				<Popover.Trigger>
-					{#snippet child({ props: popoverProps })}
-						<Button
-							{...mergeProps(tooltipProps, popoverProps)}
-							variant={filterTags.length > 0 ? 'secondary' : 'outline'}
-							size="icon"
-							class="relative size-9 shrink-0 md:size-10"
-							aria-label={filterTags.length
-								? `Filter by tags (${filterTags.length} selected)`
-								: 'Filter by tags'}
-							title="Filter by tags"
-							data-testid="filter-by-tags"
-						>
-							<Tag class="size-4 shrink-0" aria-hidden="true" />
-							{#if filterTags.length}
-								<span
-									aria-hidden="true"
-									class="absolute -top-1.5 -right-1.5 min-w-4 rounded-full bg-primary px-1 text-[10px] leading-4 text-primary-foreground"
-								>
-									{filterTags.length}
-								</span>
-							{/if}
-						</Button>
-					{/snippet}
-				</Popover.Trigger>
-			{/snippet}
-		</Tooltip.Trigger>
-		<Tooltip.Content>Filter by tags</Tooltip.Content>
-	</Tooltip.Root>
+	<Popover.Trigger>
+		{#snippet child({ props })}
+			<Button
+				{...props}
+				variant="outline"
+				size="icon"
+				class="size-9 shrink-0 sm:w-auto sm:gap-2 sm:px-3 md:h-10 {filterTags.length
+					? 'border-teal-500/60 text-teal-700 dark:text-teal-300'
+					: ''}"
+				aria-label={filterTags.length
+					? `Filter by tags (${filterTags.length} selected)`
+					: 'Filter by tags'}
+				title="Filter by tags"
+				data-testid="filter-by-tags"
+			>
+				<Tag class="size-4 shrink-0" aria-hidden="true" />
+				<span class="hidden sm:inline">Tags</span>
+			</Button>
+		{/snippet}
+	</Popover.Trigger>
 	<Popover.Content class="w-[260px] p-1" align="end">
 		<div class="px-2 py-1.5">
 			<Input

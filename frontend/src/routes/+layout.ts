@@ -11,7 +11,7 @@ export async function load({ url }: { url: URL }) {
 		// Let the user state initialize
 		await loadUser(false);
 	} catch {
-		// Connection error during initial load, allow page to render without crashing root
+		return { infoUnavailable: true };
 	}
 
 	// Alias / to /home if "No Landing Page" is enabled
@@ -33,8 +33,19 @@ export async function load({ url }: { url: URL }) {
 		/^\/(team|account)\/\d+/.test(url.pathname);
 
 	// Let /admin pass through so admin/+layout.svelte can render 404 directly without crashing root load
-	if (!authState.user && !isPublicRoute && !isGuestOnlyRoute && !url.pathname.startsWith('/admin')) {
-		throw redirect(302, '/signIn');
+	if (
+		!authState.user &&
+		!isPublicRoute &&
+		!isGuestOnlyRoute &&
+		!url.pathname.startsWith('/admin')
+	) {
+		const destination = url.pathname + url.search;
+		throw redirect(
+			302,
+			destination === '/challenges'
+				? '/signIn'
+				: '/signIn?redirect=' + encodeURIComponent(destination)
+		);
 	}
 
 	if (authState.user && isGuestOnlyRoute) {

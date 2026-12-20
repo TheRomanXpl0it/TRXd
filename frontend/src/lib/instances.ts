@@ -1,4 +1,5 @@
 import { api } from './api';
+import type { AdminInstance } from './types';
 
 type StartInstanceResponse = {
 	host: string;
@@ -29,8 +30,8 @@ export async function stopInstance(chall_id: number): Promise<void> {
 	});
 }
 
-export async function getInstances(): Promise<any[]> {
-	return api<any[]>('/instances', {
+export async function getInstances(): Promise<AdminInstance[]> {
+	return api<AdminInstance[]>('/instances', {
 		method: 'GET'
 	});
 }

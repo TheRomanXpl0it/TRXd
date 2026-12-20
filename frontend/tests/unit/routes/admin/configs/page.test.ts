@@ -1,13 +1,19 @@
 import { fireEvent, screen, waitFor } from '@testing-library/svelte';
 import { renderWithProviders as render } from '../../../render';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { authState } from '$lib/stores/auth';
+import { QueryClient } from '@tanstack/svelte-query';
+import { authState, loadUser } from '$lib/stores/auth';
 import Page from '../../../../../src/routes/admin/configs/+page.svelte';
 
 const getConfigsMock = vi.hoisted(() => vi.fn());
 const updateConfigsMock = vi.hoisted(() => vi.fn());
 const showSuccessMock = vi.hoisted(() => vi.fn());
 const showErrorMock = vi.hoisted(() => vi.fn());
+
+vi.mock('$lib/stores/auth', async (importOriginal) => ({
+	...(await importOriginal<typeof import('$lib/stores/auth')>()),
+	loadUser: vi.fn()
+}));
 
 vi.mock('$lib/config', () => ({
 	getConfigs: getConfigsMock,
@@ -37,22 +43,84 @@ function getCalendarDay(label: string): HTMLButtonElement {
 describe('Admin configs page', () => {
 	beforeEach(() => {
 		authState.ready = true;
-		authState.user = { role: 'Admin' } as any;
+		authState.user = { role: 'Admin' };
 
 		getConfigsMock.mockReset();
 		updateConfigsMock.mockReset();
 		showSuccessMock.mockReset();
 		showErrorMock.mockReset();
+		vi.mocked(loadUser).mockReset().mockResolvedValue(undefined);
 		updateConfigsMock.mockResolvedValue({});
 	});
 
 	afterEach(() => {
 		authState.ready = false;
 		authState.user = null;
+		vi.restoreAllMocks();
 		vi.useRealTimers();
 	});
 
+	it('can restore the unlimited instance count without changing validation for other integers', async () => {
+		getConfigsMock.mockResolvedValue([
+			{ key: 'max-instances', name: 'Max Instances', type: 'int', value: '3' },
+			{ key: 'scoreboard-top', name: 'Scoreboard size', type: 'int', value: '10' }
+		]);
+		render(Page);
+		const limit = await screen.findByLabelText('Max Instances');
+		const save = screen.getByRole('button', { name: 'Save changes' });
+		expect(limit).not.toHaveAttribute('min');
+		for (const value of ['', '-1.5']) {
+			await fireEvent.input(limit, { target: { value } });
+			expect(save).toBeDisabled();
+		}
+		await fireEvent.click(screen.getByRole('button', { name: 'Unlimited' }));
+		expect(limit).toHaveValue(-1);
+		expect(save).toBeEnabled();
+		const count = screen.getByLabelText('Scoreboard size');
+		await fireEvent.input(count, { target: { value: '-1' } });
+		expect(save).toBeDisabled();
+		await fireEvent.input(count, { target: { value: '10' } });
+		await fireEvent.click(save);
+		expect(updateConfigsMock).toHaveBeenCalledExactlyOnceWith({
+			key: 'max-instances',
+			value: '-1'
+		});
+	});
+
+	it('keeps configuration data out of the page until admin access is available', async () => {
+		authState.ready = false;
+		getConfigsMock.mockResolvedValue([]);
+		render(Page);
+		expect(screen.getByRole('status', { name: 'Loading configuration' })).toBeVisible();
+		authState.user = { role: 'Author' };
+		authState.ready = true;
+		expect(await screen.findByRole('alert')).toHaveTextContent('Administrator access');
+		expect(getConfigsMock).not.toHaveBeenCalled();
+		authState.user = { role: 'Admin' };
+		expect(await screen.findByText('No configuration entries found')).toBeVisible();
+		expect(getConfigsMock).toHaveBeenCalledTimes(1);
+	});
+
+	it('retries failed loads and keeps the editor on screen if a refresh fails', async () => {
+		getConfigsMock
+			.mockRejectedValueOnce(new Error('Service unavailable'))
+			.mockResolvedValueOnce([
+				{ key: 'domain', name: 'Domain', type: 'remote', value: 'ctf.example.org' }
+			])
+			.mockRejectedValueOnce(new Error('Refresh failed'));
+		render(Page);
+		expect(await screen.findByRole('alert')).toHaveTextContent('Service unavailable');
+		await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+		const input = await screen.findByLabelText('Domain');
+		await fireEvent.input(input, { target: { value: 'event.example.org' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+		expect(await screen.findByRole('alert')).toHaveTextContent('Refresh failed');
+		expect(input).toHaveValue('event.example.org');
+		expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled();
+	});
+
 	it('renders configuration groups as tabs and keeps field types per config', async () => {
+		const secret = crypto.randomUUID();
 		getConfigsMock.mockResolvedValue([
 			{
 				key: 'start-time',
@@ -65,7 +133,7 @@ describe('Admin configs page', () => {
 			{
 				key: 'jwt-secret',
 				type: 'string',
-				value: 'secret-value',
+				value: secret,
 				category: 'security',
 				name: 'JWT Secret',
 				secret: true
@@ -89,10 +157,162 @@ describe('Admin configs page', () => {
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Show JWT Secret' }));
 		expect(container.querySelector('input[type="password"]')).not.toBeInTheDocument();
-		expect(container.querySelector('input[type="text"]')).toHaveValue('secret-value');
+		expect(container.querySelector('input[type="text"]')).toHaveValue(secret);
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Hide JWT Secret' }));
 		expect(container.querySelector('input[type="password"]')).toBeInTheDocument();
+	});
+
+	it('previews mode and registration, keeps drafts across categories and discards all edits', async () => {
+		const secret = crypto.randomUUID();
+		getConfigsMock.mockResolvedValue([
+			{ key: 'allow-register', name: 'Allow Register', value: 'false', type: 'bool' },
+			{ key: 'user-mode', name: 'Single User Mode', value: false, type: 'bool' },
+			{
+				key: 'email-password',
+				category: 'email',
+				name: 'Email Password',
+				value: secret,
+				secret: true
+			}
+		]);
+		render(Page);
+		const registration = await screen.findByRole('checkbox', { name: 'Allow Register' });
+		await fireEvent.click(registration);
+		await fireEvent.click(screen.getByRole('checkbox', { name: 'Single User Mode' }));
+		expect(screen.getByText('Registration open')).toBeVisible();
+		expect(screen.getByText(/Solo/)).toBeVisible();
+		expect(screen.getByText('Saving this change restarts the server.')).toBeVisible();
+		await fireEvent.click(screen.getByRole('button', { name: /Email/ }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Show Email Password' }));
+		await fireEvent.input(screen.getByLabelText('Email Password'), {
+			target: { value: crypto.randomUUID() }
+		});
+		expect(screen.getByText('3 unsaved changes')).toBeVisible();
+		await fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+		expect(screen.getByLabelText('Email Password')).toHaveValue(secret);
+		expect(screen.getByLabelText('Email Password')).toHaveAttribute('type', 'password');
+		await fireEvent.click(screen.getByRole('button', { name: /General/ }));
+		expect(screen.getByText('Registration closed')).toBeVisible();
+		expect(screen.getByRole('checkbox', { name: 'Single User Mode' })).not.toBeChecked();
+		expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+		expect(updateConfigsMock).not.toHaveBeenCalled();
+	});
+
+	it('links a hidden validation problem to the field, then saves only changed key/value pairs', async () => {
+		getConfigsMock.mockResolvedValue([
+			{ key: 'min-port', name: 'Min Port', category: 'instances', type: 'port', value: '8888' },
+			{
+				key: 'instance-max-cpu',
+				name: 'CPU',
+				category: 'instances',
+				type: 'float64',
+				value: '1.0'
+			},
+			{ key: 'allow-register', name: 'Allow Register', type: 'bool', value: false }
+		]);
+		render(Page);
+		const port = await screen.findByLabelText('Min Port');
+		const save = screen.getByRole('button', { name: 'Save changes' });
+		await fireEvent.input(screen.getByLabelText('CPU'), { target: { value: '1' } });
+		expect(save).toBeDisabled();
+		await fireEvent.input(port, { target: { value: '65536' } });
+		expect(port).toHaveAttribute('aria-invalid', 'true');
+		expect(port).toHaveAccessibleDescription('Enter a valid port between 1 and 65535.');
+		await fireEvent.click(screen.getByRole('button', { name: /General/ }));
+		await fireEvent.click(screen.getByRole('checkbox', { name: 'Allow Register' }));
+		expect(save).toBeDisabled();
+		await fireEvent.submit(screen.getByRole('form', { name: 'Configuration' }));
+		expect(updateConfigsMock).not.toHaveBeenCalled();
+		await fireEvent.click(screen.getByRole('button', { name: 'Check Min Port' }));
+		const corrected = screen.getByLabelText('Min Port');
+		expect(corrected).toHaveFocus();
+		await fireEvent.input(corrected, { target: { value: '9000' } });
+		await fireEvent.click(save);
+		expect(updateConfigsMock.mock.calls).toEqual([
+			[{ key: 'min-port', value: '9000' }],
+			[{ key: 'allow-register', value: 'true' }]
+		]);
+		expect(loadUser).toHaveBeenCalledWith(true);
+	});
+
+	it('saves the option that restarts the server last and ignores duplicate submissions', async () => {
+		getConfigsMock.mockResolvedValue([
+			{ key: 'user-mode', name: 'Single User Mode', type: 'bool', value: 'false' },
+			{ key: 'scoreboard-top', name: 'Scoreboard size', type: 'int', value: '10' }
+		]);
+		let finish!: () => void;
+		updateConfigsMock.mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)));
+		render(Page);
+		await fireEvent.click(await screen.findByRole('checkbox', { name: 'Single User Mode' }));
+		await fireEvent.input(screen.getByLabelText('Scoreboard size'), { target: { value: '25' } });
+		const form = screen.getByRole('form', { name: 'Configuration' });
+		await fireEvent.submit(form);
+		await fireEvent.submit(form);
+		expect(updateConfigsMock.mock.calls).toEqual([[{ key: 'scoreboard-top', value: '25' }]]);
+		expect(screen.getByLabelText('Scoreboard size')).toBeDisabled();
+		expect(loadUser).not.toHaveBeenCalled();
+		finish();
+		await waitFor(() => expect(showSuccessMock).toHaveBeenCalledOnce());
+		expect(updateConfigsMock).toHaveBeenCalledTimes(2);
+		expect(updateConfigsMock).toHaveBeenLastCalledWith({ key: 'user-mode', value: 'true' });
+		expect(loadUser).toHaveBeenCalledOnce();
+	});
+
+	it('keeps pending edits across refresh and discards to the latest server values', async () => {
+		const domain = { key: 'domain', name: 'Domain', category: 'instances', type: 'remote' };
+		const cpu = { key: 'instance-max-cpu', name: 'CPU', category: 'instances', type: 'float' };
+		getConfigsMock
+			.mockResolvedValueOnce([
+				{ ...domain, value: 'old.example.org' },
+				{ ...cpu, value: 1 }
+			])
+			.mockResolvedValueOnce([
+				{ ...domain, value: 'new.example.org' },
+				{ ...cpu, value: 2 }
+			]);
+		render(Page);
+		await fireEvent.input(await screen.findByLabelText('Domain'), {
+			target: { value: 'draft.example.org' }
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+		expect(screen.getByLabelText('Domain')).toHaveValue('draft.example.org');
+		expect(screen.getByLabelText('CPU')).toHaveValue(2);
+		await fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+		expect(screen.getByLabelText('Domain')).toHaveValue('new.example.org');
+	});
+
+	it('retains failed fields, updates cached challenge order and retries only unsaved changes', async () => {
+		const removeQueries = vi.spyOn(QueryClient.prototype, 'removeQueries');
+		const fixed = { key: 'chall-fixed-order', name: 'Fixed order', type: 'bool', value: 'false' };
+		const subject = { key: 'email-subject', name: 'Subject', category: 'email', value: 'Verify' };
+		getConfigsMock.mockResolvedValueOnce([fixed, subject]).mockResolvedValueOnce([
+			{ ...fixed, value: 'true' },
+			{ ...subject, value: 'Join' }
+		]);
+		updateConfigsMock.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('Try later'));
+		render(Page);
+		await fireEvent.click(await screen.findByRole('checkbox', { name: 'Fixed order' }));
+		await fireEvent.click(screen.getByRole('button', { name: /Email/ }));
+		await fireEvent.input(screen.getByLabelText('Subject'), { target: { value: 'Join' } });
+		const save = screen.getByRole('button', { name: 'Save changes' });
+		await fireEvent.click(save);
+		expect(await screen.findByRole('alert')).toHaveTextContent('Try later');
+		expect(screen.getByLabelText('Subject')).toHaveValue('Join');
+		expect(removeQueries).toHaveBeenCalledWith({ queryKey: ['challenges'], type: 'inactive' });
+		expect(loadUser).toHaveBeenCalledTimes(1);
+		expect(showSuccessMock).not.toHaveBeenCalled();
+		expect(showErrorMock).toHaveBeenCalledTimes(1);
+		await fireEvent.click(save);
+		expect(updateConfigsMock.mock.calls).toEqual([
+			[{ key: fixed.key, value: 'true' }],
+			[{ key: subject.key, value: 'Join' }],
+			[{ key: subject.key, value: 'Join' }]
+		]);
+		expect(getConfigsMock).toHaveBeenCalledTimes(2);
+		expect(screen.getByRole('button', { name: /Email/ })).toHaveAttribute('aria-pressed', 'true');
+		expect(screen.queryByRole('alert')).toBeNull();
+		expect(save).toBeDisabled();
 	});
 
 	it('preserves the config and category order returned by the backend', async () => {
@@ -178,6 +398,29 @@ describe('Admin configs page', () => {
 		);
 		expect(showSuccessMock).toHaveBeenCalled();
 		expect(showErrorMock).not.toHaveBeenCalled();
+	});
+
+	it('keeps the existing local time when changing only the event day', async () => {
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date(2026, 3, 10, 11, 5));
+		getConfigsMock.mockResolvedValue([
+			{
+				key: 'start-time',
+				type: 'date',
+				name: 'Start Time',
+				value: new Date(2026, 3, 14, 17, 35).toISOString()
+			}
+		]);
+		render(Page);
+		await fireEvent.click(await screen.findByRole('button', { name: /Start Time/ }));
+		expect(screen.getByLabelText('Hour')).toHaveValue('17');
+		expect(screen.getByLabelText('Minute')).toHaveValue('35');
+		await fireEvent.click(getCalendarDay('21'));
+		await fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+		expect(updateConfigsMock).toHaveBeenCalledWith({
+			key: 'start-time',
+			value: new Date(2026, 3, 21, 17, 35).toISOString()
+		});
 	});
 
 	it('refreshes configs when clicking the refresh button', async () => {

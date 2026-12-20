@@ -4,10 +4,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '../../../../render';
 import Page from '../../../../../../src/routes/admin/challenges/[id]/edit/+page.svelte';
 import { getCategories } from '$lib/categories';
-import { updateChallenge } from '$lib/challenges';
-import { goto } from '$app/navigation';
+import { deleteAttachments, updateChallenge, uploadAttachments } from '$lib/challenges';
+import { createFlags, deleteFlags } from '$lib/flags';
+import { beforeNavigate, goto } from '$app/navigation';
 
 vi.mock('$app/navigation', () => ({
+	beforeNavigate: vi.fn(),
 	goto: vi.fn()
 }));
 
@@ -36,9 +38,133 @@ vi.mock('$lib/categories', () => ({
 }));
 
 describe('Admin Challenge Edit Page', () => {
+	const base = {
+		id: 42,
+		name: 'Paper Planes',
+		category: 'Web',
+		description: '',
+		tags: [],
+		authors: [],
+		points: 500,
+		score_type: 'Static',
+		instance: false
+	};
+
 	beforeEach(() => {
 		vi.clearAllMocks();
 		vi.mocked(getCategories).mockResolvedValue(['Web']);
+	});
+
+	it('preserves zero points when editing and warns only about unsaved changes', async () => {
+		const user = userEvent.setup();
+		renderWithProviders(Page, { data: { challenge: { ...base, max_points: 0 } } });
+		const guard = vi.mocked(beforeNavigate).mock.calls[0][0];
+		const cancel = vi.fn();
+		const navigation = {
+			cancel,
+			from: null,
+			to: null,
+			willUnload: false,
+			complete: Promise.resolve()
+		};
+		const prompt = vi.spyOn(window, 'confirm').mockReturnValue(false);
+		try {
+			guard({ ...navigation, type: 'goto' });
+			expect(prompt).not.toHaveBeenCalled();
+			expect(screen.getByLabelText(/initial points/i)).toHaveValue(0);
+			await user.type(screen.getByLabelText(/challenge name/i), ' updated');
+			guard({ ...navigation, type: 'goto' });
+			guard({ ...navigation, type: 'leave', willUnload: true });
+			expect(cancel).toHaveBeenCalledTimes(2);
+			expect(prompt).toHaveBeenCalledTimes(1);
+			await user.click(screen.getByRole('button', { name: 'Update challenge' }));
+			expect(updateChallenge).toHaveBeenCalledWith(expect.objectContaining({ max_points: 0 }));
+			guard({ ...navigation, type: 'goto' });
+			expect(cancel).toHaveBeenCalledTimes(2);
+		} finally {
+			prompt.mockRestore();
+		}
+	});
+
+	it('blocks duplicate flags and retries only the failed flag in a batch', async () => {
+		const user = userEvent.setup();
+		const first = crypto.randomUUID();
+		const second = crypto.randomUUID();
+		vi.mocked(createFlags)
+			.mockResolvedValueOnce([])
+			.mockRejectedValueOnce(new Error('Unavailable'));
+		renderWithProviders(Page, { data: { challenge: base } });
+		await user.click(screen.getByRole('button', { name: 'Flags' }));
+		await user.type(screen.getByLabelText('Flag 1'), first);
+		await user.click(screen.getByRole('button', { name: 'Add flag' }));
+		const duplicate = screen.getByLabelText('Flag 2');
+		await user.type(duplicate, first + ' ');
+		const save = screen.getByRole('button', { name: 'Update challenge' });
+		await user.click(save);
+		expect(duplicate).toHaveFocus();
+		expect(updateChallenge).not.toHaveBeenCalled();
+		await user.clear(duplicate);
+		await user.type(duplicate, second);
+		await user.click(save);
+		expect(goto).not.toHaveBeenCalled();
+		await user.click(save);
+		expect(updateChallenge).toHaveBeenCalledTimes(1);
+		expect(vi.mocked(createFlags).mock.calls.map(([flags]) => flags[0].flag)).toEqual([
+			first,
+			second,
+			second
+		]);
+		expect(goto).toHaveBeenCalledWith('/admin/challenges');
+	});
+
+	it('keeps unsaved metadata when removing an existing attachment after confirmation', async () => {
+		const user = userEvent.setup();
+		renderWithProviders(Page, {
+			data: { challenge: { ...base, attachments: ['/files/notes.txt'] } }
+		});
+		await user.type(screen.getByLabelText(/challenge name/i), ' revised');
+		await user.click(screen.getByRole('button', { name: 'Attachments' }));
+		await user.click(screen.getByRole('button', { name: 'Delete attachment notes.txt' }));
+		expect(await screen.findByRole('dialog')).toHaveTextContent('notes.txt');
+		expect(deleteAttachments).not.toHaveBeenCalled();
+		await user.click(screen.getByRole('button', { name: 'Delete attachment' }));
+		expect(deleteAttachments).toHaveBeenCalledWith(42, ['notes.txt']);
+		expect(updateChallenge).not.toHaveBeenCalled();
+		await waitFor(() => expect(document.body.style.pointerEvents).not.toBe('none'));
+		expect(screen.queryByText('notes.txt')).not.toBeInTheDocument();
+		await user.click(screen.getByRole('button', { name: 'Metadata' }));
+		expect(screen.getByLabelText(/challenge name/i)).toHaveValue('Paper Planes revised');
+		expect(getCategories).toHaveBeenCalledTimes(1);
+	});
+
+	it('retries an attachment upload without resubmitting successful flag changes', async () => {
+		const user = userEvent.setup();
+		const flag = crypto.randomUUID();
+		vi.mocked(uploadAttachments)
+			.mockRejectedValueOnce(new Error('Upload failed'))
+			.mockResolvedValueOnce(undefined);
+		renderWithProviders(Page, {
+			data: { challenge: { ...base, flags: [{ flag, regex: false }] } }
+		});
+		await user.click(screen.getByRole('button', { name: 'Flags' }));
+		await user.click(screen.getByRole('checkbox', { name: /Regex/ }));
+		await user.click(screen.getByRole('button', { name: 'Attachments' }));
+		const attachment = new File(['notes'], 'notes.txt', { type: 'text/plain' });
+		await user.upload(screen.getByLabelText('Upload attachments'), attachment);
+		const submit = screen.getByRole('button', { name: 'Update challenge' });
+		await user.click(submit);
+		expect(deleteFlags).toHaveBeenCalledWith([{ flag, regex: false }], 42);
+		expect(createFlags).toHaveBeenCalledWith([{ flag, regex: true }], 42);
+		expect(goto).not.toHaveBeenCalled();
+		expect(screen.getByText('notes.txt')).toBeVisible();
+		await user.click(submit);
+		expect(uploadAttachments).toHaveBeenCalledTimes(2);
+		const data = vi.mocked(uploadAttachments).mock.calls[1][0];
+		expect(data.get('chall_id')).toBe('42');
+		expect(data.get('attachments')).toHaveProperty('name', 'notes.txt');
+		expect(deleteFlags).toHaveBeenCalledTimes(1);
+		expect(createFlags).toHaveBeenCalledTimes(1);
+		expect(goto).toHaveBeenCalledWith('/admin/challenges');
 	});
 
 	it('loads deployment fields from the flat challenge response', async () => {

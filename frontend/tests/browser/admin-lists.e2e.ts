@@ -1,0 +1,275 @@
+import { randomUUID } from 'node:crypto';
+import { expect, test } from '@playwright/test';
+import { expectLayoutFits, settingsStyles } from './admin-appearance';
+
+const admin = { id: 5, team_id: 7, name: 'Luna', role: 'Admin', user_mode: false };
+const team = { id: 7, name: 'Paper Lantern Society', country: 'ITA' };
+const user = { id: 9, name: 'River', role: 'Player', email: 'river@example.org' };
+const activity = {
+	team_id: team.id,
+	team_name: team.name,
+	chall_id: 11,
+	chall_name: 'Paper Planes'
+};
+const instance = {
+	...activity,
+	docker_id: randomUUID().repeat(2),
+	host: 'instance.example.org',
+	port: 0,
+	conn_type: 'TCP',
+	expires_at: null
+};
+const submission = {
+	...activity,
+	id: 51,
+	user_id: user.id,
+	user_name: user.name,
+	flag: randomUUID().repeat(5),
+	status: 'Correct',
+	first_blood: true,
+	timestamp: new Date().toISOString()
+};
+
+test.beforeEach(async ({ page }) => {
+	const responses: Record<string, unknown> = {
+		'/info': admin,
+		'/configs': [{ key: 'allow-register', name: 'Allow Register', value: 'true', type: 'bool' }],
+		'/teams': { total: 1, teams: [team] },
+		'/users': { total: 1, users: [user] },
+		'/instances': [instance],
+		'/submissions': { total: 1, submissions: [submission] }
+	};
+	await page.route('**/api/**', (route) => {
+		const key = new URL(route.request().url()).pathname.slice(4);
+		expect(route.request().method()).toBe('GET');
+		expect(responses).toHaveProperty(key);
+		return route.fulfill({ json: responses[key] });
+	});
+});
+
+test.afterEach(async ({ page }) => {
+	expect(await page.pageErrors()).toEqual([]);
+});
+
+test('only mounts the lists for admins and hides teams in solo mode', async ({ page }) => {
+	let solo = false;
+	const requests: string[] = [];
+	await page.route('**/api/**', (route) => {
+		const endpoint = new URL(route.request().url()).pathname;
+		if (endpoint === '/api/info') {
+			return route.fulfill({
+				json: { ...admin, role: solo ? 'Admin' : 'Author', user_mode: solo }
+			});
+		}
+		requests.push(endpoint);
+		return route.fallback();
+	});
+	for (const section of ['users', 'teams', 'instances', 'submissions']) {
+		await page.goto('/admin/' + section);
+		await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+	}
+	solo = true;
+	await page.goto('/admin/teams');
+	await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+	expect(requests).toEqual([]);
+});
+
+test('admin lists match the configuration colors, heading, preview and panels in both themes', async ({
+	page
+}) => {
+	for (const width of [320, 390, 840, 1440]) {
+		await page.setViewportSize({ width, height: 900 });
+		await page.emulateMedia({ colorScheme: width === 320 || width === 1440 ? 'dark' : 'light' });
+		await page.goto('/admin/configs');
+		await expect(page.getByText('Registration open')).toBeVisible();
+		const expected = await settingsStyles(page);
+		for (const section of ['users', 'teams', 'instances', 'submissions']) {
+			await page.goto('/admin/' + section);
+			await expect(page.locator('tbody')).toContainText(
+				section === 'users' ? user.name : team.name
+			);
+			expect(await settingsStyles(page)).toEqual(expected);
+			await expectLayoutFits(page);
+			if (section === 'submissions' || section === 'instances') {
+				await page
+					.getByRole('button', {
+						name: section === 'submissions' ? 'Expand flag' : 'Expand Docker ID'
+					})
+					.click();
+				expect(
+					await page
+						.locator('tbody code')
+						.first()
+						.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)
+				).toBe(true);
+				await expectLayoutFits(page);
+			} else {
+				const input = page.getByRole('searchbox');
+				await expect(input).toBeVisible();
+				expect(
+					await input.evaluate((element: HTMLInputElement) => {
+						const style = getComputedStyle(element);
+						const ctx = document.createElement('canvas').getContext('2d')!;
+						ctx.font = style.font;
+						return (
+							ctx.measureText(element.placeholder).width <=
+							element.getBoundingClientRect().width -
+								parseFloat(style.paddingLeft) -
+								parseFloat(style.paddingRight) -
+								parseFloat(style.borderLeftWidth) -
+								parseFloat(style.borderRightWidth)
+						);
+					})
+				).toBe(true);
+			}
+		}
+	}
+});
+
+test('team search restores the current page and closes the join password after a reset', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 320, height: 640 });
+	const password = randomUUID();
+	const updates: unknown[] = [];
+	let finishReset!: () => void;
+	const response = new Promise<void>((resolve) => (finishReset = resolve));
+	await page.route('**/api/teams?**', (route) => {
+		const offset = new URL(route.request().url()).searchParams.get('offset');
+		return route.fulfill({
+			json: { total: 21, teams: offset === '20' ? [team] : [{ id: 1, name: 'Byte Club' }] }
+		});
+	});
+	await page.route('**/api/teams/search?**', (route) => {
+		expect(new URL(route.request().url()).searchParams.get('email')).toBe(user.email);
+		const match = { ...team, name: 'Team Moon', id: 22 };
+		return route.fulfill({ json: [match, match] });
+	});
+	await page.route('**/api/teams/password', async (route) => {
+		updates.push(route.request().postDataJSON());
+		await response;
+		return route.fulfill({ json: { new_password: password } });
+	});
+	await page.goto('/admin/teams');
+	await page.getByRole('button', { name: 'Go to next page' }).click();
+	await expect(page.getByText(team.name)).toBeVisible();
+	await page.getByRole('button', { name: 'Email', exact: true }).click();
+	const query = page.getByRole('searchbox', { name: 'Search teams by email' });
+	await query.fill(user.email);
+	await query.press('Enter');
+	await expect(page.getByText('Team Moon')).toBeVisible();
+	await expect(page.getByText('1 team', { exact: true })).toBeVisible();
+	await expect(page.getByText('Page 2 of 2')).toHaveCount(0);
+	const reset = page.getByRole('button', { name: 'Reset', exact: true });
+	await reset.click();
+	const dialog = page.getByRole('dialog');
+	const generate = dialog.getByRole('button', { name: 'Generate password' });
+	await generate.click();
+	await expect(generate).toBeDisabled();
+	await page.keyboard.press('Escape');
+	await expect(dialog).toBeVisible();
+	finishReset();
+	await expect(dialog.getByText(password)).toBeVisible();
+	expect(updates).toEqual([{ team_id: 22 }]);
+	await expectLayoutFits(page);
+	await dialog.getByRole('button', { name: 'Close' }).click();
+	await expect(page.getByText(password)).toHaveCount(0);
+	await expect(reset).toBeFocused();
+	await page.getByRole('button', { name: 'Clear search' }).click();
+	await expect(page.getByText('Page 2 of 2')).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Profile', exact: true })).toHaveAttribute(
+		'href',
+		'/team/7'
+	);
+	await expectLayoutFits(page);
+});
+
+test('solo account actions use the search result user ID and preserve the public profile link', async ({
+	page
+}) => {
+	const changes: unknown[] = [];
+	await page.route('**/api/info', (route) =>
+		route.fulfill({ json: { ...admin, user_mode: true } })
+	);
+	await page.route('**/api/teams/search?**', (route) =>
+		route.fulfill({ json: [{ ...team, user_id: user.id, role: 'Player' }] })
+	);
+	await page.route('**/api/users/{password,role}', (route) => {
+		changes.push(route.request().postDataJSON());
+		return route.fulfill({ json: {} });
+	});
+	await page.goto('/admin/users');
+	const role = page.getByLabel('Role for ' + team.name);
+	await expect(role).toBeDisabled();
+	await expect(page.getByRole('button', { name: 'Reset' })).toHaveCount(0);
+	const query = page.getByRole('searchbox');
+	await query.fill(team.name);
+	await query.press('Enter');
+	await expect(role).toBeEnabled();
+	await expect(page.getByRole('link', { name: 'Profile', exact: true })).toHaveAttribute(
+		'href',
+		'/account/7'
+	);
+	await role.click();
+	await page.getByRole('option', { name: 'Author' }).click();
+	await expect(role).toHaveText('Author');
+	const reset = page.getByRole('button', { name: 'Reset', exact: true });
+	await reset.click();
+	const password = randomUUID();
+	await page.getByLabel('New password', { exact: true }).fill(password);
+	await page.getByRole('button', { name: 'Update password' }).click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	expect(changes).toEqual([
+		{ user_id: user.id, new_role: 'Author' },
+		{ user_id: user.id, new_password: password }
+	]);
+	await query.press('Escape');
+	await expect(role).toHaveText('Author');
+	await expect(role).toBeDisabled();
+});
+
+test('instance stops and submission deletions require explicit confirmation', async ({ page }) => {
+	await page.setViewportSize({ width: 320, height: 640 });
+	const changes: unknown[] = [];
+	await page.route('**/api/instances', (route) => {
+		if (route.request().method() === 'DELETE') {
+			changes.push(route.request().postDataJSON());
+			return route.fulfill({ status: 204 });
+		}
+		return route.fulfill({ json: changes.length ? [] : [instance] });
+	});
+	await page.route('**/api/submissions**', (route) => {
+		if (route.request().method() === 'DELETE') {
+			changes.push(route.request().postDataJSON());
+			return route.fulfill({ status: 204 });
+		}
+		const offset = new URL(route.request().url()).searchParams.get('offset');
+		const rows =
+			offset === '50' ? (changes.length === 2 ? [] : [submission]) : [{ ...submission, id: 1 }];
+		return route.fulfill({ json: { total: changes.length === 2 ? 50 : 51, submissions: rows } });
+	});
+	await page.goto('/admin/instances');
+	await expect(page.getByText('ncat --ssl instance.example.org 443')).toBeVisible();
+	const stop = page.getByRole('button', { name: /Stop instance for/ });
+	const dialog = page.getByRole('dialog');
+	await stop.click();
+	await expect(dialog).toContainText(team.name);
+	await page.keyboard.press('Escape');
+	await expect(dialog).toHaveCount(0);
+	expect(changes).toEqual([]);
+	await stop.click();
+	await dialog.getByRole('button', { name: 'Stop instance' }).click();
+	await expect(page.getByText('No active instances found.')).toBeVisible();
+	expect(changes).toEqual([{ team_id: team.id, chall_id: activity.chall_id }]);
+	await page.goto('/admin/submissions');
+	await page.getByRole('button', { name: 'Go to next page' }).click();
+	await page.getByRole('button', { name: 'Delete submission 51' }).click();
+	await expect(dialog).toContainText('#51');
+	expect(changes).toHaveLength(1);
+	await dialog.getByRole('button', { name: 'Delete submission' }).click();
+	await expect(
+		page.getByRole('button', { name: 'Delete submission 1', exact: true })
+	).toBeVisible();
+	expect(changes[1]).toEqual({ sub_id: 51 });
+	await expect(page.getByRole('button', { name: 'Go to next page' })).toHaveCount(0);
+});

@@ -162,6 +162,21 @@ describe('Admin Challenges Page', () => {
 		expect(screen.getByText('Players see this order')).toBeInTheDocument();
 	});
 
+	it('leaves automatic order selected if saving the new setting fails', async () => {
+		const user = userEvent.setup();
+		vi.mocked(updateConfigs).mockRejectedValueOnce(new Error('Unavailable'));
+		renderWithProviders(Page);
+		const checkbox = await screen.findByRole('checkbox', { name: /disable automatic sorting/i });
+		await waitFor(() => expect(checkbox).toBeEnabled());
+		await user.click(checkbox);
+		expect(updateConfigs).toHaveBeenCalledTimes(1);
+		expect(checkbox).not.toBeChecked();
+		expect(screen.getByText('Players see challenges sorted by points')).toBeVisible();
+		await user.click(checkbox);
+		expect(checkbox).toBeChecked();
+		expect(screen.getByText('Players see this order')).toBeVisible();
+	});
+
 	it('keeps the list usable and retries an unavailable ordering setting on refresh', async () => {
 		vi.mocked(getConfigs)
 			.mockRejectedValueOnce(new Error('Unavailable'))
@@ -215,43 +230,68 @@ describe('Admin Challenges Page', () => {
 		const visibleBtn = screen.getByRole('button', { name: /visible\. click to hide web chall 1/i });
 		const hiddenBtn = screen.getByRole('button', { name: /hidden\. click to show web chall 2/i });
 		expect(visibleBtn).toBeInTheDocument();
-		expect(visibleBtn.querySelector('svg')).toHaveClass('text-green-500');
+		expect(visibleBtn.querySelector('svg')).toHaveClass('text-teal-700', 'dark:text-teal-400');
 		expect(hiddenBtn).toBeInTheDocument();
-		expect(hiddenBtn.querySelector('svg')).toHaveClass('text-amber-500');
+		expect(hiddenBtn.querySelector('svg')).toHaveClass('text-amber-700', 'dark:text-amber-400');
 	});
 
-	it('toggles challenge visibility on eye button click after browser confirm', async () => {
-		const confirmSpy = vi.spyOn(window, 'confirm');
-		vi.mocked(getChallenges).mockResolvedValue([
-			{
-				id: 1,
-				name: 'Web Chall 1',
-				category: 'Web',
-				points: 100,
-				solves: 0,
-				hidden: false
-			}
-		] as any);
-
+	it('asks for confirmation before hiding a challenge, including a cancel path', async () => {
+		const user = userEvent.setup();
 		renderWithProviders(Page);
-
-		const hideBtn = await screen.findByRole('button', {
+		const hide = await screen.findByRole('button', {
 			name: /visible\. click to hide web chall 1/i
 		});
-		expect(hideBtn).toBeInTheDocument();
-
-		// Case 1: Admin cancels confirm
-		confirmSpy.mockReturnValueOnce(false);
-		await userEvent.click(hideBtn);
-		expect(confirmSpy).toHaveBeenCalledWith('Are you sure you want to hide "Web Chall 1"?');
+		await user.click(hide);
+		expect(await screen.findByRole('dialog')).toHaveTextContent('Web Chall 1');
+		await user.click(screen.getByRole('button', { name: 'Cancel' }));
 		expect(toggleChallengesHidden).not.toHaveBeenCalled();
-
-		// Case 2: Admin accepts confirm
-		confirmSpy.mockReturnValueOnce(true);
-		await userEvent.click(hideBtn);
-		expect(confirmSpy).toHaveBeenCalledWith('Are you sure you want to hide "Web Chall 1"?');
+		await waitFor(() => expect(document.body.style.pointerEvents).not.toBe('none'));
+		await user.click(hide);
+		await user.click(await screen.findByRole('button', { name: 'Hide' }));
 		expect(toggleChallengesHidden).toHaveBeenCalledWith([1]);
+		await waitFor(() => expect(document.body.style.overflow).not.toBe('hidden'));
+	});
 
-		confirmSpy.mockRestore();
+	it('lets authors manage challenges without requesting the admin-only setting', async () => {
+		authState.user = { role: 'Author' };
+		renderWithProviders(Page);
+		expect(await screen.findByRole('button', { name: 'Edit Web Chall 1' })).toBeEnabled();
+		expect(screen.queryByRole('checkbox', { name: /automatic sorting/ })).not.toBeInTheDocument();
+		expect(getConfigs).not.toHaveBeenCalled();
+	});
+
+	it('preserves selected challenges on failure and clears them after a successful bulk update', async () => {
+		const user = userEvent.setup();
+		vi.mocked(toggleChallengesHidden).mockRejectedValueOnce(new Error('Unavailable'));
+		renderWithProviders(Page);
+		const web = await screen.findByRole('checkbox', { name: 'Select Web Chall 1' });
+		const crypto = screen.getByRole('checkbox', { name: 'Select Crypto Chall 1' });
+		await user.click(web);
+		await user.click(crypto);
+		const toggle = screen.getByRole('button', { name: 'Toggle hidden (2)' });
+		await user.click(toggle);
+		expect(toggleChallengesHidden).toHaveBeenCalledWith([1, 2]);
+		expect(web).toBeChecked();
+		expect(crypto).toBeChecked();
+		await user.click(toggle);
+		expect(toggleChallengesHidden).toHaveBeenCalledTimes(2);
+		expect(web).not.toBeChecked();
+		expect(crypto).not.toBeChecked();
+		expect(toggle).not.toBeInTheDocument();
+	});
+
+	it('removes a deleted challenge even if the follow-up read fails', async () => {
+		const user = userEvent.setup();
+		renderWithProviders(Page);
+		await user.click(await screen.findByRole('button', { name: 'Delete Web Chall 1' }));
+		expect(await screen.findByRole('dialog')).toHaveTextContent('Web Chall 1');
+		expect(deleteChallenge).not.toHaveBeenCalled();
+		vi.mocked(getChallenges).mockRejectedValueOnce(new Error('Unavailable'));
+		await user.click(screen.getByRole('button', { name: 'Delete' }));
+		expect(deleteChallenge).toHaveBeenCalledWith(1);
+		expect(await screen.findByRole('alert')).toHaveTextContent('Unavailable');
+		expect(screen.queryByText('Web Chall 1')).not.toBeInTheDocument();
+		expect(screen.getByText('Crypto Chall 1')).toBeVisible();
+		await waitFor(() => expect(document.body.style.overflow).not.toBe('hidden'));
 	});
 });

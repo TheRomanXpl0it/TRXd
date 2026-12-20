@@ -32,6 +32,7 @@
 	let requested = $state(false);
 	let fromLink = $state(false);
 	let busy = $state(false);
+	let registered = $state(false);
 	let error = $state('');
 	let email = $state('');
 	let token = $state('');
@@ -83,7 +84,7 @@
 		error = '';
 		const address = email.trim();
 		try {
-			if (requesting) {
+			if (!registered && requesting) {
 				await requestRegistrationVerification(address);
 				savePendingSignup({ email: address });
 				email = address;
@@ -91,23 +92,33 @@
 				return;
 			}
 
-			if (finishing) {
-				await completeVerifiedRegistration(token.trim(), name.trim(), password);
-				clearPendingSignup();
-				clearVerificationTokenFromUrl();
-			} else {
-				await register(address, password, name.trim());
+			if (!registered) {
+				if (finishing) {
+					await completeVerifiedRegistration(token.trim(), name.trim(), password);
+					clearPendingSignup();
+					clearVerificationTokenFromUrl();
+				} else {
+					await register(address, password, name.trim());
+				}
+				registered = true;
+				token = password = confirm = '';
+				queryClient.clear();
 			}
 
 			await loadUser();
-			queryClient.clear();
+			if (!authState.user) {
+				toast.success('Account created. Please sign in.');
+				await goto(links.signIn);
+				return;
+			}
 			toast.success(finishing ? 'Email verified. Welcome aboard!' : 'Welcome aboard!');
 			await goto(
 				links.redirect ?? (authState.userMode || authState.user?.team_id ? '/challenges' : '/team')
 			);
 		} catch (cause) {
-			error =
-				cause instanceof Error && cause.message
+			error = registered
+				? 'Account created, but your profile could not be loaded. Please retry.'
+				: cause instanceof Error && cause.message
 					? cause.message
 					: 'Could not sign up. Please try again.';
 			if (fromLink) fromLink = false;
@@ -133,7 +144,7 @@
 	dense={!requesting}
 >
 	{#snippet intro()}
-		{#if finishing}
+		{#if finishing && !registered}
 			<div class="text-sm leading-5 wrap-anywhere text-muted-foreground" role="status">
 				{#if fromLink}
 					<p class="flex items-center gap-1.5">
@@ -158,52 +169,60 @@
 	{/snippet}
 	<form onsubmit={onSubmit} oninput={() => (error = '')} aria-busy={busy}>
 		<fieldset disabled={busy} class="min-w-0 {requesting ? 'space-y-5' : 'space-y-3'}">
-			{#if finishing && !fromLink}
-				<EntryField
-					id="token"
-					label="Verification token"
-					icon={KeyRound}
-					placeholder="Paste token from email"
-					autocomplete="one-time-code"
-					bind:value={token}
-					bind:ref={tokenInput}
+			{#if registered}
+				<EntrySubmit label="Retry loading account" busyLabel="Loading account..." {busy} {error} />
+			{:else}
+				{#if finishing && !fromLink}
+					<EntryField
+						id="token"
+						label="Verification token"
+						icon={KeyRound}
+						placeholder="Paste token from email"
+						autocomplete="one-time-code"
+						bind:value={token}
+						bind:ref={tokenInput}
+					/>
+				{/if}
+				{#if !requesting}
+					<EntryField
+						id="name"
+						label="Username"
+						icon={UserRound}
+						placeholder="Choose a username"
+						autocomplete="username"
+						bind:value={name}
+					/>
+				{/if}
+				{#if !finishing}
+					<EntryField
+						id="email"
+						label="Email"
+						type="email"
+						icon={Mail}
+						placeholder="name@example.com"
+						autocomplete="email"
+						bind:value={email}
+						bind:ref={emailInput}
+					/>
+				{/if}
+				{#if !requesting}
+					<NewPasswordFields bind:password bind:confirm />
+				{/if}
+				<EntrySubmit
+					label={requesting
+						? 'Send verification email'
+						: finishing
+							? 'Complete sign up'
+							: 'Sign up'}
+					busyLabel={requesting ? 'Sending email...' : 'Creating account...'}
+					{busy}
+					{error}
 				/>
-			{/if}
-			{#if !requesting}
-				<EntryField
-					id="name"
-					label="Username"
-					icon={UserRound}
-					placeholder="Choose a username"
-					autocomplete="username"
-					bind:value={name}
-				/>
-			{/if}
-			{#if !finishing}
-				<EntryField
-					id="email"
-					label="Email"
-					type="email"
-					icon={Mail}
-					placeholder="name@example.com"
-					autocomplete="email"
-					bind:value={email}
-					bind:ref={emailInput}
-				/>
-			{/if}
-			{#if !requesting}
-				<NewPasswordFields bind:password bind:confirm />
-			{/if}
-			<EntrySubmit
-				label={requesting ? 'Send verification email' : finishing ? 'Complete sign up' : 'Sign up'}
-				busyLabel={requesting ? 'Sending email...' : 'Creating account...'}
-				{busy}
-				{error}
-			/>
-			{#if requesting}
-				<a href={links.verify} class="block text-center text-sm font-medium hover:underline">
-					I already have a token
-				</a>
+				{#if requesting}
+					<a href={links.verify} class="block text-center text-sm font-medium hover:underline">
+						I already have a token
+					</a>
+				{/if}
 			{/if}
 		</fieldset>
 	</form>

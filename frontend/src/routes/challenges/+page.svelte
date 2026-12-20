@@ -9,28 +9,36 @@
 		updateChallengeOrder
 	} from '$lib/challenges';
 	import { authState, loadUser } from '$lib/stores/auth';
-	import { untrack } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { ChallengeReorder, getFixedChallengeOrder } from '$lib/utils/challenge-order.svelte';
 	import { showSuccess, showError } from '$lib/utils/toast';
 
 	import ChallengeFilters from '$lib/components/challenges/ChallengeFilters.svelte';
+	import ChallengeHeader from '$lib/components/challenges/ChallengeHeader.svelte';
+	import CategoryHeading from '$lib/components/challenges/CategoryHeading.svelte';
+	import ChallengeBookmark from '$lib/components/challenges/ChallengeBookmark.svelte';
 	import ChallengeCard from '$lib/components/challenges/ChallengeCard.svelte';
 	import ChallengeModal from '$lib/components/challenges/ChallengeModal.svelte';
 	import WaitingPage from '$lib/components/challenges/WaitingPage.svelte';
-	import { Users, ChevronDown, Ellipsis } from '@lucide/svelte';
+	import { Users, Ellipsis, Bookmark, SearchX } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import ErrorMessage from '$lib/components/ui/error-message.svelte';
 	import type { Challenge } from '$lib/types';
 
 	import { uiStore } from '$lib/stores/ui.svelte';
-	import { challengeFilter, searchableTags } from '$lib/utils/challenge-filter';
+	import {
+		challengeFilter,
+		searchableTags,
+		type ChallengeScope
+	} from '$lib/utils/challenge-filter';
+	import { challengeBookmarks } from '$lib/utils/challenge-bookmarks';
 	import { siteContent } from '$lib/site-content';
 
-	const cardGrid = 'grid grid-cols-1 gap-4 pt-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4';
+	const cardGrid =
+		'grid grid-cols-1 gap-3 pt-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4';
 
-	// 1. Basic Auth Deriveds
 	const isAdmin = $derived(authState.user?.role === 'Admin' || authState.user?.role === 'Author');
 	const isFullAdmin = $derived(authState.user?.role === 'Admin');
 	let fixedOrderEnabled = $state(false);
@@ -49,9 +57,7 @@
 		};
 	});
 	let selectedId = $state<number | null>(null);
-	let countdownEnds: Record<string, number> = $state({});
 	let now = $state(Date.now());
-	const lastSyncedTimeouts: Record<string, number> = {};
 
 	const upcoming = $derived.by(() => {
 		if (!authState.ready || !authState.startTime) return false;
@@ -59,24 +65,30 @@
 	});
 	const ended = $derived.by(() => {
 		if (!authState.ready || !authState.endTime) return false;
-		return new Date(authState.endTime).getTime() < now;
+		return new Date(authState.endTime).getTime() <= now;
 	});
 	const submissionsClosed = $derived(ended && !isAdmin);
 	const isMissingTeam = $derived(
 		authState.ready && authState.user && !authState.userMode && !authState.user?.team_id && !isAdmin
 	);
+	const teamLink = $derived(
+		$page.url?.search
+			? '/team?redirect=' + encodeURIComponent('/challenges' + $page.url.search)
+			: '/team'
+	);
 
 	let search = $state('');
+	let scope = $state<ChallengeScope>('all');
+	const bookmarks = $derived(challengeBookmarks(authState.user?.id, authState.startTime));
 	let filterTags = $state<string[]>([]);
 	let showHidden = $state(true);
 	let openModal = $state(false);
 
-	// 3. Data Fetching
 	const challengesQuery = createQuery(() => ({
 		queryKey: ['challenges'],
 		queryFn: getChallenges,
 		enabled: authState.ready && !!authState.user && !isMissingTeam && (!upcoming || isAdmin),
-		refetchInterval: 30000
+		refetchInterval: ended ? false : 60_000
 	}));
 
 	const challenges = $derived((challengesQuery.data as Challenge[]) ?? ([] as Challenge[]));
@@ -85,61 +97,46 @@
 	);
 	const loading = $derived(challengesQuery.isLoading);
 	const error = $derived(challengesQuery.error?.message);
-	const allTags = $derived(
-		Array.from(new Set(challenges.flatMap((c) => searchableTags(c, isAdmin)))).sort((a, b) =>
-			a.localeCompare(b)
-		)
-	);
+	const countdownEnds = $derived.by(() => {
+		const deadlines: Record<number, number> = {};
+		for (const { id, instanceExpiresAt } of challenges) {
+			if (instanceExpiresAt) deadlines[id] = instanceExpiresAt;
+		}
+		return deadlines;
+	});
 
+	// The clock may have been idle before the first instance was created.
 	$effect(() => {
-		const id = setInterval(() => {
-			now = Date.now();
-		}, 1000);
-		return () => clearInterval(id);
+		if (Object.keys(countdownEnds).length) now = Date.now();
+	});
+
+	// Only tick once per second while a player has a running instance.
+	$effect(() => {
+		const deadlines = Object.values(countdownEnds).filter((time) => time > now);
+		const nextBoundary = Math.min(
+			...[authState.startTime, authState.endTime]
+				.map((date) => Date.parse(date ?? ''))
+				.filter((time) => time > now)
+		);
+		if (!deadlines.length && !Number.isFinite(nextBoundary)) return;
+		const timer = setTimeout(
+			() => {
+				now = Date.now();
+				if (deadlines.some((time) => time <= now)) {
+					void challengesQuery.refetch({ cancelRefetch: false });
+				}
+			},
+			Math.min(nextBoundary - now, deadlines.length ? 1000 : 2_147_483_647)
+		);
+		return () => clearTimeout(timer);
 	});
 
 	const countdowns = $derived.by(() => {
 		const res: Record<string, number> = {};
-		for (const id in countdownEnds) {
-			res[id] = Math.max(0, Math.floor((countdownEnds[id] - now) / 1000));
+		for (const [id, end] of Object.entries(countdownEnds)) {
+			res[id] = Math.max(0, Math.ceil((end - now) / 1000));
 		}
 		return res;
-	});
-
-	// Update countdown ends when challenges data changes
-	$effect(() => {
-		const currentChallenges = challenges;
-		untrack(() => {
-			let changed = false;
-			const nextEnds: Record<string, number> = { ...countdownEnds };
-			const seenIds = new Set<string>();
-
-			for (const c of currentChallenges) {
-				const key = String(c.id);
-				seenIds.add(key);
-				if (typeof c?.timeout === 'number' && c.timeout > 0) {
-					if (nextEnds[key] === undefined || lastSyncedTimeouts[key] !== c.timeout) {
-						nextEnds[key] = Date.now() + c.timeout * 1000;
-						lastSyncedTimeouts[key] = c.timeout;
-						changed = true;
-					}
-				} else if (nextEnds[key] !== undefined) {
-					delete nextEnds[key];
-					delete lastSyncedTimeouts[key];
-					changed = true;
-				}
-			}
-
-			for (const key of Object.keys(nextEnds)) {
-				if (!seenIds.has(key)) {
-					delete nextEnds[key];
-					delete lastSyncedTimeouts[key];
-					changed = true;
-				}
-			}
-
-			if (changed) countdownEnds = nextEnds;
-		});
 	});
 
 	// Handle errors
@@ -154,7 +151,7 @@
 		}
 		if (err.message?.toLowerCase().includes('team')) {
 			toast.error(err.message);
-			goto('/team');
+			goto(teamLink);
 		} else if (challenges.length) {
 			toast.error('Could not refresh challenges. Showing the last available list.', {
 				id: 'challenge-refresh',
@@ -164,17 +161,65 @@
 	});
 
 	let isReordering = $state(false);
-	const canDragReorder = $derived(
-		isFullAdmin && fixedOrderEnabled && !search.trim() && showHidden && filterTags.length === 0
+	const filtering = $derived(!!search.trim() || filterTags.length > 0 || scope !== 'all');
+	const canDragReorder = $derived(isFullAdmin && fixedOrderEnabled && !filtering && showHidden);
+
+	// Group first so filtering never promotes a later category above an earlier one.
+	const categories = $derived(
+		groupByCategory(challenges, isFullAdmin && fixedOrderEnabled).map(([category, entries]) => {
+			const items = isAdmin && !showHidden ? entries.filter((entry) => !entry.hidden) : entries;
+			return { category, items, solved: items.filter((item) => item.solved).length };
+		})
+	);
+	const total = $derived(categories.reduce((sum, group) => sum + group.items.length, 0));
+	const solved = $derived(categories.reduce((sum, group) => sum + group.solved, 0));
+	const allTags = $derived(
+		Array.from(new Set(challenges.flatMap((c) => searchableTags(c, isAdmin)))).sort((a, b) =>
+			a.localeCompare(b)
+		)
+	);
+	// A new search opens matching categories without overwriting saved fold preferences.
+	const results = $derived({
+		matches: challengeFilter(search, filterTags, isAdmin, scope, bookmarks.ids),
+		collapsed: new SvelteSet<string>()
+	});
+	const grouped = $derived(
+		categories
+			.map((group) => ({
+				...group,
+				items: filtering ? group.items.filter(results.matches) : group.items
+			}))
+			.filter(({ items }) => items.length)
 	);
 
-	// Group before filtering so removing a matching card cannot move its category.
-	const orderedGroups = $derived(groupByCategory(challenges, isFullAdmin && fixedOrderEnabled));
-	const grouped = $derived.by(() => {
-		const matches = challengeFilter(search, filterTags, showHidden, isAdmin);
-		return orderedGroups
-			.map(([category, items]): [string, Challenge[]] => [category, items.filter(matches)])
-			.filter(([, items]) => items.length);
+	function toggleCategory(category: string) {
+		if (!filtering) return uiStore.toggleCategory(category);
+		if (results.collapsed.has(category)) results.collapsed.delete(category);
+		else results.collapsed.add(category);
+	}
+
+	let filters = $state<ReturnType<typeof ChallengeFilters>>();
+	let board = $state<HTMLDivElement>();
+	let removedIndex = $state<number | null>(null);
+
+	function toggleSaved(id: number) {
+		if (board && scope === 'saved' && bookmarks.ids.has(id)) {
+			const cards = board.querySelectorAll<HTMLElement>('[data-challenge-card]');
+			removedIndex = Array.from(cards).findIndex(
+				(card) => card.dataset.challengeCard === String(id)
+			);
+		}
+		bookmarks.toggle(id);
+	}
+
+	// A saved card can disappear while its dialog still owns keyboard focus.
+	$effect(() => {
+		if (openModal || !board || removedIndex === null) return;
+		const buttons = board.querySelectorAll<HTMLButtonElement>('[data-bookmark]');
+		const next =
+			buttons[removedIndex] ?? buttons[removedIndex - 1] ?? board.querySelector('button');
+		removedIndex = null;
+		next?.focus();
 	});
 
 	const reorder = new ChallengeReorder(() => canDragReorder && !isReordering, saveMove);
@@ -226,25 +271,17 @@
 		if (found) openChallenge(found);
 	});
 
-	function updateCountdown(id: string | number, newCountdown: number) {
-		const key = String(id);
-		if (newCountdown <= 0) {
-			delete countdownEnds[key];
-			delete lastSyncedTimeouts[key];
-		} else {
-			countdownEnds[key] = Date.now() + newCountdown * 1000;
-			lastSyncedTimeouts[key] = newCountdown;
+	function refreshResults() {
+		challengesQuery.refetch();
+		// Revisiting a profile immediately after a solve must refresh its cached statistics.
+		for (const key of ['user', 'team', 'scoreboard', 'scoreboard-graph']) {
+			void queryClient.invalidateQueries({ queryKey: [key] });
 		}
 	}
 
-	function handleChallengeSolved() {
-		// Refetch challenges to get updated data
-		challengesQuery.refetch();
-	}
-
 	async function handleCompetitionStart() {
+		now = Date.now();
 		await loadUser(true).catch(() => {});
-		queryClient.invalidateQueries({ queryKey: ['challenges'] });
 	}
 </script>
 
@@ -253,8 +290,17 @@
 </svelte:head>
 
 {#if !isMissingTeam && (!upcoming || isAdmin)}
-	<div class="mb-6 w-full md:mb-8">
+	<div class="mb-6 space-y-4 sm:mb-7 sm:space-y-5 sm:pt-3">
+		<ChallengeHeader
+			{solved}
+			{total}
+			{loading}
+			refreshing={challengesQuery.isFetching}
+			onRefresh={() => void challengesQuery.refetch()}
+		/>
 		<ChallengeFilters
+			bind:this={filters}
+			bind:scope
 			bind:search
 			bind:filterTags
 			bind:showHidden
@@ -283,7 +329,7 @@
 		</p>
 		<div class="flex gap-4">
 			<Button
-				href="/team"
+				href={teamLink}
 				class="h-11 px-8 text-base font-semibold shadow-lg shadow-primary/20 transition-all hover:scale-105 active:scale-95"
 				>Go to Team Page</Button
 			>
@@ -292,23 +338,30 @@
 {:else if upcoming && !isAdmin}
 	<WaitingPage startTime={authState.startTime} onStart={handleCompetitionStart} />
 {:else if loading && !challenges.length}
-	<div role="status" aria-label="Loading challenges" class="space-y-8 md:space-y-10">
+	<div role="status" aria-label="Loading challenges" class="space-y-6 sm:space-y-8">
 		{#each Array(2) as _}
 			<div>
-				<div class="mb-3 flex h-5 items-center"><Skeleton class="h-3 w-24" /></div>
+				<div class="flex h-7 items-center gap-2.5">
+					<Skeleton class="size-6" /><Skeleton class="h-4 w-24" />
+					<div class="mx-1 flex-1 border-t border-border/60"></div>
+					<Skeleton class="h-3 w-16" />
+				</div>
 				<div class={cardGrid}>
 					{#each Array(4) as _, i}
 						<div
 							data-loading-card
-							class="flex h-34 flex-col rounded-[10px] border border-border/65 bg-zinc-50 p-4 shadow-sm dark:bg-zinc-900 {i ===
+							class="flex h-32 flex-col rounded-xl border border-border/75 bg-card p-3.5 shadow-sm sm:h-34 sm:p-4 {i ===
 							3
 								? 'lg:max-xl:hidden'
 								: ''}"
 						>
-							<Skeleton class="mt-1 h-5 {i % 2 ? 'w-2/3' : 'w-1/2'}" />
-							<div class="mt-3 flex gap-2">
-								<Skeleton class="h-5 w-14 rounded-full" />
-								{#if i % 2 === 0}<Skeleton class="h-5 w-10 rounded-full" />{/if}
+							<div class="mt-0.5 flex items-center justify-between">
+								<Skeleton class="h-5 {i % 2 ? 'w-2/3' : 'w-1/2'}" />
+								<Skeleton class="size-4" />
+							</div>
+							<div class="mt-2 flex gap-1.5">
+								<Skeleton class="h-5 w-14" />
+								{#if i % 2 === 0}<Skeleton class="h-5 w-10" />{/if}
 							</div>
 							<div class="mt-auto flex justify-between py-1">
 								<Skeleton class="h-3 w-12" />
@@ -327,25 +380,20 @@
 		onRetry={() => challengesQuery.refetch()}
 	/>
 {:else}
-	<div class="content-reveal space-y-8 pb-12 md:space-y-10">
-		{#each grouped as [category, items] (category)}
-			{@const isCollapsed = uiStore.isCategoryCollapsed(category)}
-			<div>
-				<h2 class="mb-3">
-					<button
-						type="button"
-						onclick={() => uiStore.toggleCategory(category)}
-						class="flex items-center gap-1.5 text-sm font-black tracking-tighter text-foreground/80 uppercase transition-colors select-none hover:text-foreground dark:text-zinc-300 dark:hover:text-white"
-						aria-expanded={!isCollapsed}
-						aria-label={`Toggle ${category} category`}
-					>
-						<ChevronDown
-							class="h-4 w-4 transition-transform duration-200 {isCollapsed ? '-rotate-90' : ''}"
-						/>
-						<span>{category}</span>
-						<span class="text-xs font-semibold opacity-60">({items.length})</span>
-					</button>
-				</h2>
+	<div bind:this={board} class="content-reveal space-y-6 pb-12 sm:space-y-8">
+		{#each grouped as { category, items, solved: solvedInCategory } (category)}
+			{@const isCollapsed = filtering
+				? results.collapsed.has(category)
+				: uiStore.isCategoryCollapsed(category)}
+			<section>
+				<CategoryHeading
+					{category}
+					{filtering}
+					count={items.length}
+					solved={solvedInCategory}
+					collapsed={isCollapsed}
+					onclick={() => toggleCategory(category)}
+				/>
 				{#if !isCollapsed}
 					<div class={cardGrid}>
 						{#each items as ch (ch.id)}
@@ -356,12 +404,12 @@
 								ch.id
 									? 'scale-[0.98] opacity-40'
 									: ''} {reorder.targetId === ch.id
-									? 'rounded-[10px] ring-2 ring-primary ring-offset-2'
+									? 'rounded-xl ring-2 ring-primary ring-offset-2'
 									: ''}"
 								ondragover={(e) => reorder.over(e, ch)}
 								ondragleave={(e) => reorder.leave(e, ch)}
 								ondrop={(e) => reorder.drop(e, ch, items)}
-								data-challenge-card
+								data-challenge-card={ch.id}
 							>
 								{#if canDragReorder}
 									<div
@@ -386,15 +434,35 @@
 									countdown={countdowns[ch.id] ?? 0}
 									onclick={() => openChallenge(ch)}
 								/>
+								<ChallengeBookmark
+									name={ch.name}
+									saved={bookmarks.ids.has(ch.id)}
+									onclick={() => toggleSaved(ch.id)}
+									class="absolute top-1.5 right-1.5 sm:top-2 sm:right-2"
+								/>
 							</div>
 						{/each}
 					</div>
 				{/if}
-			</div>
+			</section>
 		{/each}
 		{#if grouped.length === 0}
-			<div class="flex flex-col items-center justify-center py-20 text-center">
-				<p class="text-muted-foreground">No challenges found.</p>
+			<div class="flex flex-col items-center gap-3 py-16 text-center">
+				{#if scope === 'saved' && !bookmarks.ids.size}
+					<Bookmark class="size-7 text-muted-foreground" />
+					<p class="font-semibold">No saved challenges yet</p>
+					<p class="text-sm text-muted-foreground">
+						Use the bookmark on a card to save it in this browser.
+					</p>
+				{:else}
+					<SearchX class="size-7 text-muted-foreground" />
+					<p class="text-muted-foreground">No challenges found.</p>
+				{/if}
+				{#if filtering || !showHidden}
+					<Button variant="outline" size="sm" onclick={() => filters?.clearFilters()}
+						>Show all challenges</Button
+					>
+				{/if}
 			</div>
 		{/if}
 	</div>
@@ -405,8 +473,10 @@
 		challenge={selectedChallenge}
 		bind:open={openModal}
 		canEdit={isAdmin}
-		onSolved={handleChallengeSolved}
-		onCountdownUpdate={updateCountdown}
+		saved={bookmarks.ids.has(selectedChallenge.id)}
+		onbookmark={() => selectedChallenge && toggleSaved(selectedChallenge.id)}
+		onSolved={refreshResults}
+		onRepeated={refreshResults}
 		countdown={countdowns[selectedChallenge.id] ?? 0}
 		{submissionsClosed}
 	/>

@@ -1,0 +1,387 @@
+import { randomUUID } from 'node:crypto';
+import { expect, test } from '@playwright/test';
+import { expectLayoutFits, settingsStyles } from './admin-appearance';
+
+const admin = { id: 5, name: 'Luna', role: 'Admin', user_mode: false, team_id: 7 };
+const stats = {
+	total_users: 42,
+	total_players: 36,
+	total_teams: 16,
+	total_challenges: 12,
+	total_released_challenges: 10,
+	total_submissions: 205,
+	total_correct_submissions: 85
+};
+const challenge = {
+	id: 1,
+	name: 'Paper Planes',
+	category: 'Web',
+	tags: ['intro'],
+	author_tags: ['review'],
+	authors: ['Luna'],
+	points: 500,
+	solves: 10,
+	score_type: 'Dynamic',
+	hidden: false,
+	instance_type: 'Container',
+	image: 'app:latest',
+	sort_order: 1,
+	attachments: ['/files/notes.txt'],
+	envs: JSON.stringify({ MODE: 'test' })
+};
+const second = { ...challenge, id: 2, name: 'Spare Change', hidden: true, sort_order: 2 };
+const longName = 'UnusuallyLongCategoryName'.repeat(4);
+
+test.beforeEach(async ({ page }) => {
+	const responses: Record<string, unknown> = {
+		'/info': admin,
+		'/configs': [{ key: 'allow-register', name: 'Allow Register', value: 'true', type: 'bool' }],
+		'/stats': stats,
+		'/instances': [],
+		'/categories': ['Web', 'Misc', longName],
+		'/challenges': [
+			challenge,
+			second,
+			{
+				...challenge,
+				id: 3,
+				name: longName,
+				category: longName,
+				tags: [longName],
+				author_tags: [longName],
+				authors: [longName]
+			}
+		],
+		'/challenges/1': challenge
+	};
+	await page.route('**/api/**', (route) => {
+		const key = new URL(route.request().url()).pathname.slice(4);
+		expect(route.request().method()).toBe('GET');
+		expect(responses).toHaveProperty(key);
+		return route.fulfill({ json: responses[key] });
+	});
+});
+
+test.afterEach(async ({ page }) => {
+	expect(await page.pageErrors()).toEqual([]);
+});
+
+test('the editor keeps a dirty draft when navigation is cancelled', async ({ page }) => {
+	await page.goto('/admin/challenges/1/edit');
+	const name = page.getByLabel(/Challenge name/);
+	await name.fill('Paper Planes revised');
+	const cancel = page.getByRole('link', { name: 'Cancel' });
+	// Client-side navigation can prompt after the click itself has resolved.
+	async function leaveEditor(discard: boolean) {
+		const [message] = await Promise.all([
+			page.waitForEvent('dialog').then(async (dialog) => {
+				if (discard) await dialog.accept();
+				else await dialog.dismiss();
+				return dialog.message();
+			}),
+			cancel.click()
+		]);
+		expect(message).toBe('Discard unsaved challenge changes?');
+	}
+	await leaveEditor(false);
+	await expect(page).toHaveURL(/\/admin\/challenges\/1\/edit$/);
+	await expect(name).toHaveValue('Paper Planes revised');
+	await leaveEditor(true);
+	await expect(page).toHaveURL(/\/admin\/challenges$/);
+});
+
+test('the instance list reuses dashboard data until the admin requests a refresh', async ({
+	page
+}) => {
+	let requests = 0;
+	await page.route('**/api/instances', (route) => {
+		requests++;
+		return route.fulfill({ json: [] });
+	});
+	await page.goto('/admin');
+	const instances = page.getByRole('main').getByRole('link', { name: /Active instances/ });
+	await expect(instances).toContainText('Active instances');
+	await instances.click();
+	await expect(page.getByText('No active instances found.')).toBeVisible();
+	expect(requests).toBe(1);
+	await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+	await expect.poll(() => requests).toBe(2);
+});
+
+test('the dashboard drops expired instances without another download', async ({ page }) => {
+	const now = Date.UTC(2026, 3, 25);
+	await page.clock.install({ time: now });
+	let requests = 0;
+	await page.route('**/api/instances', (route) => {
+		requests++;
+		return route.fulfill({
+			json: [
+				{ expires_at: new Date(now - 5_000).toISOString() },
+				{ expires_at: new Date(now + 20_000).toISOString() },
+				{ expires_at: null }
+			]
+		});
+	});
+	await page.goto('/admin');
+	const card = page.getByRole('link', { name: /Active instance/ });
+	await expect(card.getByText('2', { exact: true })).toBeVisible();
+	await page.clock.fastForward(21_000);
+	await expect(card.getByText('1', { exact: true })).toBeVisible();
+	expect(requests).toBe(1);
+});
+
+for (const [width, theme] of [
+	[320, 'dark'],
+	[390, 'light'],
+	[840, 'light'],
+	[1440, 'dark']
+] as const) {
+	test(
+		'overview, categories, challenges and both editors match settings at ' + width + 'px',
+		async ({ page }) => {
+			await page.setViewportSize({ width, height: 820 });
+			await page.emulateMedia({ colorScheme: theme });
+			await page.goto('/admin/configs');
+			await expect(page.getByText('Registration open')).toBeVisible();
+			const expected = await settingsStyles(page);
+
+			for (const [url, content] of [
+				['/admin', '10/12'],
+				['/admin/categories', '3 categories'],
+				['/admin/challenges', '3 challenges'],
+				['/admin/challenges/create', 'New challenge'],
+				['/admin/challenges/1/edit', 'Paper Planes']
+			]) {
+				await page.goto(url);
+				await expect(page.getByText(content, { exact: true }).first()).toBeVisible();
+				const editor = url.endsWith('/create') || url.endsWith('/edit');
+				expect(await settingsStyles(page, !editor)).toEqual(
+					editor ? { ...expected, refresh: null } : expected
+				);
+				await expectLayoutFits(page);
+				if (!editor) continue;
+				await expect(
+					page.getByRole('button', {
+						name: url.endsWith('/edit') ? 'Update challenge' : 'Create challenge',
+						exact: true
+					})
+				).toBeInViewport();
+				for (const name of ['Flags', 'Deployment', 'Attachments', 'Metadata']) {
+					const tab = page.getByRole('button', { name, exact: true });
+					await tab.click();
+					await expect(tab).toHaveAttribute('aria-pressed', 'true');
+					await expectLayoutFits(page);
+				}
+			}
+		}
+	);
+}
+
+test('the mobile menu routes authors between allowed views without loading admin configuration', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 320, height: 540 });
+	const configs: string[] = [];
+	await page.route('**/api/info', (route) => route.fulfill({ json: { ...admin, role: 'Author' } }));
+	await page.route('**/api/configs', (route) => {
+		configs.push(route.request().url());
+		return route.fallback();
+	});
+	await page.goto('/admin');
+	await expect(page.getByText('10/12')).toBeVisible();
+	await expect(page.getByRole('main').getByRole('link', { name: /Instances/ })).toHaveCount(0);
+	await page.getByRole('button', { name: 'Admin navigation, Overview' }).click();
+	const menu = page.getByRole('menu');
+	await expect(menu.getByRole('menuitem')).toHaveCount(4);
+	await expect(menu.getByRole('menuitem', { name: 'Configuration' })).toHaveCount(0);
+	await menu.getByRole('menuitem', { name: 'Manage challenges' }).click();
+	await expect(
+		page.getByRole('button', { name: 'Admin navigation, Manage challenges' })
+	).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Edit Paper Planes' })).toBeVisible();
+	await expect(page.getByRole('checkbox', { name: /automatic sorting/ })).toHaveCount(0);
+	await page.getByRole('button', { name: 'Edit Paper Planes' }).click();
+	await expect(page.getByRole('heading', { name: 'Edit challenge' })).toBeVisible();
+	await expect(
+		page.getByRole('button', { name: 'Admin navigation, Manage challenges' })
+	).toBeVisible();
+	expect(configs).toEqual([]);
+});
+
+test('the mobile menu scrolls to the last admin destination on a short screen', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 375, height: 480 });
+	await page.goto('/admin');
+	await page.getByRole('button', { name: 'Admin navigation, Overview' }).click();
+	const settings = page.getByRole('menuitem', { name: 'Configuration' });
+	await settings.scrollIntoViewIfNeeded();
+	await expect(settings).toBeInViewport();
+	await settings.click();
+	await expect(page.getByText('Registration open')).toBeVisible();
+});
+
+test('category actions use the current name and wait for confirmation on a narrow screen', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 320, height: 680 });
+	const writes: string[] = [];
+	let categories: string[] = [];
+	await page.route('**/api/categories', (route) => {
+		const request = route.request();
+		const method = request.method();
+		if (method === 'GET') return route.fulfill({ json: categories });
+		writes.push(method);
+		const body = request.postDataJSON();
+		if (method === 'POST') {
+			expect(body).toEqual({ name: 'Forensics' });
+			categories = [body.name];
+		} else if (method === 'PATCH') {
+			expect(body).toEqual({ name: 'Forensics', new_name: 'Misc' });
+			categories = [body.new_name];
+		} else if (method === 'DELETE') {
+			expect(body).toEqual({ name: 'Misc' });
+			categories = [];
+		}
+		return route.fulfill({ json: {} });
+	});
+
+	await page.goto('/admin/categories');
+	await expect(page.getByText('No categories found.')).toBeVisible();
+	const name = page.getByLabel('Category name', { exact: true });
+	await name.fill('  Forensics  ');
+	await name.press('Enter');
+	await expect(page.getByText('1 category')).toBeVisible();
+	await page.getByRole('button', { name: 'Rename Forensics' }).click();
+	const dialog = page.getByRole('dialog');
+	await expect(dialog.getByRole('button', { name: 'Rename', exact: true })).toBeDisabled();
+	await dialog.getByLabel('New category name').fill(' Misc ');
+	await expectLayoutFits(page);
+	await dialog.getByRole('button', { name: 'Rename', exact: true }).click();
+	await page.getByRole('button', { name: 'Delete Misc' }).click();
+	await expect(dialog).toContainText('Misc');
+	await expectLayoutFits(page);
+	expect(writes).toEqual(['POST', 'PATCH']);
+	await dialog.getByRole('button', { name: 'Delete category' }).click();
+	await expect(page.getByText('No categories found.')).toBeVisible();
+	expect(writes).toEqual(['POST', 'PATCH', 'DELETE']);
+});
+
+test('bulk actions leave the selected row and its edit control in reach', async ({ page }) => {
+	await page.route('**/api/challenges', (route) =>
+		route.fulfill({ json: [challenge, { ...second, category: 'Misc' }] })
+	);
+	for (const height of [640, 844]) {
+		await page.setViewportSize({ width: 320, height });
+		await page.goto('/admin/challenges');
+		const edit = page.getByRole('button', { name: 'Edit Spare Change' });
+		await page.getByRole('checkbox', { name: 'Select Spare Change' }).check();
+		const bar = page.getByRole('group', { name: 'Selected challenges' });
+		await expect(bar).toBeInViewport({ ratio: 1 });
+		await expect(edit).toBeInViewport({ ratio: 1 });
+		const control = await edit.boundingBox();
+		expect(control!.y + control!.height).toBeLessThanOrEqual((await bar.boundingBox())!.y);
+		await expectLayoutFits(page);
+		await bar.getByRole('button', { name: 'Clear selection' }).click();
+		await expect(bar).toHaveCount(0);
+	}
+});
+
+test('challenge rows reorder by drag and visibility changes only after confirmation', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1440, height: 940 });
+	let cards = [challenge, second];
+	const writes: string[] = [];
+	await page.route('**/api/challenges', (route) => route.fulfill({ json: cards }));
+	await page.route('**/api/challenges/order', (route) => {
+		expect(route.request().postDataJSON()).toEqual({ chall_id: 1, new_order: 2 });
+		writes.push('order');
+		cards = [
+			{ ...second, sort_order: 1 },
+			{ ...challenge, sort_order: 2 }
+		];
+		return route.fulfill({ json: {} });
+	});
+	await page.route('**/api/challenges/hidden', (route) => {
+		expect(route.request().postDataJSON()).toEqual({ chall_ids: [1] });
+		writes.push('visibility');
+		cards[1] = { ...cards[1], hidden: true };
+		return route.fulfill({ json: {} });
+	});
+	await page.goto('/admin/challenges');
+	await page
+		.getByRole('button', { name: 'Drag to reorder Paper Planes' })
+		.dragTo(page.getByRole('row').filter({ hasText: 'Spare Change' }));
+	await expect(page.locator('tbody a')).toHaveText(['Spare Change', 'Paper Planes']);
+	const visibility = page.getByRole('button', { name: 'Visible. Click to hide Paper Planes' });
+	await visibility.click();
+	await expect(page.getByRole('dialog')).toContainText('Paper Planes');
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	expect(writes).toEqual(['order']);
+	await visibility.click();
+	await page.getByRole('button', { name: 'Hide', exact: true }).click();
+	await expect(page.getByText('0 visible · 2 hidden')).toBeVisible();
+	expect(writes).toEqual(['order', 'visibility']);
+});
+
+test('editing across all four panels preserves the draft and submits each change once', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 390, height: 760 });
+	const flag = randomUUID();
+	const calls: string[] = [];
+	await page.route('**/api/challenges', (route) => {
+		if (route.request().method() === 'GET') return route.fallback();
+		calls.push('update');
+		expect(route.request().postDataJSON()).toMatchObject({
+			chall_id: 1,
+			name: 'Revised Planes',
+			category: 'Web',
+			hidden: true,
+			max_points: 600,
+			tags: ['intro', 'tutorial'],
+			author_tags: ['review'],
+			image: 'app:latest',
+			port: 8080,
+			envs: JSON.stringify({ MODE: 'test', PORT: '8080' })
+		});
+		return route.fulfill({ json: {} });
+	});
+	await page.route('**/api/flags', (route) => {
+		calls.push('flag');
+		expect(route.request().postDataJSON()).toEqual({ chall_id: 1, flag, regex: false });
+		return route.fulfill({ json: {} });
+	});
+	await page.route('**/api/attachments', (route) => {
+		calls.push('files');
+		expect(route.request().method()).toBe('POST');
+		expect(route.request().postDataBuffer()?.toString()).toContain('example.txt');
+		return route.fulfill({ json: {} });
+	});
+	await page.goto('/admin/challenges/1/edit');
+	await page.getByLabel(/Challenge name/).fill('Revised Planes');
+	await page.getByLabel(/Initial points/).fill('600');
+	await page.getByRole('checkbox', { name: 'Hidden' }).check();
+	await page.getByLabel('Tags', { exact: true }).fill('tutorial');
+	await page.getByLabel('Tags', { exact: true }).press('Enter');
+	await page.getByRole('button', { name: 'Flags', exact: true }).click();
+	await page.getByRole('textbox', { name: 'Flag 1', exact: true }).fill(flag);
+	await page.getByRole('button', { name: 'Deployment', exact: true }).click();
+	await page.getByRole('button', { name: 'Add variable' }).click();
+	await page.getByLabel('Environment variable key 2').fill('PORT');
+	await page.getByLabel('Environment variable value 2').fill('8080');
+	await page.getByLabel('Port', { exact: true }).fill('8080');
+	await page.getByRole('button', { name: 'Attachments', exact: true }).click();
+	await page
+		.getByLabel('Upload attachments')
+		.setInputFiles({ name: 'example.txt', mimeType: 'text/plain', buffer: Buffer.from('Notes') });
+	await expect(page.getByText('example.txt')).toBeVisible();
+	await page.getByRole('button', { name: 'Metadata', exact: true }).click();
+	await expect(page.getByLabel(/Challenge name/)).toHaveValue('Revised Planes');
+	await expect(page.getByText('600 pts · Web')).toBeVisible();
+	await page.getByRole('button', { name: 'Update challenge' }).click();
+	await expect(page).toHaveURL(/\/admin\/challenges$/);
+	expect(calls).toEqual(['update', 'flag', 'files']);
+});

@@ -1,0 +1,96 @@
+import { randomUUID } from 'node:crypto';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { deleteSubmission, getSubmissions } from '$lib/challenges';
+import { authState } from '$lib/stores/auth';
+import { showError } from '$lib/utils/toast';
+import Page from '../../../../../src/routes/admin/submissions/+page.svelte';
+
+vi.mock('$lib/stores/auth', () => ({
+	authState: { user: { role: 'Admin' }, userMode: false }
+}));
+vi.mock('$lib/challenges', () => ({
+	getSubmissions: vi.fn(),
+	deleteSubmission: vi.fn()
+}));
+vi.mock('$lib/utils/toast', () => ({
+	showSuccess: vi.fn(),
+	showError: vi.fn()
+}));
+
+const submissions = (['Correct', 'Wrong', 'Invalid', 'Repeated'] as const).map((status, index) => ({
+	id: index + 10,
+	user_id: 3,
+	user_name: 'Luna',
+	team_id: 7,
+	team_name: 'Blue Team',
+	chall_id: 11,
+	chall_name: 'Paper Planes',
+	flag: randomUUID(),
+	status,
+	first_blood: index === 0,
+	timestamp: new Date().toISOString()
+}));
+
+describe('Admin submissions page', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		authState.userMode = false;
+		vi.mocked(getSubmissions).mockResolvedValue({ total: submissions.length, submissions });
+	});
+
+	it('shows distinct outcomes and expands each flag independently', async () => {
+		render(Page);
+		expect(await screen.findByText('First blood')).toBeInTheDocument();
+		expect(getSubmissions).toHaveBeenCalledExactlyOnceWith(1, 50);
+		for (const label of ['Correct', 'Incorrect', 'Invalid', 'Repeated']) {
+			expect(screen.getByText(label)).toBeInTheDocument();
+		}
+		expect(screen.getAllByRole('link', { name: 'Luna' })[0]).toHaveAttribute('href', '/account/3');
+		expect(screen.getAllByRole('link', { name: 'Blue Team' })[0]).toHaveAttribute(
+			'href',
+			'/team/7'
+		);
+		const expand = screen.getAllByRole('button', { name: 'Expand flag' });
+		await fireEvent.click(expand[0]);
+		expect(expand[0]).toHaveAttribute('aria-expanded', 'true');
+		expect(expand[1]).toHaveAttribute('aria-expanded', 'false');
+		await fireEvent.click(screen.getByRole('button', { name: 'Collapse flag' }));
+		expect(expand[0]).toHaveAttribute('aria-expanded', 'false');
+	});
+
+	it('uses the player profile in solo mode without a second user column', async () => {
+		authState.userMode = true;
+		render(Page);
+		expect((await screen.findAllByRole('link', { name: 'Blue Team' }))[0]).toHaveAttribute(
+			'href',
+			'/account/7'
+		);
+		expect(screen.getByRole('columnheader', { name: 'Player' })).toBeInTheDocument();
+		expect(screen.queryByRole('columnheader', { name: 'User' })).not.toBeInTheDocument();
+		expect(screen.queryByText('Luna')).not.toBeInTheDocument();
+	});
+
+	it('keeps the confirmation open after failure and reloads after successful deletion', async () => {
+		vi.mocked(deleteSubmission).mockRejectedValueOnce(new Error('Unable to delete'));
+		render(Page);
+		await fireEvent.click(await screen.findByRole('button', { name: 'Delete submission 10' }));
+		expect(screen.getByRole('dialog')).toHaveTextContent('Blue Team');
+		expect(deleteSubmission).not.toHaveBeenCalled();
+		const confirm = screen.getByRole('button', { name: 'Delete submission' });
+		await fireEvent.click(confirm);
+		await waitFor(() => expect(showError).toHaveBeenCalledOnce());
+		expect(confirm).toBeEnabled();
+		expect(getSubmissions).toHaveBeenCalledOnce();
+		vi.mocked(getSubmissions).mockResolvedValueOnce({
+			total: 3,
+			submissions: submissions.slice(1)
+		});
+		await fireEvent.click(confirm);
+		await waitFor(() => expect(screen.queryByText(submissions[0].flag)).not.toBeInTheDocument());
+		expect(deleteSubmission).toHaveBeenLastCalledWith(10);
+		expect(getSubmissions).toHaveBeenCalledTimes(2);
+		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+		await waitFor(() => expect(document.body.style.overflow).not.toBe('hidden'));
+	});
+});

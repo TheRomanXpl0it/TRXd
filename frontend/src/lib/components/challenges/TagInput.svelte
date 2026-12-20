@@ -57,18 +57,18 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <div
-	class="border-input ring-offset-background placeholder:text-muted-foreground shadow-xs focus-within:border-ring focus-within:ring-ring/50 focus-within:ring-[3px] flex min-h-9 w-full min-w-0 flex-wrap items-center gap-1.5 rounded-md border bg-transparent px-3 py-1.5 text-sm font-medium outline-none transition-[color,box-shadow]"
+	class="flex min-h-11 w-full min-w-0 flex-wrap items-center gap-1.5 rounded-lg border border-input bg-background/70 px-3 py-1.5 text-sm shadow-xs transition-[color,box-shadow] focus-within:border-teal-600 focus-within:ring-3 focus-within:ring-teal-600/20 dark:bg-black/25 dark:focus-within:border-teal-400 dark:focus-within:ring-teal-400/15"
 	onclick={() => inputEl?.focus()}
 	role="presentation"
 >
 	{#each tags as tag (tag)}
 		<span
-			class="bg-secondary text-secondary-foreground inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-semibold"
+			class="inline-flex max-w-full items-center gap-1 rounded-full bg-teal-500/10 px-2.5 py-1 text-xs font-semibold wrap-anywhere text-teal-800 dark:text-teal-300"
 		>
 			{tag}
 			<button
 				type="button"
-				class="text-muted-foreground hover:text-destructive cursor-pointer transition-colors"
+				class="shrink-0 cursor-pointer rounded-full transition-colors hover:text-destructive"
 				onclick={(e) => {
 					e.stopPropagation();
 					remove(tag);
@@ -89,6 +89,6 @@
 		autocomplete="off"
 		onkeydown={onKeydown}
 		onblur={onBlur}
-		class="placeholder:text-muted-foreground min-w-[120px] flex-1 bg-transparent text-sm outline-none disabled:cursor-not-allowed disabled:opacity-50"
+		class="min-w-[120px] flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
 	/>
 </div>

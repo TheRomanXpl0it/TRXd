@@ -1,218 +1,114 @@
 <script lang="ts">
-	import { mode } from 'mode-watcher';
+	import type { CategoryProgress } from '$lib/utils/profile';
 
-	interface CategoryTotal {
-		category: string;
-		count: number;
-	}
+	let {
+		categories,
+		highlight = $bindable('')
+	}: {
+		categories: CategoryProgress[];
+		highlight?: string;
+	} = $props();
 
-	interface Props {
-		solves?: any[];
-		totalChallenges?: CategoryTotal[];
-	}
-
-	interface RadarItem {
-		label: string;
-		value: number;
-	}
-
-	interface RadarHover {
-		item: RadarItem;
-		x: number;
-		y: number;
-	}
-
-	const size = 350;
-	const center = size / 2;
-	const radius = 110;
-	const gridLevels = [1, 0.8, 0.6, 0.4, 0.2];
-
-	let { solves = [], totalChallenges = [] }: Props = $props();
-	let hovered = $state<RadarHover | null>(null);
-
-	const isDark = $derived(mode.current === 'dark');
-	const lineColor = $derived(isDark ? 'rgba(255, 255, 255, 0.76)' : 'rgba(15, 23, 42, 0.62)');
-	const fillColor = $derived(isDark ? 'rgba(255, 255, 255, 0.32)' : 'rgba(15, 23, 42, 0.16)');
-	const gridColor = $derived(isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(15, 23, 42, 0.16)');
-	const bandColor = $derived(isDark ? 'rgba(255, 255, 255, 0.045)' : 'rgba(15, 23, 42, 0.035)');
-	const labelColor = $derived(isDark ? 'rgba(255, 255, 255, 0.68)' : 'rgba(15, 23, 42, 0.62)');
-
-	const chartItems = $derived.by<RadarItem[]>(() => {
-		if (!totalChallenges || totalChallenges.length === 0) return [];
-
-		const solveCounts: Record<string, number> = {};
-		for (const solve of solves) {
-			if (solve?.category) {
-				solveCounts[solve.category] = (solveCounts[solve.category] || 0) + 1;
-			}
-		}
-
-		return totalChallenges.map((total) => {
-			const solved = solveCounts[total.category] || 0;
-			const count = total.count || 1;
-
-			return {
-				label: total.category,
-				value: Math.min(Math.round((solved / count) * 100), 100)
-			};
-		});
-	});
-
-	const dataPolygon = $derived(polygonFor(chartItems, 1));
-
-	function pointFor(index: number, total: number, scale = 1) {
-		const angle = -Math.PI / 2 + (index / Math.max(total, 1)) * Math.PI * 2;
-
+	const uid = $props.id();
+	const levels = [1, 0.8, 0.6, 0.4, 0.2];
+	const radius = 105;
+	const center = { x: 180, y: 148 };
+	function point(i: number, scale: number) {
+		const angle = -Math.PI / 2 + (i * 2 * Math.PI) / categories.length;
 		return {
-			x: center + Math.cos(angle) * radius * scale,
-			y: center + Math.sin(angle) * radius * scale
+			x: center.x + Math.cos(angle) * radius * scale,
+			y: center.y + Math.sin(angle) * radius * scale
 		};
 	}
-
-	function polygonFor(items: RadarItem[], scale: number) {
-		return items
-			.map((item, index) => {
-				const point = pointFor(index, items.length, (item.value / 100) * scale);
-				return `${point.x.toFixed(2)},${point.y.toFixed(2)}`;
+	const axes = $derived(
+		categories.map((c, i) => ({
+			...c,
+			end: point(i, 1),
+			label: point(i, 1.14),
+			dot: point(i, c.percent / 100)
+		}))
+	);
+	function polygon(scale?: number) {
+		return axes
+			.map((axis, i) => {
+				const p = scale === undefined ? axis.dot : point(i, scale);
+				return `${p.x},${p.y}`;
 			})
 			.join(' ');
 	}
 
-	function gridPolygon(scale: number, count: number) {
-		return Array.from({ length: count }, (_, index) => {
-			const point = pointFor(index, count, scale);
-			return `${point.x.toFixed(2)},${point.y.toFixed(2)}`;
-		}).join(' ');
-	}
-
-	function textAnchor(x: number) {
-		if (x < center - 12) return 'end';
-		if (x > center + 12) return 'start';
-		return 'middle';
-	}
-
-	function shortLabel(label: string) {
-		return label.length > 16 ? `${label.slice(0, 15)}...` : label;
-	}
-
-	function tooltipLeft(hover: RadarHover) {
-		return Math.min(Math.max((hover.x / size) * 100, 12), 88);
-	}
-
-	function tooltipTop(hover: RadarHover) {
-		return Math.min(Math.max((hover.y / size) * 100, 12), 88);
+	// Side labels have less room than those above and below the plot.
+	function axisLabel(text: string, x: number) {
+		const length = Math.min(16, Math.floor((177 - Math.abs(x - center.x)) / 6.8));
+		return text.length > length ? text.slice(0, length - 1) + '…' : text;
 	}
 </script>
 
-<div class="flex w-full items-center justify-center p-4">
-	{#if chartItems.length >= 3}
-		<div class="relative aspect-square w-full max-w-[350px]">
-			<svg
-				class="h-full w-full overflow-visible"
-				viewBox={`0 0 ${size} ${size}`}
-				role="img"
-				aria-label="Category completion radar chart"
-				onpointerleave={() => (hovered = null)}
+<svg
+	class="mx-auto w-full max-w-[360px] text-teal-600 select-none dark:text-teal-400"
+	role="img"
+	aria-label="Category completion radar chart"
+	viewBox="0 0 360 296"
+	onpointerleave={() => (highlight = '')}
+>
+	<defs>
+		<linearGradient id="{uid}-radar" x1="0" x2="0.5" y1="0" y2="1">
+			<stop stop-color="currentColor" stop-opacity=".45" />
+			<stop offset="1" stop-color="currentColor" stop-opacity=".10" />
+		</linearGradient>
+	</defs>
+	{#each levels as level, i}
+		<polygon
+			points={polygon(level)}
+			class="fill-foreground/[0.015] stroke-foreground/15"
+			stroke-dasharray={i ? '3 3' : undefined}
+		/>
+	{/each}
+	{#each axes as axis}
+		<line
+			x1={center.x}
+			y1={center.y}
+			x2={axis.end.x}
+			y2={axis.end.y}
+			class={axis.category === highlight ? 'stroke-current' : 'stroke-foreground/15'}
+		/>
+	{/each}
+	<polygon
+		points={polygon()}
+		fill="url(#{uid}-radar)"
+		stroke="currentColor"
+		stroke-width="2.25"
+		stroke-linejoin="round"
+	/>
+	{#each axes as axis}
+		{@const active = highlight === axis.category}
+		<g
+			role="img"
+			aria-label="{axis.category}: {axis.percent}%"
+			onpointerenter={() => (highlight = axis.category)}
+		>
+			<circle cx={axis.dot.x} cy={axis.dot.y} r="12" fill="transparent" />
+			{#if active}<circle cx={axis.dot.x} cy={axis.dot.y} r="10" class="fill-current/20" />{/if}
+			<circle
+				cx={axis.dot.x}
+				cy={axis.dot.y}
+				r={active ? 5 : 3.75}
+				class="fill-card stroke-current"
+				stroke-width="2.5"
+			/>
+			<text
+				x={axis.label.x}
+				y={axis.label.y}
+				class={active ? 'fill-current' : 'fill-muted-foreground'}
+				font-size="12"
+				font-weight="600"
+				dominant-baseline="middle"
+				text-anchor={Math.abs(axis.label.x - center.x) < 10
+					? 'middle'
+					: axis.label.x < center.x
+						? 'end'
+						: 'start'}>{axisLabel(axis.category, axis.label.x)}</text
 			>
-				{#each gridLevels as level, index}
-					<polygon
-						points={gridPolygon(level, chartItems.length)}
-						fill={index % 2 === 0 ? 'transparent' : bandColor}
-						stroke={gridColor}
-						stroke-width="1"
-					/>
-				{/each}
-
-				{#each chartItems as item, index}
-					{@const outer = pointFor(index, chartItems.length)}
-					{@const label = pointFor(index, chartItems.length, 1.22)}
-					<line
-						x1={center}
-						y1={center}
-						x2={outer.x}
-						y2={outer.y}
-						stroke={gridColor}
-						stroke-width="1"
-						opacity="0.75"
-					/>
-					<text
-						x={label.x}
-						y={label.y}
-						fill={labelColor}
-						text-anchor={textAnchor(label.x)}
-						dominant-baseline="middle"
-						font-size="11"
-						font-weight="800"
-						letter-spacing="0"
-					>
-						{shortLabel(item.label)}
-					</text>
-				{/each}
-
-				<polygon
-					points={dataPolygon}
-					fill={fillColor}
-					stroke={lineColor}
-					stroke-width="2"
-					stroke-linejoin="round"
-					filter="drop-shadow(1px 1px 4px rgba(0, 0, 0, 0.22))"
-				/>
-
-				{#each chartItems as item, index}
-					{@const point = pointFor(index, chartItems.length, item.value / 100)}
-					<g
-						role="img"
-						aria-label={`${item.label}: ${item.value}%`}
-						onpointerenter={() => (hovered = { item, x: point.x, y: point.y })}
-						onpointermove={() => (hovered = { item, x: point.x, y: point.y })}
-					>
-						<circle cx={point.x} cy={point.y} r="12" fill="transparent" />
-						<circle
-							cx={point.x}
-							cy={point.y}
-							r="4"
-							fill={isDark ? '#fff' : 'rgba(15, 23, 42, 0.82)'}
-							stroke={lineColor}
-							stroke-width="2"
-						>
-							<title>{item.label}: {item.value}%</title>
-						</circle>
-					</g>
-				{/each}
-			</svg>
-
-			{#if hovered}
-				<div
-					class="pointer-events-none absolute z-50 min-w-[120px] rounded-lg border border-border bg-muted px-3 py-2 text-xs text-foreground shadow-xl"
-					style={`left: ${tooltipLeft(hovered)}%; top: ${tooltipTop(hovered)}%; transform: translate(-50%, -125%);`}
-				>
-					<div class="mb-1 font-bold tracking-widest text-muted-foreground uppercase">
-						{hovered.item.label}
-					</div>
-					<div class="font-mono text-base font-black">{hovered.item.value}%</div>
-				</div>
-			{/if}
-		</div>
-	{:else if chartItems.length > 0}
-		<div class="flex w-full max-w-sm flex-col gap-4">
-			{#each chartItems as item}
-				<div class="space-y-1.5">
-					<div class="flex justify-between text-xs font-semibold">
-						<span>{item.label}</span>
-						<span class="font-mono text-muted-foreground">{item.value}%</span>
-					</div>
-					<div class="h-2 w-full overflow-hidden rounded-full bg-muted">
-						<div
-							class="h-full bg-primary transition-all duration-300"
-							style="width: {item.value}%"
-						></div>
-					</div>
-				</div>
-			{/each}
-		</div>
-	{:else}
-		<div class="py-4 text-center font-mono text-xs tracking-widest text-muted-foreground uppercase">
-			No category solve data available
-		</div>
-	{/if}
-</div>
+		</g>
+	{/each}
+</svg>

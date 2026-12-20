@@ -36,6 +36,20 @@ describe('Team setup', () => {
 		expect(screen.queryByLabelText('Confirm password')).not.toBeInTheDocument();
 	});
 
+	it('only retries loading the account after joining a team', async () => {
+		const user = userEvent.setup();
+		loadUser.mockRejectedValueOnce(new Error('Offline'));
+		renderWithProviders(TeamJoinCreate);
+		await user.type(screen.getByLabelText('Team name'), 'Byte Club');
+		await user.type(screen.getByLabelText('Team password'), crypto.randomUUID());
+		await user.click(screen.getByRole('button', { name: 'Join team' }));
+		expect(await screen.findByRole('alert')).toHaveTextContent('Team setup succeeded');
+		await user.click(screen.getByRole('button', { name: 'Retry loading account' }));
+		expect(joinTeam).toHaveBeenCalledOnce();
+		expect(loadUser).toHaveBeenCalledTimes(2);
+		expect(goto).toHaveBeenCalledWith('/team', { replaceState: true });
+	});
+
 	it('trims team names and keeps the join details on a recoverable error', async () => {
 		const user = userEvent.setup();
 		const password = crypto.randomUUID();
