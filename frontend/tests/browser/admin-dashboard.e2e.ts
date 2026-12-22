@@ -189,10 +189,16 @@ test('the mobile menu routes authors between allowed views without loading admin
 	});
 	await page.goto('/admin');
 	await expect(page.getByText('10/12')).toBeVisible();
-	await expect(page.getByRole('main').getByRole('link', { name: /Instances/ })).toHaveCount(0);
+	await expect(page.getByRole('main').getByRole('link', { name: /Instances/ })).toHaveAttribute(
+		'href',
+		'/admin/instances'
+	);
 	await page.getByRole('button', { name: 'Admin navigation, Overview' }).click();
 	const menu = page.getByRole('menu');
-	await expect(menu.getByRole('menuitem')).toHaveCount(4);
+	await expect(menu.getByRole('menuitem')).toHaveCount(8);
+	for (const name of ['Users', 'Teams', 'Instances', 'Submissions']) {
+		await expect(menu.getByRole('menuitem', { name, exact: true })).toHaveCount(1);
+	}
 	await expect(menu.getByRole('menuitem', { name: 'Configuration' })).toHaveCount(0);
 	await menu.getByRole('menuitem', { name: 'Manage challenges' }).click();
 	await expect(
@@ -324,6 +330,53 @@ test('challenge rows reorder by drag and visibility changes only after confirmat
 	await page.getByRole('button', { name: 'Hide', exact: true }).click();
 	await expect(page.getByText('0 visible · 2 hidden')).toBeVisible();
 	expect(writes).toEqual(['order', 'visibility']);
+});
+
+test('an author can update a static hash domain and edit a flag in place', async ({ page }) => {
+	const oldFlag = randomUUID();
+	const newFlag = randomUUID();
+	const writes: string[] = [];
+	await page.route('**/api/info', (route) => route.fulfill({ json: { ...admin, role: 'Author' } }));
+	await page.route('**/api/challenges/1', (route) =>
+		route.fulfill({
+			json: {
+				...challenge,
+				instance_type: 'Static',
+				image: '',
+				hash_domain: false,
+				flags: [{ flag: oldFlag, regex: false }]
+			}
+		})
+	);
+	await page.route('**/api/challenges', (route) => {
+		if (route.request().method() === 'GET') return route.fallback();
+		writes.push(route.request().method() + ' challenges');
+		expect(route.request().postDataJSON()).toMatchObject({
+			chall_id: 1,
+			instance_type: 'Static',
+			hash_domain: true
+		});
+		return route.fulfill({ json: {} });
+	});
+	await page.route('**/api/flags', (route) => {
+		writes.push(route.request().method() + ' flags');
+		expect(route.request().postDataJSON()).toEqual({
+			chall_id: 1,
+			flag: oldFlag,
+			new_flag: newFlag,
+			regex: true
+		});
+		return route.fulfill({ json: {} });
+	});
+	await page.goto('/admin/challenges/1/edit');
+	await page.getByRole('button', { name: 'Deployment', exact: true }).click();
+	await page.getByRole('checkbox', { name: 'Hash domain' }).check();
+	await page.getByRole('button', { name: 'Flags', exact: true }).click();
+	await page.getByRole('textbox', { name: 'Flag 1', exact: true }).fill(newFlag);
+	await page.getByRole('checkbox', { name: /Regex/ }).check();
+	await page.getByRole('button', { name: 'Update challenge' }).click();
+	await expect(page).toHaveURL(/\/admin\/challenges$/);
+	expect(writes).toEqual(['PATCH challenges', 'PATCH flags']);
 });
 
 test('editing across all four panels preserves the draft and submits each change once', async ({

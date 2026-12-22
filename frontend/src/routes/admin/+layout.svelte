@@ -109,7 +109,7 @@
 			</nav>
 		</aside>
 		<div class="@container/admin min-w-0 flex-1">
-			{#key authState.user?.id}
+			{#key `${authState.user?.id}:${authState.user?.role}:${authState.userMode}`}
 				{@render children?.()}
 			{/key}
 		</div>

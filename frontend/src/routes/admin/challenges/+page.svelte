@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isAdmin, isAuthor } from '$lib/utils/roles';
 	import { onMount } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { useQueryClient } from '@tanstack/svelte-query';
@@ -30,7 +31,7 @@
 	const queryClient = useQueryClient();
 	const list = new AdminListState(async () => ({ rows: (await getChallenges()) ?? [] }));
 	const selected = new SvelteSet<number>();
-	const admin = $derived(authState.user?.role === 'Admin');
+	const admin = $derived(isAdmin(authState.user?.role));
 	let fixed = $state<boolean | null>(null);
 	let loadingOrder = $state(false);
 	let saving = $state(false);
@@ -45,7 +46,7 @@
 	const reorder = new ChallengeReorder(() => !busy, saveMove);
 
 	async function refresh() {
-		if (!admin && authState.user?.role !== 'Author') return;
+		if (!isAuthor(authState.user?.role)) return;
 		selected.clear();
 		void list.load();
 		if (admin) {

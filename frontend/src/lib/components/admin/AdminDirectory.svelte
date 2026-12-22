@@ -7,6 +7,7 @@
 	import type { Team, User } from '$lib/types';
 	import { AdminListState } from '$lib/utils/admin-list.svelte';
 	import { getCountryByIso3 } from '$lib/utils/countries';
+	import { canViewUserProfile, isAdmin } from '$lib/utils/roles';
 	import { showError, showSuccess } from '$lib/utils/toast';
 	import { Button } from '$lib/components/ui/button';
 	import * as Table from '$lib/components/ui/table';
@@ -18,6 +19,10 @@
 	import PasswordReset from './PasswordReset.svelte';
 
 	let { team = false }: { team?: boolean } = $props();
+	const admin = $derived(isAdmin(authState.user?.role));
+	const title = $derived(
+		admin ? (team ? 'Manage teams' : 'Manage users') : team ? 'Teams' : 'Users'
+	);
 
 	type Entry = User | Team;
 	const list = new AdminListState<Entry>(async (page, limit) => {
@@ -40,7 +45,7 @@
 
 	async function changeRole(entry: Entry, role: 'Player' | 'Author') {
 		const id = targetId(entry);
-		if (id === null || changingRoles.has(id)) return;
+		if (!admin || id === null || changingRoles.has(id)) return;
 		changingRoles.add(id);
 		try {
 			await updateUserRole(id, role);
@@ -60,7 +65,7 @@
 	{list}
 	rowKey={(entry) => entry.id}
 	layout={team ? 'teams' : 'users'}
-	title={team ? 'Manage teams' : 'Manage users'}
+	{title}
 	icon={team ? Shield : UserRound}
 	section={team ? 'Team directory' : 'User directory'}
 	sectionIcon={Search}
@@ -68,7 +73,9 @@
 		{ label: 'ID', width: 'w-16', skeleton: 'id' },
 		{ label: team ? 'Team' : 'User', skeleton: 'avatar' },
 		{ label: team ? 'Country' : 'Role', width: 'w-36', skeleton: 'badge' },
-		{ label: 'Actions', width: 'w-48', skeleton: 'actions' }
+		admin
+			? { label: 'Actions', width: 'w-48', skeleton: 'actions' }
+			: { label: 'Profile', width: 'w-32', skeleton: 'action' }
 	]}
 	search={active ? { pending, rows: results, refresh: () => searchForm.search() } : undefined}
 >
@@ -82,7 +89,7 @@
 			bind:pending
 			bind:active
 		/>
-		{#if !team && authState.userMode && !active}
+		{#if admin && !team && authState.userMode && !active}
 			<p class="text-sm text-muted-foreground">
 				Search by name or email to change a role or reset a password.
 			</p>
@@ -126,7 +133,7 @@
 					{/if}
 					{entry.country || 'N/A'}
 				</span>
-			{:else}
+			{:else if admin}
 				<DirectoryRole
 					name={entry.name}
 					role={entry.role}
@@ -134,11 +141,15 @@
 					busy={id !== null && changingRoles.has(id)}
 					onchange={(role) => changeRole(entry, role)}
 				/>
+			{:else}
+				<span class="rounded-full bg-muted px-2 py-1 text-xs font-medium">
+					{entry.role === 'User' ? 'Player' : (entry.role ?? 'N/A')}
+				</span>
 			{/if}
 		</Table.Cell>
 		<Table.Cell>
 			<div class="flex items-center justify-end gap-1">
-				{#if id !== null}
+				{#if admin && id !== null}
 					<Button
 						variant="ghost"
 						size="sm"
@@ -148,21 +159,25 @@
 						<KeyRound class="size-3.5" aria-hidden="true" />Reset
 					</Button>
 				{/if}
-				<Button
-					variant="ghost"
-					size="sm"
-					href={team ? `/team/${entry.id}` : `/account/${entry.id}`}
-					target="_blank"
-					rel="noopener noreferrer"
-					class="rounded-lg text-xs text-teal-700 hover:bg-teal-500/10 hover:text-teal-800 @max-sm/admin:has-[>svg]:px-1.5 dark:text-teal-400 dark:hover:text-teal-300"
-				>
-					<ExternalLink class="size-3.5" aria-hidden="true" />Profile
-				</Button>
+				{#if team || canViewUserProfile(authState.user, entry, authState.userMode)}
+					<Button
+						variant="ghost"
+						size="sm"
+						href={team ? `/team/${entry.id}` : `/account/${entry.id}`}
+						target="_blank"
+						rel="noopener noreferrer"
+						class="rounded-lg text-xs text-teal-700 hover:bg-teal-500/10 hover:text-teal-800 @max-sm/admin:has-[>svg]:px-1.5 dark:text-teal-400 dark:hover:text-teal-300"
+					>
+						<ExternalLink class="size-3.5" aria-hidden="true" />Profile
+					</Button>
+				{:else}
+					<span class="text-xs text-muted-foreground">Private profile</span>
+				{/if}
 			</div>
 		</Table.Cell>
 	{/snippet}
 </AdminList>
 
-{#if reset}
+{#if admin && reset}
 	<PasswordReset {team} {...reset} onclose={() => (reset = null)} />
 {/if}

@@ -4,6 +4,7 @@
 	import { authState } from '$lib/stores/auth';
 	import type { Submission } from '$lib/types';
 	import { AdminListState } from '$lib/utils/admin-list.svelte';
+	import { isAdmin } from '$lib/utils/roles';
 	import { formatTimeAgo } from '$lib/utils/time';
 	import { showSuccess } from '$lib/utils/toast';
 	import { Button } from '$lib/components/ui/button';
@@ -13,6 +14,7 @@
 	import ActivityLink from '$lib/components/admin/ActivityLink.svelte';
 	import ExpandableCode from '$lib/components/admin/ExpandableCode.svelte';
 
+	const admin = $derived(isAdmin(authState.user?.role));
 	const list = new AdminListState(async (page, limit) => {
 		const { total, submissions } = await getSubmissions(page, limit);
 		return { rows: submissions ?? [], total };
@@ -20,6 +22,7 @@
 	let selected = $state.raw<Submission | null>(null);
 
 	async function remove(submission: Submission) {
+		if (!admin) return;
 		await deleteSubmission(submission.id);
 		selected = null;
 		showSuccess('Submission deleted successfully.');
@@ -43,7 +46,7 @@
 		{ label: 'Flag', width: 'w-1/5', skeleton: 'badge' },
 		{ label: 'Status', width: 'w-30', skeleton: 'badge' },
 		{ label: 'Time', width: 'w-26' },
-		{ label: 'Actions', width: 'w-16', skeleton: 'action' }
+		...(admin ? [{ label: 'Actions', width: 'w-16', skeleton: 'action' as const }] : [])
 	]}
 >
 	{#snippet children(submission)}
@@ -101,30 +104,34 @@
 				{/if}
 			</div>
 		</Table.Cell>
-		<Table.Cell class="text-xs wrap-anywhere whitespace-normal text-muted-foreground tabular-nums">
+		<Table.Cell
+			class="text-xs wrap-anywhere whitespace-normal text-muted-foreground tabular-nums last:text-right @max-3xl/admin:last:col-span-2"
+		>
 			<time datetime={submission.timestamp} title={date.toLocaleString()}>
 				<span class="sm:hidden">{formatTimeAgo(submission.timestamp)}</span>
 				<span class="hidden sm:block">{date.toLocaleDateString()}</span>
 				<span class="hidden sm:block">{date.toLocaleTimeString()}</span>
 			</time>
 		</Table.Cell>
-		<Table.Cell class="text-right">
-			<Button
-				variant="ghost"
-				size="icon"
-				class="rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-				aria-label="Delete submission {submission.id}"
-				title="Delete submission"
-				onclick={() => (selected = submission)}
-				disabled={list.loading}
-			>
-				<Trash2 aria-hidden="true" />
-			</Button>
-		</Table.Cell>
+		{#if admin}
+			<Table.Cell class="text-right">
+				<Button
+					variant="ghost"
+					size="icon"
+					class="rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+					aria-label="Delete submission {submission.id}"
+					title="Delete submission"
+					onclick={() => (selected = submission)}
+					disabled={list.loading}
+				>
+					<Trash2 aria-hidden="true" />
+				</Button>
+			</Table.Cell>
+		{/if}
 	{/snippet}
 </AdminList>
 
-{#if selected}
+{#if admin && selected}
 	{@const submission = selected}
 	<AdminDialog
 		title="Delete submission?"

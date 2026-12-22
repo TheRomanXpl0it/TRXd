@@ -1,6 +1,27 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatConnectionString } from '$lib/utils/connection';
+import { formatConnectionString, getChallengeConnectionString } from '$lib/utils/connection';
+
+describe('static challenge connections', () => {
+	it.each([
+		['TCP', true, 0, 'ncat --ssl challenge.example 443'],
+		['TCP', true, undefined, 'ncat --ssl challenge.example 443'],
+		['TCP', false, 0, 'nc challenge.example'],
+		['TCP', true, 1234, 'nc challenge.example 1234'],
+		['HTTP', true, 0, 'http://challenge.example'],
+		['HTTPS', true, 0, 'https://challenge.example']
+	])('formats %s with hash_domain=%s and port %s', (conn_type, hash_domain, port, expected) => {
+		expect(
+			getChallengeConnectionString({
+				instance_type: 'Static',
+				host: 'challenge.example',
+				conn_type,
+				hash_domain,
+				port
+			})
+		).toBe(expected);
+	});
+});
 
 describe('formatConnectionString', () => {
 	it('uses ssl on 443 when a tcp instance has no usable port', () => {

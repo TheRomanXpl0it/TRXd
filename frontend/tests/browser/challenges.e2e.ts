@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 
 const cards = [
@@ -30,6 +31,92 @@ test.afterEach(async ({ page }) => {
 	expect(await page.pageErrors()).toEqual([]);
 });
 
+test('a first solve replaces the available droplet with the earned marker after refresh', async ({
+	page
+}) => {
+	let solved = false;
+	const flag = randomUUID();
+	await page.route('**/api/challenges', (route) =>
+		route.fulfill({
+			json: [
+				{ ...cards[0], solves: 1, first_blood: false },
+				{
+					...cards[1],
+					solves: solved ? 1 : 0,
+					solved,
+					first_blood: solved,
+					host: 'example.org',
+					conn_type: 'TCP',
+					hash_domain: true,
+					port: 0
+				}
+			]
+		})
+	);
+	await page.route('**/api/submissions', (route) => {
+		expect(route.request().method()).toBe('POST');
+		expect(route.request().postDataJSON()).toEqual({ flag, chall_id: 5 });
+		solved = true;
+		return route.fulfill({ json: { status: 'Correct', first_blood: true } });
+	});
+	await page.goto('/challenges');
+	const card = page.getByRole('button', { name: /View details for Caffè Receipt/ });
+	await expect(card).toHaveAccessibleDescription(/First blood available/);
+	await expect(
+		page.getByRole('button', { name: /View details for Paper Planes/ })
+	).not.toHaveAccessibleDescription(/First blood/);
+	await card.click();
+	const dialog = page.getByRole('dialog');
+	await expect(dialog.getByText('ncat --ssl example.org 443')).toBeVisible();
+	await dialog.getByLabel('Enter flag').fill(flag);
+	await dialog.getByRole('button', { name: 'Submit flag' }).click();
+	await expect(dialog.getByText('Challenge solved!')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(card).toHaveAccessibleDescription(/First blood earned/);
+	await expect(card).toContainText('1 solve');
+});
+
+test('teamless authors can check a flag repeatedly without recording a solve or starting an instance', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 320, height: 680 });
+	await page.route('**/api/info', (route) =>
+		route.fulfill({
+			json: { id: 41, name: 'Luna', role: 'Author', user_mode: false, team_id: null }
+		})
+	);
+	await page.route('**/api/challenges', (route) =>
+		route.fulfill({ json: [{ ...cards[1], instance: true, solves: 0 }] })
+	);
+	let checks = 0;
+	await page.route('**/api/submissions', (route) => {
+		checks++;
+		return route.fulfill({
+			json: { status: checks === 1 ? 'Correct' : 'Wrong', first_blood: false }
+		});
+	});
+	await page.goto('/challenges?id=5');
+	const dialog = page.getByRole('dialog');
+	await expect(dialog.getByRole('button', { name: 'Start Instance' })).toHaveCount(0);
+	await expect(dialog.getByRole('link', { name: 'Join or create a team' })).toHaveAttribute(
+		'href',
+		'/team?redirect=%2Fchallenges%3Fid%3D5'
+	);
+	const input = dialog.getByLabel('Enter flag');
+	const check = dialog.getByRole('button', { name: 'Check flag' });
+	await input.fill(randomUUID());
+	await check.click();
+	await expect(page.getByText('Valid flag.')).toBeVisible();
+	await input.fill(randomUUID());
+	await check.click();
+	await expect(input).toHaveAttribute('aria-invalid', 'true');
+	await expect(dialog.getByText('Challenge solved!')).toHaveCount(0);
+	expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0');
+	expect(checks).toBe(2);
+});
+
 test('the catalog polls once per minute during play and only on demand after the event', async ({
 	page
 }) => {
@@ -55,6 +142,7 @@ test('the catalog polls once per minute during play and only on demand after the
 	await page.goto('/challenges');
 	const refresh = page.getByRole('button', { name: 'Refresh challenges' });
 	await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '2');
+	await expect(refresh).toBeEnabled();
 	await page.clock.fastForward(31_000);
 	expect(requests).toBe(1);
 	await page.clock.fastForward(31_000);

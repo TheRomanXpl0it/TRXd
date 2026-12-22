@@ -7,6 +7,7 @@
 	import type { AdminInstance } from '$lib/types';
 	import { AdminListState } from '$lib/utils/admin-list.svelte';
 	import { formatConnectionString } from '$lib/utils/connection';
+	import { isAdmin } from '$lib/utils/roles';
 	import { showSuccess } from '$lib/utils/toast';
 	import { Button } from '$lib/components/ui/button';
 	import * as Table from '$lib/components/ui/table';
@@ -15,6 +16,7 @@
 	import ActivityLink from '$lib/components/admin/ActivityLink.svelte';
 	import ExpandableCode from '$lib/components/admin/ExpandableCode.svelte';
 
+	const admin = $derived(isAdmin(authState.user?.role));
 	const client = useQueryClient();
 	const list: AdminListState<AdminInstance> = new AdminListState<AdminInstance>(
 		async (page, size) => {
@@ -45,6 +47,7 @@
 	}
 
 	async function stop(instance: AdminInstance) {
+		if (!admin) return;
 		await adminStopInstance(instance.team_id, instance.chall_id);
 		client.removeQueries({ queryKey: adminInstancesKey });
 		void client.invalidateQueries({ queryKey: ['challenges'] });
@@ -68,7 +71,7 @@
 		{ label: 'Docker ID', width: 'w-1/5', skeleton: 'badge' },
 		{ label: 'Connection', width: 'w-1/4' },
 		{ label: 'Expires', width: 'w-24', skeleton: 'badge' },
-		{ label: 'Actions', width: 'w-16', skeleton: 'action' }
+		...(admin ? [{ label: 'Actions', width: 'w-16', skeleton: 'action' as const }] : [])
 	]}
 >
 	{#snippet children(instance)}
@@ -102,7 +105,7 @@
 			<code class="cursor-text text-xs text-muted-foreground select-all">{connection || 'N/A'}</code
 			>
 		</Table.Cell>
-		<Table.Cell>
+		<Table.Cell class="@max-3xl/admin:last:col-span-full @3xl/admin:last:text-right">
 			<span class="mr-1 text-xs text-muted-foreground @3xl/admin:hidden">Expires</span>
 			<span
 				title={instance.expires_at ? new Date(instance.expires_at).toLocaleString() : undefined}
@@ -114,23 +117,25 @@
 				<Clock3 class="size-3.5" aria-hidden="true" />{expiry}
 			</span>
 		</Table.Cell>
-		<Table.Cell class="text-right">
-			<Button
-				variant="ghost"
-				size="icon"
-				class="rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-				aria-label="Stop instance for {instance.team_name} - {instance.chall_name}"
-				title="Stop instance"
-				onclick={() => (selected = instance)}
-				disabled={list.loading}
-			>
-				<Power aria-hidden="true" />
-			</Button>
-		</Table.Cell>
+		{#if admin}
+			<Table.Cell class="text-right">
+				<Button
+					variant="ghost"
+					size="icon"
+					class="rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+					aria-label="Stop instance for {instance.team_name} - {instance.chall_name}"
+					title="Stop instance"
+					onclick={() => (selected = instance)}
+					disabled={list.loading}
+				>
+					<Power aria-hidden="true" />
+				</Button>
+			</Table.Cell>
+		{/if}
 	{/snippet}
 </AdminList>
 
-{#if selected}
+{#if admin && selected}
 	{@const instance = selected}
 	<AdminDialog
 		title="Stop instance?"

@@ -135,6 +135,7 @@ export interface Challenge {
 
 	// Solve state
 	solved?: boolean;
+	first_blood?: boolean;
 	solves?: number;
 	solves_list?: Solve[];
 

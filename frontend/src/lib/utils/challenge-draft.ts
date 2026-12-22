@@ -57,6 +57,7 @@ export function challengePayload(draft: ChallengeDraft, editing: boolean) {
 		// Editing with a blank port clears the previous value.
 		...(draft.port != null || editing ? { port: draft.port ?? 0 } : {}),
 		conn_type: draft.connType,
+		hash_domain: draft.hashDomain,
 		tags: draft.tags,
 		author_tags: draft.authorTags,
 		authors: draft.authorsCsv
@@ -76,20 +77,41 @@ export function challengePayload(draft: ChallengeDraft, editing: boolean) {
 		lifetime: Number.isFinite(draft.lifetime) ? draft.lifetime : 1800,
 		max_memory: Number.isFinite(draft.maxMemory) ? draft.maxMemory : 512,
 		max_cpu: draft.maxCpu.trim() || '0.5',
-		hash_domain: draft.hashDomain,
 		renewable: draft.renewable,
 		envs: JSON.stringify(Object.fromEntries(entries))
 	};
 }
 
-export function normalizeFlags(flags: Flag[]): Flag[] {
-	return flags.map(({ flag, regex }) => ({ flag: flag.trim(), regex })).filter(({ flag }) => flag);
+// Keep the editable row as an identity and its persisted value as a separate snapshot.
+type FlagRow = { row: Flag; value: Flag };
+
+export function snapshotFlags(flags: Flag[], trim = false): FlagRow[] {
+	return flags
+		.map((row) => ({ row, value: { flag: trim ? row.flag.trim() : row.flag, regex: row.regex } }))
+		.filter(({ value }) => value.flag);
 }
 
-// The API identifies a flag by its text. Changing regex mode requires replacing the old flag.
-export function flagChanges(saved: Flag[], draft: Flag[]) {
-	const current = normalizeFlags(draft);
-	const missing = (items: Flag[]) => (candidate: Flag) =>
-		!items.some(({ flag, regex }) => flag === candidate.flag && regex === candidate.regex);
-	return { current, remove: saved.filter(missing(current)), add: current.filter(missing(saved)) };
+export function flagChanges(saved: FlagRow[], draft: Flag[]) {
+	const current = snapshotFlags(draft, true);
+	const byText = new Map(saved.map((item) => [item.value.flag, item]));
+	// Reserve existing texts first so swapping two flags never violates uniqueness.
+	const texts = new Set(current.map(({ value }) => value.flag));
+	const byRow = new Map(
+		saved.filter(({ value }) => !texts.has(value.flag)).map((item) => [item.row, item])
+	);
+	const remove = new Set(saved);
+	const add: FlagRow[] = [];
+	const update: { previous: FlagRow; next: FlagRow }[] = [];
+	for (const next of current) {
+		const previous = byText.get(next.value.flag) ?? byRow.get(next.row);
+		if (!previous) {
+			add.push(next);
+			continue;
+		}
+		remove.delete(previous);
+		if (previous.value.flag !== next.value.flag || previous.value.regex !== next.value.regex) {
+			update.push({ previous, next });
+		}
+	}
+	return { current, remove: [...remove], add, update };
 }

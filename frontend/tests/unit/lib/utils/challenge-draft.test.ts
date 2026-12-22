@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { Challenge } from '$lib/types';
+import type { Challenge, Flag } from '$lib/types';
 import {
 	challengePayload,
 	createChallengeDraft,
 	flagChanges,
-	normalizeFlags
+	snapshotFlags
 } from '$lib/utils/challenge-draft';
 
 const challenge: Challenge = {
@@ -35,7 +35,7 @@ describe('challenge editor draft', () => {
 		expect(data).not.toHaveProperty('port');
 		expect(data).not.toHaveProperty('image');
 		expect(data).not.toHaveProperty('envs');
-		expect(normalizeFlags(draft.flags)).toEqual([]);
+		expect(snapshotFlags(draft.flags)).toEqual([]);
 	});
 
 	it('copies nested arrays and flags without mutating the loaded challenge', () => {
@@ -52,6 +52,18 @@ describe('challenge editor draft', () => {
 		expect(source.tags).toEqual(['intro']);
 		expect(source.author_tags).toEqual(['review']);
 		expect(source.attachments).toEqual(['/uploads/planes.txt']);
+	});
+
+	it('preserves and clears the hash domain setting when editing a static challenge', () => {
+		const draft = createChallengeDraft({
+			...challenge,
+			instance_type: 'Static',
+			hash_domain: true
+		});
+		expect(challengePayload(draft, true)).toMatchObject({ hash_domain: true });
+		draft.hashDomain = false;
+		expect(challengePayload(draft, true)).toMatchObject({ hash_domain: false });
+		expect(challengePayload(draft, true)).not.toHaveProperty('renewable');
 	});
 
 	it('clears the port on edit and keeps the selected deployment fields only', () => {
@@ -93,22 +105,41 @@ describe('challenge editor draft', () => {
 		}
 	);
 
-	it('trims flag text and replaces only removed and changed flags', () => {
-		const saved = Array.from({ length: 3 }, () => ({ flag: crypto.randomUUID(), regex: false }));
-		const replacement = { ...saved[0], regex: true };
+	it('distinguishes an edited row from a new one after a removal', () => {
+		const rows: Flag[] = Array.from({ length: 3 }, () => ({
+			flag: crypto.randomUUID(),
+			regex: false
+		}));
+		const saved = snapshotFlags(rows);
+		const renamed = crypto.randomUUID();
+		rows[0].flag = ' ' + renamed + ' ';
+		rows[0].regex = true;
+		rows[1].flag = ' ' + rows[1].flag + ' ';
 		const added = { flag: crypto.randomUUID(), regex: false };
-		const current = [replacement, saved[1], added];
-		expect(
-			flagChanges(saved, [
-				replacement,
-				{ ...saved[1], flag: ' ' + saved[1].flag + ' ' },
-				added,
-				{ flag: ' ', regex: false }
-			])
-		).toEqual({
-			current,
-			remove: [saved[0], saved[2]],
-			add: [replacement, added]
-		});
+		const { remove, add, update } = flagChanges(saved, [
+			rows[0],
+			rows[1],
+			added,
+			{ flag: ' ', regex: false }
+		]);
+		expect(remove).toEqual([saved[2]]);
+		expect(add).toEqual([{ row: added, value: added }]);
+		expect(update).toEqual([
+			{ previous: saved[0], next: { row: rows[0], value: { flag: renamed, regex: true } } }
+		]);
+	});
+
+	it('reuses existing flag texts when two rows are swapped', () => {
+		const first = { flag: crypto.randomUUID(), regex: true };
+		const second = { flag: crypto.randomUUID(), regex: false };
+		const saved = snapshotFlags([first, second]);
+		[first.flag, second.flag] = [second.flag, first.flag];
+		const { remove, add, update } = flagChanges(saved, [first, second]);
+		expect(remove).toEqual([]);
+		expect(add).toEqual([]);
+		expect(update.map(({ previous, next }) => [previous.value.flag, next.value])).toEqual([
+			[first.flag, first],
+			[second.flag, second]
+		]);
 	});
 });

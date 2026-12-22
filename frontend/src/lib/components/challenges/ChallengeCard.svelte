@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { authState } from '$lib/stores/auth';
+	import { isAuthor } from '$lib/utils/roles';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import {
 		CircleCheck,
@@ -23,9 +24,7 @@
 		onclick: () => void;
 	} = $props();
 
-	const privileged = $derived(
-		authState.user?.role === 'Admin' || authState.user?.role === 'Author'
-	);
+	const privileged = $derived(isAuthor(authState.user?.role));
 	const hidden = $derived(privileged && challenge.hidden);
 	const tags = $derived([
 		...(challenge.tags ?? []).map((name) => ({ name, author: false })),
@@ -128,8 +127,16 @@
 			</span>
 			{#if challenge.solves !== undefined}
 				<span class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-					{#if challenge.solves === 0}
-						<Droplet class="size-3.5 text-red-500" aria-hidden="true" />
+					{#if challenge.first_blood || challenge.solves === 0}
+						{@const label = challenge.first_blood ? 'First blood earned' : 'First blood available'}
+						<span title={label}>
+							<Droplet
+								class="size-3.5 text-red-500"
+								fill={challenge.first_blood ? 'currentColor' : 'none'}
+								aria-hidden="true"
+							/>
+							<span class="sr-only">{label}</span>
+						</span>
 					{:else}
 						<UsersRound class="size-3.5" aria-hidden="true" />
 					{/if}

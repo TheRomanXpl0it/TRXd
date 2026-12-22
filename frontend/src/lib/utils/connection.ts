@@ -16,7 +16,9 @@ export function formatConnectionString({
 	const trimmedHost = String(host ?? '').trim();
 	if (!trimmedHost) return '';
 
-	const normalizedConnType = String(connType ?? '').trim().toUpperCase();
+	const normalizedConnType = String(connType ?? '')
+		.trim()
+		.toUpperCase();
 	const rawPort = String(port ?? '').trim();
 	const isDefaultPort =
 		(normalizedConnType === 'HTTP' && rawPort === '80') ||
@@ -76,7 +78,8 @@ export function getChallengeConnectionString(challenge: any): string {
 	return formatConnectionString({
 		host,
 		port: challenge.port,
-		connType: challenge.conn_type
+		connType: challenge.conn_type,
+		sslWithoutPort: challenge.hash_domain === true
 	});
 }
 

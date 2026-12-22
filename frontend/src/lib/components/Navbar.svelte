@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isAuthor } from '$lib/utils/roles';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/stores';
 	import {
@@ -35,14 +36,14 @@
 	];
 
 	// Role checks
-	const isAuthor = $derived(user?.role === 'Admin' || user?.role === 'Author');
+	const staff = $derived(isAuthor(user?.role));
 	const currentPath = $derived($page.url.pathname);
 
 	const filteredNavItems = $derived(
 		navItems.filter((item) => {
 			if (item.authOnly && !user) return false;
 			if (item.teamModeOnly && userMode) return false;
-			if (item.staffOnlyInTeamMode && !userMode && !isAuthor) return false;
+			if (item.staffOnlyInTeamMode && !userMode && !staff) return false;
 			return true;
 		})
 	);
@@ -225,7 +226,7 @@
 									<span>Settings</span>
 								</DropdownMenu.Item>
 
-								{#if isAuthor}
+								{#if staff}
 									<DropdownMenu.Item
 										onclick={() => goto('/admin')}
 										class="cursor-pointer gap-3 rounded-md px-3 py-2.5 text-sm font-semibold opacity-80 hover:opacity-100"

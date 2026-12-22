@@ -35,7 +35,7 @@
 				/>
 			</div>
 			<SettingsToggle id="regex-{index}" bind:checked={entry.regex}>
-				<span>Regex<span class="sr-only"> for flag {index + 1}</span></span>
+				<span>Regex <span class="sr-only">for flag {index + 1}</span></span>
 			</SettingsToggle>
 			<Button
 				type="button"

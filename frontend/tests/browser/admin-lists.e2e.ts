@@ -51,20 +51,20 @@ test.afterEach(async ({ page }) => {
 	expect(await page.pageErrors()).toEqual([]);
 });
 
-test('only mounts the lists for admins and hides teams in solo mode', async ({ page }) => {
+test('blocks player access to staff pages and hides teams in solo mode', async ({ page }) => {
 	let solo = false;
 	const requests: string[] = [];
 	await page.route('**/api/**', (route) => {
 		const endpoint = new URL(route.request().url()).pathname;
 		if (endpoint === '/api/info') {
 			return route.fulfill({
-				json: { ...admin, role: solo ? 'Admin' : 'Author', user_mode: solo }
+				json: { ...admin, role: solo ? 'Admin' : 'Player', user_mode: solo }
 			});
 		}
 		requests.push(endpoint);
 		return route.fallback();
 	});
-	for (const section of ['users', 'teams', 'instances', 'submissions']) {
+	for (const section of ['users', 'teams', 'instances', 'submissions', 'challenges/1/edit']) {
 		await page.goto('/admin/' + section);
 		await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
 	}
@@ -72,6 +72,66 @@ test('only mounts the lists for admins and hides teams in solo mode', async ({ p
 	await page.goto('/admin/teams');
 	await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
 	expect(requests).toEqual([]);
+});
+
+test('authors can search both directories and inspect activity without admin actions', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 390, height: 780 });
+	await page.route('**/api/info', (route) => route.fulfill({ json: { ...admin, role: 'Author' } }));
+	for (const section of ['users', 'teams']) {
+		const match =
+			section === 'users' ? { ...user, name: 'Moonlight' } : { ...team, name: 'Moon Club' };
+		await page.route('**/api/' + section + '/search?**', (route) => {
+			expect(route.request().method()).toBe('GET');
+			expect(new URL(route.request().url()).searchParams.get('name')).toBe('Moon');
+			return route.fulfill({ json: [match] });
+		});
+		await page.goto('/admin/' + section);
+		const rows = page.locator('tbody');
+		await expect(rows).toContainText(section === 'users' ? user.name : team.name);
+		const search = page.getByRole('searchbox');
+		await search.fill('Moon');
+		await search.press('Enter');
+		await expect(rows).toContainText(match.name);
+		await expect(rows.getByRole('link', { name: 'Profile' })).toBeVisible();
+		await expect(rows.getByRole('button', { name: 'Reset' })).toHaveCount(0);
+		await expect(rows.getByLabel(/Role for/)).toHaveCount(0);
+		await expectLayoutFits(page);
+	}
+	for (const section of ['instances', 'submissions']) {
+		await page.goto('/admin/' + section);
+		const rows = page.locator('tbody');
+		await expect(rows).toContainText(team.name);
+		await expect(rows.getByRole('button', { name: /Stop instance|Delete submission/ })).toHaveCount(
+			0
+		);
+		await rows.getByRole('button', { name: /Expand/ }).click();
+		await expect(rows).toContainText(
+			section === 'instances' ? instance.docker_id : submission.flag
+		);
+		await expectLayoutFits(page);
+	}
+	await page.goto('/admin/configs');
+	await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+});
+
+test('the public user directory shows authors the returned roles and links accessible profiles', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1366, height: 900 });
+	const author = { ...admin, id: 8, name: 'Aster', role: 'Author' };
+	await page.route('**/api/info', (route) => route.fulfill({ json: author }));
+	await page.route('**/api/users?**', (route) =>
+		route.fulfill({ json: { total: 3, users: [user, author, admin] } })
+	);
+	await page.goto('/users');
+	const rows = page.locator('tbody');
+	await expect(rows.getByText('Author', { exact: true })).toBeVisible();
+	await expect(rows.getByRole('link', { name: user.name })).toHaveAttribute('href', '/account/9');
+	await expect(rows.getByRole('link', { name: author.name })).toHaveAttribute('href', '/account/8');
+	await expect(rows.getByText(admin.name)).toBeVisible();
+	await expect(rows.getByRole('link', { name: admin.name })).toHaveCount(0);
 });
 
 test('admin lists match the configuration colors, heading, preview and panels in both themes', async ({

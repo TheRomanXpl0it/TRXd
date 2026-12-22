@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { canViewUserProfile, isAuthor } from '$lib/utils/roles';
 	import { getUsers } from '$lib/user';
 	import { pageFromUrl } from '$lib/utils/pagination';
 	import { page as pageStore } from '$app/stores';
@@ -11,10 +12,10 @@
 	const perPage = 20;
 
 	const currentPage = $derived(pageFromUrl($pageStore.url));
-	const isAdmin = $derived(authState.user?.role === 'Admin');
+	const showRole = $derived(isAuthor(authState.user?.role));
 
 	const usersQuery = createQuery(() => ({
-		queryKey: ['users', currentPage, perPage],
+		queryKey: ['users', currentPage, perPage, authState.userMode, showRole],
 		queryFn: () => getUsers(currentPage, perPage),
 		staleTime: 5 * 60 * 1000,
 		placeholderData: (previousData) => previousData
@@ -41,7 +42,8 @@
 	onRetry={() => usersQuery.refetch()}
 	entityLabel="User"
 	hrefPrefix="/account/"
-	showRole={isAdmin}
+	canView={(row) => canViewUserProfile(authState.user, row, authState.userMode)}
+	{showRole}
 	emptyIcon={UserCircle}
 	emptyTitle="No users found"
 	emptyDescription="There are no registered users to display at the moment."

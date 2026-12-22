@@ -35,7 +35,7 @@
 	const placeholder = $derived(
 		entity === 'team'
 			? field === 'name'
-				? 'Exact team name'
+				? 'Team name'
 				: 'Team email'
 			: field === 'name'
 				? 'Name'

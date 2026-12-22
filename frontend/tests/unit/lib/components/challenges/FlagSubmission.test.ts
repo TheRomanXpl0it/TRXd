@@ -84,6 +84,42 @@ describe('FlagSubmission Component - User Workflow', () => {
 		expect(screen.queryByText('Challenge solved!')).not.toBeInTheDocument();
 	});
 
+	it.each([false, true])(
+		'checks flags repeatedly without recording a solve when solved is %s',
+		async (solved) => {
+			const user = userEvent.setup();
+			const onSolved = vi.fn();
+			const onRepeated = vi.fn();
+			const submit = vi.mocked(submitFlag);
+			submit
+				.mockResolvedValueOnce({ status: 'Correct' })
+				.mockResolvedValueOnce({ status: 'Wrong' });
+			renderWithProviders(FlagSubmission, {
+				challenge: { id: challengeId, solved },
+				validationOnly: true,
+				onSolved,
+				onRepeated
+			});
+			const input = screen.getByLabelText('Enter flag');
+			const check = screen.getByRole('button', { name: 'Check flag' });
+			await user.click(input);
+			await user.paste(testFlag);
+			await user.click(check);
+			expect(submit).toHaveBeenCalledWith(challengeId, testFlag);
+			expect(toast.success).toHaveBeenCalledWith('Valid flag.');
+			expect(input).toHaveValue(testFlag);
+			expect(screen.queryByText('Challenge solved!')).not.toBeInTheDocument();
+
+			await user.clear(input);
+			await user.paste(crypto.randomUUID());
+			await user.click(check);
+			expect(input).toHaveAccessibleDescription('Incorrect flag');
+			expect(submit).toHaveBeenCalledTimes(2);
+			expect(onSolved).not.toHaveBeenCalled();
+			expect(onRepeated).not.toHaveBeenCalled();
+		}
+	);
+
 	it('allows user to submit a correct flag and shows success', async () => {
 		const user = userEvent.setup();
 		const mockSubmit = vi.mocked(submitFlag);

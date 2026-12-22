@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isAdmin } from '$lib/utils/roles';
 	import { authState } from '$lib/stores/auth';
 	import { siteContent } from '$lib/site-content';
 	import LoadingSection from '$lib/components/LoadingSection.svelte';
@@ -11,7 +12,7 @@
 
 {#if !authState.ready}
 	<LoadingSection label="Loading configuration" />
-{:else if authState.user?.role === 'Admin'}
+{:else if authState.user && isAdmin(authState.user.role)}
 	{#key authState.user.id}
 		<ConfigSettings />
 	{/key}

@@ -5,6 +5,7 @@ import { authState } from '$lib/stores/auth';
 import Page from '../../../../../src/routes/admin/teams/+page.svelte';
 
 const getTeamByNameMock = vi.hoisted(() => vi.fn());
+const getTeamByEmailMock = vi.hoisted(() => vi.fn());
 const getTeamsMock = vi.hoisted(() => vi.fn());
 const resetTeamPasswordMock = vi.hoisted(() => vi.fn());
 const showSuccessMock = vi.hoisted(() => vi.fn());
@@ -13,7 +14,7 @@ const password = randomUUID();
 vi.mock('$lib/team', () => ({
 	getTeams: getTeamsMock,
 	getTeamByName: getTeamByNameMock,
-	getTeamByEmail: vi.fn(),
+	getTeamByEmail: getTeamByEmailMock,
 	resetTeamPassword: resetTeamPasswordMock
 }));
 
@@ -32,6 +33,7 @@ describe('Admin teams page', () => {
 			pagination: { total: 1 }
 		});
 		getTeamByNameMock.mockReset();
+		getTeamByEmailMock.mockReset();
 		resetTeamPasswordMock.mockReset();
 		showSuccessMock.mockReset();
 		getTeamByNameMock.mockResolvedValue([
@@ -64,10 +66,30 @@ describe('Admin teams page', () => {
 		expect(input).toHaveFocus();
 	});
 
+	it('lets authors browse teams and search by email without offering password resets', async () => {
+		authState.user = { id: 1, role: 'Author' };
+		getTeamByEmailMock.mockResolvedValue([
+			{ id: 42, name: 'Team Alpha', email: 'alpha@example.com', country: 'ITA' }
+		]);
+		render(Page);
+		expect(await screen.findByText('Byte Club')).toBeInTheDocument();
+		expect(screen.getByRole('heading', { name: 'Teams' })).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Reset' })).not.toBeInTheDocument();
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Email' }));
+		await fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'alpha@' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+		expect(await screen.findByText('alpha@example.com')).toBeInTheDocument();
+		expect(screen.getByRole('link', { name: 'Profile' })).toHaveAttribute('href', '/team/42');
+		expect(screen.queryByRole('button', { name: 'Reset' })).not.toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+		expect(getTeamByEmailMock).toHaveBeenCalledTimes(2);
+	});
+
 	it('shows search results with team fields and lets admin reset password', async () => {
 		render(Page);
 
-		await fireEvent.input(screen.getByPlaceholderText(/Exact team name/i), {
+		await fireEvent.input(screen.getByPlaceholderText('Team name'), {
 			target: { value: 'Team Alpha' }
 		});
 		await fireEvent.click(screen.getByRole('button', { name: 'Search' }));

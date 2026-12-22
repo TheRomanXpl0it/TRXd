@@ -1,10 +1,11 @@
 import { screen, waitFor } from '@testing-library/svelte';
 import { renderWithProviders } from '../../../render';
 import userEvent from '@testing-library/user-event';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import ChallengeModal from '$lib/components/challenges/ChallengeModal.svelte';
 import { toast } from 'svelte-sonner';
 import { getSolves } from '$lib/challenges';
+import { authState } from '$lib/stores/auth';
 
 // Mock toast
 vi.mock('svelte-sonner', () => ({
@@ -58,6 +59,47 @@ describe('ChallengeModal Component', () => {
 			configurable: true
 		});
 	});
+
+	afterEach(() => {
+		authState.user = null;
+		authState.userMode = true;
+	});
+
+	it.each(['Author', 'Admin'])(
+		'lets a teamless %s check flags and links back to the challenge after team setup',
+		async (role) => {
+			authState.user = { role, team_id: null };
+			authState.userMode = false;
+			renderWithProviders(ChallengeModal, {
+				open: true,
+				challenge: createTestChallenge({ instance: true })
+			});
+			const link = await screen.findByRole('link', { name: 'Join or create a team' });
+			expect(link).toHaveAttribute('href', '/team?redirect=%2Fchallenges%3Fid%3D42');
+			expect(screen.queryByRole('button', { name: 'Start Instance' })).not.toBeInTheDocument();
+			expect(screen.getByRole('button', { name: 'Check flag' })).toHaveAccessibleDescription(
+				'Checking a flag does not record a solve.'
+			);
+		}
+	);
+
+	it.each([
+		{ role: 'Player', team_id: 17, userMode: false, action: 'Submit flag' },
+		{ role: 'Author', team_id: 17, userMode: false, action: 'Check flag' },
+		{ role: 'Admin', team_id: null, userMode: true, action: 'Check flag' }
+	])(
+		'keeps instance controls for $role in user mode $userMode',
+		async ({ role, team_id, userMode, action }) => {
+			authState.user = { role, team_id };
+			authState.userMode = userMode;
+			renderWithProviders(ChallengeModal, {
+				open: true,
+				challenge: createTestChallenge({ instance: true })
+			});
+			expect(await screen.findByRole('button', { name: 'Start Instance' })).toBeVisible();
+			expect(screen.getByRole('button', { name: action })).toBeVisible();
+		}
+	);
 
 	it('loads solves on demand and can retry a failed request', async () => {
 		const user = userEvent.setup();

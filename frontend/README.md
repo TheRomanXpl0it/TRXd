@@ -75,6 +75,8 @@ Press **/** to search by name, category or tag. **Escape** clears the search. Se
 
 Use the bookmark button on a card or in its dialog to add it to **Saved**. Bookmarks stay in this browser, scoped to the current account and event start time. **Copy challenge link** copies a direct link to that challenge.
 
+An outlined red drop means first blood is available. A filled drop means you or your team earned it. Authors and admins can use **Check flag** to validate a flag without recording a solve. In team mode, join or create a team before starting an instance.
+
 The catalog refreshes once a minute while the tab is active. Scheduled updates stop when the event ends. Use **Refresh challenges** at any time. When an instance expires, the catalog checks its status once. If the server is still releasing the slot, use **Check status**. Confirming **Stop instance** disconnects everyone using it.
 
 Use **Manage challenges** to arrange challenges within each category. Drag a handle or focus it and press **Alt + Up** or **Alt + Down**. Select the **Disable automatic sorting by points** checkbox to show the custom order to players. You can prepare a custom order while automatic sorting is still active.
@@ -115,9 +117,13 @@ Drag a challenge by its handle within a category, or focus the handle and press 
 
 **Create challenge** and **Edit challenge** keep a single draft across Metadata, Flags, Deployment and Attachments. Save from any tab. New files upload on save. Deleting an existing attachment takes effect as soon as you confirm.
 
+Editing a flag or its **Regex** setting updates the existing flag in place. **Hash domain** is available for all deployment types, including static challenges. For TCP with a hash domain and no explicit port, players see a TLS connection command on port 443.
+
 The editor warns before leaving an unsaved draft. If only part of a save succeeds, retry on the same page. The editor remembers the created challenge, confirmed metadata and successful flag changes until you leave the page.
 
 ## Admin lists
+
+Authors can search **Users** and **Teams** and inspect **Instances** and **Submissions**. Only admins can change roles, reset other accounts' passwords, stop instances from the dashboard, delete submissions or open **Configuration**. Solo mode combines the directories under **Users**.
 
 **Manage teams** and **Manage users** open with a paginated directory. Search by **Name** or **Email**. Clear the query or press **Escape** to return to the same page. In solo mode, search for a player before changing their role or resetting their password.
 

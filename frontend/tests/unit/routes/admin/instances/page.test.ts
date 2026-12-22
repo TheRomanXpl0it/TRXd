@@ -5,6 +5,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { renderWithProviders } from '../../../render';
 import Page from '../../../../../src/routes/admin/instances/+page.svelte';
 import { adminStopInstance, getInstances } from '$lib/instances';
+import { authState } from '$lib/stores/auth';
 
 const dockerId = randomUUID();
 
@@ -26,6 +27,8 @@ vi.mock('$lib/instances', () => ({
 describe('Instances Page', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+		authState.user = { role: 'Admin' };
+		authState.userMode = false;
 		vi.mocked(getInstances).mockResolvedValue([
 			{
 				team_id: 7,
@@ -51,6 +54,23 @@ describe('Instances Page', () => {
 		expect(await screen.findByText(dockerId)).toBeInTheDocument();
 		expect(await screen.findByText('ncat --ssl 7751f4b288a2.localhost 443')).toBeInTheDocument();
 		expect(screen.getByText('Never')).toBeInTheDocument();
+	});
+
+	it('lets authors inspect and refresh solo instances without a stop action', async () => {
+		authState.user = { role: 'Author' };
+		authState.userMode = true;
+		renderWithProviders(Page);
+		expect(await screen.findByRole('link', { name: 'Blue Team' })).toHaveAttribute(
+			'href',
+			'/account/7'
+		);
+		expect(screen.getByRole('columnheader', { name: 'Player' })).toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'Expand Docker ID' }));
+		expect(screen.getByText(dockerId)).toBeInTheDocument();
+		expect(screen.queryByRole('columnheader', { name: 'Actions' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: /Stop instance/ })).not.toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+		await waitFor(() => expect(getInstances).toHaveBeenCalledTimes(2));
 	});
 
 	it('paginates large instance lists locally', async () => {

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isAdmin, isAuthor, isPlayer } from '$lib/utils/roles';
 	import { toast } from 'svelte-sonner';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/stores';
@@ -39,14 +40,14 @@
 	const cardGrid =
 		'grid grid-cols-1 gap-3 pt-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4';
 
-	const isAdmin = $derived(authState.user?.role === 'Admin' || authState.user?.role === 'Author');
-	const isFullAdmin = $derived(authState.user?.role === 'Admin');
+	const author = $derived(isAuthor(authState.user?.role));
+	const admin = $derived(isAdmin(authState.user?.role));
 	let fixedOrderEnabled = $state(false);
 	const queryClient = useQueryClient();
 
 	$effect(() => {
 		fixedOrderEnabled = false;
-		if (!isFullAdmin) return;
+		if (!admin) return;
 		let current = true;
 		void getFixedChallengeOrder().then((enabled) => {
 			// A missing setting still leaves a correctly ordered API list.
@@ -67,9 +68,9 @@
 		if (!authState.ready || !authState.endTime) return false;
 		return new Date(authState.endTime).getTime() <= now;
 	});
-	const submissionsClosed = $derived(ended && !isAdmin);
+	const submissionsClosed = $derived(ended && !author);
 	const isMissingTeam = $derived(
-		authState.ready && authState.user && !authState.userMode && !authState.user?.team_id && !isAdmin
+		authState.ready && authState.user && !authState.userMode && !authState.user?.team_id && !author
 	);
 	const teamLink = $derived(
 		$page.url?.search
@@ -87,7 +88,8 @@
 	const challengesQuery = createQuery(() => ({
 		queryKey: ['challenges'],
 		queryFn: getChallenges,
-		enabled: authState.ready && !!authState.user && !isMissingTeam && (!upcoming || isAdmin),
+		enabled:
+			authState.ready && isPlayer(authState.user?.role) && !isMissingTeam && (!upcoming || author),
 		refetchInterval: ended ? false : 60_000
 	}));
 
@@ -162,25 +164,25 @@
 
 	let isReordering = $state(false);
 	const filtering = $derived(!!search.trim() || filterTags.length > 0 || scope !== 'all');
-	const canDragReorder = $derived(isFullAdmin && fixedOrderEnabled && !filtering && showHidden);
+	const canDragReorder = $derived(admin && fixedOrderEnabled && !filtering && showHidden);
 
 	// Group first so filtering never promotes a later category above an earlier one.
 	const categories = $derived(
-		groupByCategory(challenges, isFullAdmin && fixedOrderEnabled).map(([category, entries]) => {
-			const items = isAdmin && !showHidden ? entries.filter((entry) => !entry.hidden) : entries;
+		groupByCategory(challenges, admin && fixedOrderEnabled).map(([category, entries]) => {
+			const items = author && !showHidden ? entries.filter((entry) => !entry.hidden) : entries;
 			return { category, items, solved: items.filter((item) => item.solved).length };
 		})
 	);
 	const total = $derived(categories.reduce((sum, group) => sum + group.items.length, 0));
 	const solved = $derived(categories.reduce((sum, group) => sum + group.solved, 0));
 	const allTags = $derived(
-		Array.from(new Set(challenges.flatMap((c) => searchableTags(c, isAdmin)))).sort((a, b) =>
+		Array.from(new Set(challenges.flatMap((c) => searchableTags(c, author)))).sort((a, b) =>
 			a.localeCompare(b)
 		)
 	);
 	// A new search opens matching categories without overwriting saved fold preferences.
 	const results = $derived({
-		matches: challengeFilter(search, filterTags, isAdmin, scope, bookmarks.ids),
+		matches: challengeFilter(search, filterTags, author, scope, bookmarks.ids),
 		collapsed: new SvelteSet<string>()
 	});
 	const grouped = $derived(
@@ -289,7 +291,7 @@
 	<title>Challenges - {$siteContent.brand.browserTitle}</title>
 </svelte:head>
 
-{#if !isMissingTeam && (!upcoming || isAdmin)}
+{#if !isMissingTeam && (!upcoming || author)}
 	<div class="mb-6 space-y-4 sm:mb-7 sm:space-y-5 sm:pt-3">
 		<ChallengeHeader
 			{solved}
@@ -304,7 +306,7 @@
 			bind:search
 			bind:filterTags
 			bind:showHidden
-			canSeeHidden={isAdmin}
+			canSeeHidden={author}
 			{allTags}
 		/>
 	</div>
@@ -335,7 +337,7 @@
 			>
 		</div>
 	</div>
-{:else if upcoming && !isAdmin}
+{:else if upcoming && !author}
 	<WaitingPage startTime={authState.startTime} onStart={handleCompetitionStart} />
 {:else if loading && !challenges.length}
 	<div role="status" aria-label="Loading challenges" class="space-y-6 sm:space-y-8">
@@ -472,7 +474,7 @@
 	<ChallengeModal
 		challenge={selectedChallenge}
 		bind:open={openModal}
-		canEdit={isAdmin}
+		canEdit={author}
 		saved={bookmarks.ids.has(selectedChallenge.id)}
 		onbookmark={() => selectedChallenge && toggleSaved(selectedChallenge.id)}
 		onSolved={refreshResults}

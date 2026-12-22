@@ -5,7 +5,7 @@ import { renderWithProviders } from '../../../../render';
 import Page from '../../../../../../src/routes/admin/challenges/[id]/edit/+page.svelte';
 import { getCategories } from '$lib/categories';
 import { deleteAttachments, updateChallenge, uploadAttachments } from '$lib/challenges';
-import { createFlags, deleteFlags } from '$lib/flags';
+import { createFlags, deleteFlags, updateFlag } from '$lib/flags';
 import { beforeNavigate, goto } from '$app/navigation';
 
 vi.mock('$app/navigation', () => ({
@@ -30,7 +30,8 @@ vi.mock('$lib/challenges', () => ({
 
 vi.mock('$lib/flags', () => ({
 	createFlags: vi.fn(),
-	deleteFlags: vi.fn()
+	deleteFlags: vi.fn(),
+	updateFlag: vi.fn()
 }));
 
 vi.mock('$lib/categories', () => ({
@@ -117,6 +118,35 @@ describe('Admin Challenge Edit Page', () => {
 		expect(goto).toHaveBeenCalledWith('/admin/challenges');
 	});
 
+	it('retries only failed flag edits and defers deletions until the edits succeed', async () => {
+		const user = userEvent.setup();
+		const flags = Array.from({ length: 3 }, () => ({ flag: crypto.randomUUID(), regex: false }));
+		const renamed = { flag: crypto.randomUUID(), regex: true };
+		const toggled = { ...flags[2], regex: true };
+		vi.mocked(updateFlag)
+			.mockResolvedValueOnce(undefined)
+			.mockRejectedValueOnce(new Error('Unavailable'));
+		renderWithProviders(Page, { data: { challenge: { ...base, flags } } });
+		await user.click(screen.getByRole('button', { name: 'Flags' }));
+		await user.click(screen.getByRole('button', { name: 'Remove flag 1' }));
+		await user.clear(screen.getByLabelText('Flag 1'));
+		await user.type(screen.getByLabelText('Flag 1'), renamed.flag);
+		await user.click(screen.getByRole('checkbox', { name: /Regex for flag 1/ }));
+		await user.click(screen.getByRole('checkbox', { name: /Regex for flag 2/ }));
+		const submit = screen.getByRole('button', { name: 'Update challenge' });
+		await user.click(submit);
+		expect(updateFlag).toHaveBeenNthCalledWith(1, flags[1], renamed, 42);
+		expect(updateFlag).toHaveBeenNthCalledWith(2, flags[2], toggled, 42);
+		expect(deleteFlags).not.toHaveBeenCalled();
+		expect(goto).not.toHaveBeenCalled();
+		await user.click(submit);
+		expect(updateFlag).toHaveBeenCalledTimes(3);
+		expect(updateFlag).toHaveBeenLastCalledWith(flags[2], toggled, 42);
+		expect(deleteFlags).toHaveBeenCalledWith([flags[0]], 42);
+		expect(createFlags).not.toHaveBeenCalled();
+		expect(goto).toHaveBeenCalledWith('/admin/challenges');
+	});
+
 	it('keeps unsaved metadata when removing an existing attachment after confirmation', async () => {
 		const user = userEvent.setup();
 		renderWithProviders(Page, {
@@ -153,8 +183,7 @@ describe('Admin Challenge Edit Page', () => {
 		await user.upload(screen.getByLabelText('Upload attachments'), attachment);
 		const submit = screen.getByRole('button', { name: 'Update challenge' });
 		await user.click(submit);
-		expect(deleteFlags).toHaveBeenCalledWith([{ flag, regex: false }], 42);
-		expect(createFlags).toHaveBeenCalledWith([{ flag, regex: true }], 42);
+		expect(updateFlag).toHaveBeenCalledWith({ flag, regex: false }, { flag, regex: true }, 42);
 		expect(goto).not.toHaveBeenCalled();
 		expect(screen.getByText('notes.txt')).toBeVisible();
 		await user.click(submit);
@@ -162,8 +191,9 @@ describe('Admin Challenge Edit Page', () => {
 		const data = vi.mocked(uploadAttachments).mock.calls[1][0];
 		expect(data.get('chall_id')).toBe('42');
 		expect(data.get('attachments')).toHaveProperty('name', 'notes.txt');
-		expect(deleteFlags).toHaveBeenCalledTimes(1);
-		expect(createFlags).toHaveBeenCalledTimes(1);
+		expect(updateFlag).toHaveBeenCalledTimes(1);
+		expect(deleteFlags).not.toHaveBeenCalled();
+		expect(createFlags).not.toHaveBeenCalled();
 		expect(goto).toHaveBeenCalledWith('/admin/challenges');
 	});
 

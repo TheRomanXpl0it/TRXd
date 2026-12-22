@@ -3,6 +3,7 @@
 </script>
 
 <script lang="ts">
+	import { isAdmin } from '$lib/utils/roles';
 	import { ArrowRight, CalendarDays, Clock, Flag, Trophy } from '@lucide/svelte';
 	import { siteContent } from '$lib/site-content';
 	import { authState } from '$lib/stores/auth';
@@ -141,7 +142,7 @@
 	class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-4 text-sm text-muted-foreground sm:px-6 lg:px-8"
 >
 	<span>{brand.footerText}</span>
-	{#if authState.user?.role === 'Admin'}<span class="font-mono text-xs">hash: {gitHash}</span>{/if}
+	{#if isAdmin(authState.user?.role)}<span class="font-mono text-xs">hash: {gitHash}</span>{/if}
 	{#if brand.discordUrl}
 		<a
 			class="font-medium underline underline-offset-4 hover:text-foreground"

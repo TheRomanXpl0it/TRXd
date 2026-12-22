@@ -48,7 +48,6 @@ vi.mock('$lib/categories', () => ({
 	getCategories: vi.fn()
 }));
 
-
 describe('Challenges Page', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
@@ -68,7 +67,7 @@ describe('Challenges Page', () => {
 		// Set authState to upcoming (which makes upcoming true for non-admins)
 		authState.ready = true;
 		authState.startTime = new Date(Date.now() + 100000).toISOString();
-		authState.user = { role: 'User' } as any;
+		authState.user = { role: 'Player' } as any;
 
 		renderWithProviders(Page);
 
@@ -77,7 +76,7 @@ describe('Challenges Page', () => {
 	});
 
 	it('keeps the grid visible when a background refresh fails', () => {
-		authState.user = { role: 'User' } as any;
+		authState.user = { role: 'Player' } as any;
 		vi.mocked(createQuery).mockReturnValueOnce({
 			data: [{ id: 1, name: 'Paper Planes', category: 'Misc', points: 100 }],
 			error: new Error('Temporarily offline')
@@ -90,7 +89,7 @@ describe('Challenges Page', () => {
 	it('lets the player retry when the initial request fails', async () => {
 		const user = userEvent.setup();
 		const refetch = vi.fn();
-		authState.user = { role: 'User' } as any;
+		authState.user = { role: 'Player' } as any;
 		vi.mocked(createQuery).mockReturnValueOnce({
 			error: new Error('Temporarily offline'),
 			refetch
@@ -149,7 +148,7 @@ describe('Challenges Page', () => {
 
 		authState.ready = true;
 		authState.startTime = new Date(Date.now() - 100000).toISOString();
-		authState.user = { role: 'User' } as any;
+		authState.user = { role: 'Player' } as any;
 
 		(createQuery as any).mockReturnValue({
 			data: [{ id: 1, name: 'Hash Chall', category: 'Web', points: 100 }],
@@ -356,9 +355,7 @@ describe('Challenges Page', () => {
 
 	it('renders three horizontal dots drag handle for Admins when chall-fixed-order is enabled in grid view', async () => {
 		authState.user = { role: 'Admin' } as any;
-		vi.mocked(getConfigs).mockResolvedValue([
-			{ key: 'chall-fixed-order', value: 'true' }
-		] as any);
+		vi.mocked(getConfigs).mockResolvedValue([{ key: 'chall-fixed-order', value: 'true' }] as any);
 
 		vi.mocked(createQuery).mockReturnValue({
 			data: [
@@ -378,9 +375,7 @@ describe('Challenges Page', () => {
 
 	it('does NOT render drag handle for Authors or Players even if fixed order is enabled', async () => {
 		authState.user = { role: 'Author' } as any;
-		vi.mocked(getConfigs).mockResolvedValue([
-			{ key: 'chall-fixed-order', value: 'true' }
-		] as any);
+		vi.mocked(getConfigs).mockResolvedValue([{ key: 'chall-fixed-order', value: 'true' }] as any);
 
 		vi.mocked(createQuery).mockReturnValue({
 			data: [{ id: 10, name: 'Web One', category: 'Web', points: 100, sort_order: 1 }],
@@ -391,14 +386,14 @@ describe('Challenges Page', () => {
 		renderWithProviders(Page);
 
 		await screen.findByText('Web One');
-		expect(screen.queryByRole('button', { name: 'Drag to reorder Web One' })).not.toBeInTheDocument();
+		expect(
+			screen.queryByRole('button', { name: 'Drag to reorder Web One' })
+		).not.toBeInTheDocument();
 	});
 
 	it('does NOT render drag handle for Admins when chall-fixed-order is false', async () => {
 		authState.user = { role: 'Admin' } as any;
-		vi.mocked(getConfigs).mockResolvedValue([
-			{ key: 'chall-fixed-order', value: 'false' }
-		] as any);
+		vi.mocked(getConfigs).mockResolvedValue([{ key: 'chall-fixed-order', value: 'false' }] as any);
 
 		vi.mocked(createQuery).mockReturnValue({
 			data: [{ id: 10, name: 'Web One', category: 'Web', points: 100, sort_order: 1 }],
@@ -409,6 +404,8 @@ describe('Challenges Page', () => {
 		renderWithProviders(Page);
 
 		await screen.findByText('Web One');
-		expect(screen.queryByRole('button', { name: 'Drag to reorder Web One' })).not.toBeInTheDocument();
+		expect(
+			screen.queryByRole('button', { name: 'Drag to reorder Web One' })
+		).not.toBeInTheDocument();
 	});
 });

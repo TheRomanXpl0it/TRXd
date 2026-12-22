@@ -26,7 +26,7 @@ export async function getChallenge(
 }
 
 export async function submitFlag(
-	chall_id: string,
+	chall_id: number,
 	flag: string
 ): Promise<{ status: string; first_blood?: boolean }> {
 	return api<{ first_blood: boolean; status: string }>(`/submissions`, {

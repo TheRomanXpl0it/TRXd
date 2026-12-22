@@ -34,7 +34,6 @@
 		return () => clearTimeout(timer);
 	});
 	let error = $state('');
-	const admin = $derived(authState.user?.role === 'Admin');
 	const stats = $derived([
 		{
 			title: 'Challenges',
@@ -45,7 +44,7 @@
 		},
 		{
 			title: 'Users',
-			href: admin ? '/admin/users' : undefined,
+			href: '/admin/users',
 			icon: UserRound,
 			value: totals?.total_players,
 			detail:
@@ -55,14 +54,14 @@
 		},
 		{
 			title: 'Submissions',
-			href: admin ? '/admin/submissions' : undefined,
+			href: '/admin/submissions',
 			icon: Flag,
 			value: totals?.total_correct_submissions,
 			detail: totals && `Correct · ${totals.total_submissions} total attempts`
 		},
 		{
 			title: 'Instances',
-			href: admin ? '/admin/instances' : undefined,
+			href: '/admin/instances',
 			icon: Cpu,
 			value: instances,
 			detail: instances === 1 ? 'Active instance' : 'Active instances'
@@ -102,22 +101,17 @@
 		<span class="sr-only" role="status" aria-label="Loading dashboard">Loading dashboard</span>
 	{/if}
 	{#each stats as stat (stat.title)}
-		<svelte:element
-			this={stat.href ? 'a' : 'div'}
+		<a
 			href={stat.href}
-			class="group min-w-0 space-y-3 rounded-lg border bg-background/70 p-4 text-inherit no-underline transition-colors sm:p-5 dark:bg-black/25 {stat.href
-				? 'hover:border-teal-600/50 hover:bg-teal-500/5 focus-visible:ring-2 focus-visible:ring-teal-600 dark:hover:border-teal-400/50 dark:hover:bg-teal-400/5'
-				: ''}"
+			class="group min-w-0 space-y-3 rounded-lg border bg-background/70 p-4 text-inherit no-underline transition-colors hover:border-teal-600/50 hover:bg-teal-500/5 focus-visible:ring-2 focus-visible:ring-teal-600 sm:p-5 dark:bg-black/25 dark:hover:border-teal-400/50 dark:hover:bg-teal-400/5"
 		>
 			<div class="flex items-center gap-2.5 text-sm font-semibold">
 				<stat.icon class="size-4.5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
 				{stat.title}
-				{#if stat.href}
-					<ArrowUpRight
-						class="ml-auto size-4 text-muted-foreground group-hover:text-teal-700 dark:group-hover:text-teal-400"
-						aria-hidden="true"
-					/>
-				{/if}
+				<ArrowUpRight
+					class="ml-auto size-4 text-muted-foreground group-hover:text-teal-700 dark:group-hover:text-teal-400"
+					aria-hidden="true"
+				/>
 			</div>
 			{#if loading && stat.value == null}
 				<div class="space-y-2 py-1">
@@ -133,6 +127,6 @@
 					</p>
 				</div>
 			{/if}
-		</svelte:element>
+		</a>
 	{/each}
 </div>

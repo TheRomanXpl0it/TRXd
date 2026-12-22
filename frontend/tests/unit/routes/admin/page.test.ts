@@ -52,11 +52,12 @@ describe('Admin dashboard page', () => {
 		expect(screen.getByText('10')).toBeInTheDocument();
 		expect(screen.getByText('3')).toBeInTheDocument();
 		expect(screen.getByText('7')).toBeInTheDocument();
-		expect(screen.queryByRole('link', { name: /Instances/ })).not.toBeInTheDocument();
-		expect(screen.getByRole('link', { name: /Challenges/ })).toHaveAttribute(
-			'href',
-			'/admin/challenges'
-		);
+		for (const section of ['Challenges', 'Users', 'Submissions', 'Instances']) {
+			expect(screen.getByRole('link', { name: new RegExp(section) })).toHaveAttribute(
+				'href',
+				'/admin/' + section.toLowerCase()
+			);
+		}
 	});
 
 	it('excludes expired instances from the dashboard total', async () => {

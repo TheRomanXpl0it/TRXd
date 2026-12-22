@@ -71,6 +71,51 @@ describe('Admin users page', () => {
 		).toBeTruthy();
 	});
 
+	it('shows authors read-only user roles and links only to profiles they can open', async () => {
+		authState.user = { id: 1, role: 'Author' };
+		getUsersMock.mockResolvedValue({
+			data: [
+				{ id: 1, name: 'Casey', role: 'Author' },
+				{ id: 2, name: 'Morgan', role: 'Admin' }
+			]
+		});
+		render(Page);
+		expect(await screen.findByText('Morgan')).toBeInTheDocument();
+		expect(screen.getByRole('heading', { name: 'Users' })).toBeInTheDocument();
+		expect(screen.getByText('Admin')).toBeInTheDocument();
+		expect(screen.getByRole('link', { name: 'Profile' })).toHaveAttribute('href', '/account/1');
+		expect(screen.queryByLabelText(/^Role for /)).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Reset' })).not.toBeInTheDocument();
+
+		await fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'ali' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+		expect(await screen.findByText('alice@ctf.io')).toBeInTheDocument();
+		expect(screen.getByText('Author')).toBeInTheDocument();
+		expect(screen.getByText('Private profile')).toBeInTheDocument();
+		expect(screen.getByRole('link', { name: 'Profile' })).toHaveAttribute('href', '/account/7');
+		expect(screen.queryByLabelText(/^Role for /)).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Reset' })).not.toBeInTheDocument();
+	});
+
+	it('keeps solo profiles public to authors without suggesting account changes', async () => {
+		authState.user = { id: 1, role: 'Author' };
+		authState.userMode = true;
+		const player = { id: 5, name: 'Solo Author', role: 'Author' };
+		getUsersMock.mockResolvedValue({ data: [player] });
+		getUserByNameMock.mockResolvedValue([{ ...player, user_id: 43 }]);
+		render(Page);
+		expect(await screen.findByText('Solo Author')).toBeInTheDocument();
+		expect(screen.queryByText(/change a role or reset a password/i)).not.toBeInTheDocument();
+		await fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'Solo' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+		expect(await screen.findByRole('link', { name: 'Profile' })).toHaveAttribute(
+			'href',
+			'/account/5'
+		);
+		expect(screen.queryByLabelText(/^Role for /)).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Reset' })).not.toBeInTheDocument();
+	});
+
 	it('uses Name copy even in userMode and keeps initial Role disabled without user_id', async () => {
 		authState.userMode = true;
 		getUsersMock.mockResolvedValue({

@@ -2,6 +2,7 @@
 	import { onMount, type Snippet } from 'svelte';
 	import { Clock3, ListFilter, Search, type UserRound } from '@lucide/svelte';
 	import { authState } from '$lib/stores/auth';
+	import { isAuthor } from '$lib/utils/roles';
 	import type { AdminListState } from '$lib/utils/admin-list.svelte';
 	import SettingsHeader from '$lib/components/settings/SettingsHeader.svelte';
 	import SettingsPanel from '$lib/components/settings/SettingsPanel.svelte';
@@ -66,8 +67,9 @@
 	}
 
 	onMount(() => {
-		const role = authState.user?.role;
-		if (role === 'Admin' || (role === 'Author' && layout === 'categories')) void list.load();
+		if (isAuthor(authState.user?.role) && !(layout === 'teams' && authState.userMode)) {
+			void list.load();
+		}
 	});
 </script>
 

@@ -42,7 +42,7 @@ describe('Admin +layout.svelte', () => {
 	});
 
 	it('renders 404 NotFound when regular player visits /admin', async () => {
-		authState.user = { role: 'User' };
+		authState.user = { role: 'Player' };
 		render(AdminLayout);
 
 		expect(screen.getByText('404')).toBeInTheDocument();
@@ -89,21 +89,29 @@ describe('Admin +layout.svelte', () => {
 	it.each([
 		['/admin/challenges/1/edit', 'Manage challenges'],
 		['/admin/challenges/create', 'Create challenge'],
-		['/admin/categories/', 'Categories']
+		['/admin/categories/', 'Categories'],
+		['/admin/users', 'Users'],
+		['/admin/teams', 'Teams'],
+		['/admin/instances', 'Instances'],
+		['/admin/submissions', 'Submissions']
 	])('marks just the active destination on %s', (url, title) => {
 		authState.user = { role: 'Author' };
 		pageStore.set({ url: new URL(url, 'http://localhost') });
 		render(AdminLayout);
 		expect(screen.getByRole('link', { current: 'page' })).toHaveTextContent(title);
 		expect(screen.queryByRole('link', { name: 'Manage users' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('link', { name: 'Configuration' })).not.toBeInTheDocument();
 	});
 
-	it('omits team management and rejects the route in solo mode', async () => {
-		authState.user = { role: 'Admin' };
-		authState.userMode = true;
-		render(AdminLayout);
-		expect(screen.queryByText('Manage teams')).not.toBeInTheDocument();
-		pageStore.set({ url: new URL('http://localhost/admin/teams') });
-		expect(await screen.findByText('404')).toBeInTheDocument();
-	});
+	it.each(['Admin', 'Author'])(
+		'omits teams and rejects the route for %s in solo mode',
+		async (role) => {
+			authState.user = { role };
+			authState.userMode = true;
+			render(AdminLayout);
+			expect(screen.queryByRole('link', { name: /teams/i })).not.toBeInTheDocument();
+			pageStore.set({ url: new URL('http://localhost/admin/teams') });
+			expect(await screen.findByText('404')).toBeInTheDocument();
+		}
+	);
 });

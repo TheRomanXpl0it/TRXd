@@ -133,6 +133,29 @@ describe('Admin Challenge Create Page', () => {
 		expect(goto).toHaveBeenCalledWith('/admin/challenges');
 	});
 
+	it('submits a hash domain for a static challenge without instance controls', async () => {
+		const user = userEvent.setup();
+		vi.mocked(createChallenge).mockResolvedValueOnce({ id: 42 });
+		renderWithProviders(Page);
+		await user.type(screen.getByLabelText(/challenge name/i), 'Paper Planes');
+		await fireEvent.keyDown(screen.getByLabelText('Category'), { key: 'ArrowDown' });
+		await fireEvent.pointerUp(await screen.findByRole('option', { name: 'Web' }));
+		await user.click(screen.getByRole('button', { name: 'Deployment' }));
+		expect(screen.queryByRole('checkbox', { name: 'Renewable' })).not.toBeInTheDocument();
+		await user.click(screen.getByRole('checkbox', { name: 'Hash domain' }));
+		await user.type(screen.getByLabelText(/connecting host/i), 'planes.example');
+		await user.click(screen.getByRole('button', { name: 'Create challenge' }));
+		expect(updateChallenge).toHaveBeenCalledWith(
+			expect.objectContaining({
+				chall_id: 42,
+				instance_type: 'Static',
+				host: 'planes.example',
+				hash_domain: true,
+				conn_type: 'TCP'
+			})
+		);
+	});
+
 	it('submits connection settings for container challenges', async () => {
 		const user = userEvent.setup();
 

@@ -31,6 +31,19 @@ describe('ChallengeCard Component', () => {
 			screen.getByRole('button', { name: 'View details for Test Challenge, solved' })
 		).toBeInTheDocument();
 		expect(screen.getByText('1 solve')).toBeInTheDocument();
+		expect(screen.queryByTitle(/First blood/)).not.toBeInTheDocument();
+	});
+
+	it.each([
+		[false, 0, 'First blood available', 'none'],
+		[true, 4, 'First blood earned', 'currentColor']
+	] as const)('distinguishes %s first blood with %i solves', (first_blood, solves, label, fill) => {
+		renderWithProviders(ChallengeCard, {
+			challenge: makeChallenge({ solved: first_blood, first_blood, solves }),
+			onclick: vi.fn()
+		});
+		expect(screen.getByTitle(label).querySelector('svg')).toHaveAttribute('fill', fill);
+		expect(screen.getByRole('button')).toHaveAccessibleDescription(expect.stringContaining(label));
 	});
 
 	it('renders challenge name and points in grid view', () => {

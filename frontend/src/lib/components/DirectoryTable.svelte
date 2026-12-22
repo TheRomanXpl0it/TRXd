@@ -18,6 +18,7 @@
 		onRetry,
 		entityLabel,
 		hrefPrefix,
+		canView,
 		showRole = false,
 		emptyIcon,
 		emptyTitle,
@@ -33,6 +34,7 @@
 		onRetry?: () => void;
 		entityLabel: string;
 		hrefPrefix: string;
+		canView?: (row: { id: number; role?: string }) => boolean;
 		showRole?: boolean;
 		emptyIcon: any;
 		emptyTitle: string;
@@ -123,13 +125,17 @@
 								</Table.Row>
 							{:else}
 								{#each rows as row (row.id)}
+									{@const linked = !canView || canView(row)}
 									<Table.Row
 										class="hover:bg-muted/50 max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-center max-md:py-3 md:border-b-0"
 									>
 										<Table.Cell class="min-w-0 py-0 md:py-3">
-											<a
-												href={`${hrefPrefix}${row.id}`}
-												class="flex min-w-0 items-center gap-2 decoration-primary/50 underline-offset-4 hover:underline md:gap-3"
+											<svelte:element
+												this={linked ? 'a' : 'span'}
+												href={linked ? `${hrefPrefix}${row.id}` : undefined}
+												class="flex min-w-0 items-center gap-2 decoration-primary/50 underline-offset-4 md:gap-3 {linked
+													? 'hover:underline'
+													: ''}"
 											>
 												<div
 													class="h-8 w-8 shrink-0 overflow-hidden rounded-full border border-border"
@@ -142,7 +148,7 @@
 												>
 													{row.name}
 												</span>
-											</a>
+											</svelte:element>
 										</Table.Cell>
 
 										<Table.Cell

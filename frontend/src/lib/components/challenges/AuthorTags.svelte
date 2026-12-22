@@ -1,11 +1,13 @@
 <script lang="ts">
+	import { isAuthor } from '$lib/utils/roles';
 	import { LockKeyhole } from '@lucide/svelte';
 	import { authState } from '$lib/stores/auth';
 	import { uiStore } from '$lib/stores/ui.svelte';
 
 	let { tags = [] }: { tags?: string[] } = $props();
-	const isAuthor = $derived(authState.user?.role === 'Author' || authState.user?.role === 'Admin');
-	const isVisible = $derived(isAuthor && uiStore.showAuthorTags && tags.length > 0);
+	const isVisible = $derived(
+		isAuthor(authState.user?.role) && uiStore.showAuthorTags && tags.length > 0
+	);
 </script>
 
 {#if isVisible}

@@ -10,14 +10,14 @@
 		updateChallenge,
 		uploadAttachments
 	} from '$lib/challenges';
-	import { createFlags, deleteFlags } from '$lib/flags';
+	import { createFlags, deleteFlags, updateFlag } from '$lib/flags';
 	import { siteContent } from '$lib/site-content';
-	import type { Challenge, Flag as ChallengeFlag } from '$lib/types';
+	import type { Challenge } from '$lib/types';
 	import {
 		challengePayload,
 		createChallengeDraft,
 		flagChanges,
-		normalizeFlags
+		snapshotFlags
 	} from '$lib/utils/challenge-draft';
 	import { showError, showSuccess } from '$lib/utils/toast';
 	import { Button } from '$lib/components/ui/button';
@@ -43,7 +43,7 @@
 	];
 	let active = $state.raw(sections[0]);
 	let draft = $state(untrack(() => createChallengeDraft(challenge)));
-	let savedFlags = untrack(() => normalizeFlags(draft.flags));
+	let savedFlags = untrack(() => snapshotFlags(draft.flags));
 	let created = $state<{ name: string; category: string; id?: number }>();
 	let savedMetadata: { serialized: string; hasPort: boolean } | undefined;
 	let finished = $state(false);
@@ -101,33 +101,30 @@
 	}
 
 	async function saveFlags(id: number) {
-		const { remove, add } = flagChanges(savedFlags, draft.flags);
-		async function apply(flags: ChallengeFlag[], change: 'add' | 'remove') {
-			const results = await Promise.allSettled(
-				flags.map(async (flag) => {
-					if (change === 'remove') {
-						await deleteFlags([flag], id);
-						savedFlags = savedFlags.filter((item) => item !== flag);
-					} else {
-						await createFlags([flag], id);
-						savedFlags.push(flag);
-					}
-				})
-			);
+		const { current, remove, add, update } = flagChanges(savedFlags, draft.flags);
+		async function settle(requests: Promise<void>[]) {
+			const results = await Promise.allSettled(requests);
 			const failure = results.find((result) => result.status === 'rejected');
 			if (failure) throw failure.reason;
 		}
-		// Keep working flags until new ones exist. Regex changes must reuse the same text.
-		const changingMode = new Set(remove.map(({ flag }) => flag));
-		await apply(
-			add.filter(({ flag }) => !changingMode.has(flag)),
-			'add'
+		// Remember each success for retries and wait for replacements before deleting flags.
+		await settle([
+			...add.map(async (next) => {
+				await createFlags([next.value], id);
+				savedFlags.push(next);
+			}),
+			...update.map(async ({ previous, next }) => {
+				await updateFlag(previous.value, next.value, id);
+				savedFlags[savedFlags.indexOf(previous)] = next;
+			})
+		]);
+		await settle(
+			remove.map(async (previous) => {
+				await deleteFlags([previous.value], id);
+				savedFlags = savedFlags.filter((item) => item !== previous);
+			})
 		);
-		await apply(remove, 'remove');
-		await apply(
-			add.filter(({ flag }) => changingMode.has(flag)),
-			'add'
-		);
+		savedFlags = current;
 	}
 
 	async function showFieldError(id: string, message: string, section = sections[0]) {

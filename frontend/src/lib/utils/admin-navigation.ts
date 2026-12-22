@@ -9,6 +9,7 @@ import {
 	Shield,
 	UserRound
 } from '@lucide/svelte';
+import { isAdmin, isAuthor } from './roles';
 
 const dashboard = {
 	title: 'Dashboard',
@@ -24,19 +25,23 @@ const authors = {
 	]
 };
 
-const admin = [
-	{ title: 'Submissions', href: '/admin/submissions', icon: Flag },
-	{ title: 'Instances', href: '/admin/instances', icon: Cpu },
-	{ title: 'Manage users', href: '/admin/users', icon: UserRound },
-	{ title: 'Manage teams', href: '/admin/teams', icon: Shield, teamMode: true },
-	{ title: 'Configuration', href: '/admin/configs', icon: Settings2 }
-];
-
 // Derive both the navigation and route access from the same set of visible destinations.
 export function adminNavigation(pathname: string, role: string | undefined, solo: boolean) {
-	const sections = role === 'Admin' || role === 'Author' ? [dashboard, authors] : [];
-	if (role === 'Admin') {
-		sections.push({ title: 'Admin', items: admin.filter((item) => !solo || !item.teamMode) });
+	const sections = [];
+	if (isAuthor(role)) {
+		const admin = isAdmin(role);
+		const items = [
+			{ title: 'Submissions', href: '/admin/submissions', icon: Flag },
+			{ title: 'Instances', href: '/admin/instances', icon: Cpu },
+			{ title: admin ? 'Manage users' : 'Users', href: '/admin/users', icon: UserRound }
+		];
+		if (!solo) {
+			items.push({ title: admin ? 'Manage teams' : 'Teams', href: '/admin/teams', icon: Shield });
+		}
+		if (admin) {
+			items.push({ title: 'Configuration', href: '/admin/configs', icon: Settings2 });
+		}
+		sections.push(dashboard, authors, { title: admin ? 'Admin' : 'Activity', items });
 	}
 
 	const items = sections.flatMap((section) => section.items);

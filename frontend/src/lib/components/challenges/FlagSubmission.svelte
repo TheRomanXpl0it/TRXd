@@ -6,22 +6,25 @@
 	import { toast } from 'svelte-sonner';
 	import { submitFlag } from '$lib/challenges';
 	import { siteContent } from '$lib/site-content';
+	import type { Challenge } from '$lib/types';
 
 	let {
 		challenge,
 		onSolved,
 		onRepeated,
+		validationOnly = false,
 		submissionsClosed = false
 	}: {
-		challenge: any;
+		challenge: Pick<Challenge, 'id' | 'solved'>;
 		onSolved?: (id: number) => void;
 		onRepeated?: () => void;
+		validationOnly?: boolean;
 		submissionsClosed?: boolean;
 	} = $props();
 
 	let locallySolved = $state(false);
 	let repeated = $state(false);
-	const solved = $derived(challenge?.solved || locallySolved);
+	const solved = $derived(!validationOnly && (challenge?.solved || locallySolved));
 
 	let flag = $state('');
 	let submittingFlag = $state(false);
@@ -56,7 +59,7 @@
 		flagError = '';
 		try {
 			const res = await submitFlag(id, value);
-			if (res.status === 'Repeated') {
+			if (res.status === 'Repeated' && !validationOnly) {
 				if (id === challengeId) {
 					flag = '';
 					repeated = true;
@@ -71,6 +74,10 @@
 						? 'Incorrect flag'
 						: 'Submission was not accepted. Please try again.';
 				toast.error(flagError);
+				return;
+			}
+			if (validationOnly) {
+				if (id === challengeId) toast.success('Valid flag.');
 				return;
 			}
 			if (res.first_blood) {
@@ -95,6 +102,7 @@
 
 <form
 	class="flex w-full items-center gap-2 sm:gap-3"
+	class:flex-wrap={validationOnly}
 	class:justify-center={solved || repeated || submissionsClosed}
 	onsubmit={onSubmitFlag}
 >
@@ -152,16 +160,22 @@
 			type="submit"
 			class="h-11 shrink-0 px-4 sm:px-8"
 			disabled={submittingFlag || !flag.trim()}
-			aria-label="Submit flag"
+			aria-label={validationOnly ? 'Check flag' : 'Submit flag'}
+			aria-describedby={validationOnly ? 'flag-check-note' : undefined}
 		>
 			{#if submittingFlag}
 				<Spinner class="mr-2" aria-hidden="true" />
-				<span class="hidden sm:inline">Submitting...</span>
+				<span class="hidden sm:inline">{validationOnly ? 'Checking...' : 'Submitting...'}</span>
 				<span class="inline sm:hidden">...</span>
-				<span class="sr-only">Submitting flag</span>
+				<span class="sr-only">{validationOnly ? 'Checking flag' : 'Submitting flag'}</span>
 			{:else}
-				Submit
+				{validationOnly ? 'Check flag' : 'Submit'}
 			{/if}
 		</Button>
+		{#if validationOnly}
+			<p id="flag-check-note" class="basis-full text-sm text-muted-foreground">
+				Checking a flag does not record a solve.
+			</p>
+		{/if}
 	{/if}
 </form>

@@ -76,10 +76,16 @@
 				/>
 			</div>
 		</div>
-		<div class="grid gap-3 @xl/admin:grid-cols-2 @xl/admin:gap-5">
-			<SettingsToggle id="hashDomain" label="Hash domain" bind:checked={draft.hashDomain} />
+	{/if}
+
+	<div class="grid gap-3 @xl/admin:grid-cols-2 @xl/admin:gap-5">
+		<SettingsToggle id="hashDomain" label="Hash domain" bind:checked={draft.hashDomain} />
+		{#if draft.instanceType !== 'Static'}
 			<SettingsToggle id="renewable" label="Renewable" bind:checked={draft.renewable} />
-		</div>
+		{/if}
+	</div>
+
+	{#if draft.instanceType !== 'Static'}
 		<div class="space-y-3 border-y py-5">
 			<div class="flex flex-wrap items-center justify-between gap-2">
 				<h3 class="text-sm font-semibold">Environment variables</h3>

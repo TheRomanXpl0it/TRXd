@@ -25,6 +25,8 @@
 		isDynamicChallenge
 	} from '$lib/utils/connection';
 	import { copyToClipboard as copy } from '$lib/utils/clipboard';
+	import { authState } from '$lib/stores/auth';
+	import { isAuthor } from '$lib/utils/roles';
 	import AuthorTags from './AuthorTags.svelte';
 
 	let {
@@ -83,6 +85,7 @@
 
 	const isDynamicType = $derived(isDynamicChallenge(challenge));
 	const connectionString = $derived(getChallengeConnectionString(challenge));
+	const needsTeam = $derived(!authState.userMode && authState.user && !authState.user.team_id);
 </script>
 
 <Dialog.Root bind:open>
@@ -297,19 +300,30 @@
 						<span class="shrink-0">Instance Management</span>
 						<div class="h-px flex-1 bg-border"></div>
 					</h3>
-					{#key challenge?.id}
-						<InstanceControls
-							{challenge}
-							{countdown}
-							{onCountdownUpdate}
-							onInstanceChange={(updated) => {
-								if (updated && updated.id === challenge?.id) challenge = updated;
-								if (onInstanceChange) onInstanceChange(updated);
-							}}
-							hideHeader={true}
-							showTimer={true}
-						/>
-					{/key}
+					{#if needsTeam}
+						<p class="text-sm text-muted-foreground">
+							<a
+								class="font-medium text-primary underline-offset-4 hover:underline"
+								href={'/team?redirect=' + encodeURIComponent('/challenges?id=' + challengeId)}
+								>Join or create a team</a
+							>
+							to start an instance.
+						</p>
+					{:else}
+						{#key challenge?.id}
+							<InstanceControls
+								{challenge}
+								{countdown}
+								{onCountdownUpdate}
+								onInstanceChange={(updated) => {
+									if (updated && updated.id === challenge?.id) challenge = updated;
+									if (onInstanceChange) onInstanceChange(updated);
+								}}
+								hideHeader={true}
+								showTimer={true}
+							/>
+						{/key}
+					{/if}
 				</section>
 			{/if}
 
@@ -317,6 +331,7 @@
 			{#key challenge?.id}
 				<FlagSubmission
 					{challenge}
+					validationOnly={isAuthor(authState.user?.role)}
 					{submissionsClosed}
 					{onRepeated}
 					onSolved={(id) => {

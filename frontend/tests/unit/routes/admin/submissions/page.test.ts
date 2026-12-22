@@ -35,6 +35,7 @@ const submissions = (['Correct', 'Wrong', 'Invalid', 'Repeated'] as const).map((
 describe('Admin submissions page', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+		authState.user = { role: 'Admin' };
 		authState.userMode = false;
 		vi.mocked(getSubmissions).mockResolvedValue({ total: submissions.length, submissions });
 	});
@@ -57,6 +58,19 @@ describe('Admin submissions page', () => {
 		expect(expand[1]).toHaveAttribute('aria-expanded', 'false');
 		await fireEvent.click(screen.getByRole('button', { name: 'Collapse flag' }));
 		expect(expand[0]).toHaveAttribute('aria-expanded', 'false');
+	});
+
+	it('lets authors inspect and refresh submissions without a delete action', async () => {
+		authState.user = { role: 'Author' };
+		render(Page);
+		expect(await screen.findByText('First blood')).toBeInTheDocument();
+		expect(screen.getAllByRole('link', { name: 'Luna' })[0]).toHaveAttribute('href', '/account/3');
+		await fireEvent.click(screen.getAllByRole('button', { name: 'Expand flag' })[0]);
+		expect(screen.getByRole('button', { name: 'Collapse flag' })).toBeInTheDocument();
+		expect(screen.queryByRole('columnheader', { name: 'Actions' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: /Delete submission/ })).not.toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+		expect(getSubmissions).toHaveBeenCalledTimes(2);
 	});
 
 	it('uses the player profile in solo mode without a second user column', async () => {

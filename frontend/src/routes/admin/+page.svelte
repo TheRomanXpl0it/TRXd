@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isAuthor } from '$lib/utils/roles';
 	import { Activity, CirclePlus, ShieldCheck } from '@lucide/svelte';
 	import { authState } from '$lib/stores/auth';
 	import { siteContent } from '$lib/site-content';
@@ -18,7 +19,7 @@
 	<title>Admin dashboard | {$siteContent.brand.adminTitleSuffix}</title>
 </svelte:head>
 
-{#if authState.ready && (user?.role === 'Author' || user?.role === 'Admin')}
+{#if authState.ready && user && isAuthor(user.role)}
 	<div class="mx-auto max-w-5xl space-y-4 sm:space-y-5">
 		<SettingsHeader title="Dashboard" refresh={() => stats?.refresh()} {loading} />
 		<SettingsPreview title={user.name} loading={false}>

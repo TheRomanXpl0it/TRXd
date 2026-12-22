@@ -5,7 +5,7 @@ const members = ['Luna', 'Nico', 'Serena', 'Kai', 'June', 'Paper Lantern Society
 	(name, i) => ({
 		id: i + 5,
 		name,
-		role: 'User'
+		role: 'Player'
 	})
 );
 const info = { ...members[0], team_id: 17, user_mode: false };
