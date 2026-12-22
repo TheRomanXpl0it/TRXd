@@ -1,10 +1,10 @@
 -- name: GetChallengeSolves :many
 -- Retrieve all teams that solved a challenge
-SELECT teams.id, teams.name, submissions.timestamp
-  FROM submissions
-  JOIN users ON users.id = submissions.user_id
-  JOIN teams ON users.team_id = teams.id
-  WHERE users.role = 'Player'
-    AND submissions.chall_id = $1
-    AND submissions.status = 'Correct'
-  ORDER BY submissions.timestamp ASC;
+SELECT
+  cs.team_id AS id,
+  t.name,
+  cs.timestamp
+FROM v_challenge_solves cs
+INNER JOIN teams t ON t.id = cs.team_id
+WHERE cs.chall_id = $1
+ORDER BY cs.timestamp ASC;

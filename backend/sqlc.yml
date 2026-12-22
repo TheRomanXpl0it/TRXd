@@ -5,7 +5,9 @@ sql:
      - "api/routes/*/queries.sql"
      - "instancer/queries.sql"
      - "sql/queries/"
-    schema: "sql/schema.sql"
+    schema:
+      - "sql/schema.sql"
+      - "sql/views/"
     gen:
       go:
         package: "sqlc"

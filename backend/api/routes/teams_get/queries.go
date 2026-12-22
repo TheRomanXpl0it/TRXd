@@ -31,7 +31,7 @@ type TeamData struct {
 	Members                 []sqlc.GetTeamMembersRow             `json:"members,omitempty"`
 	TotalCategoryChallenges []sqlc.GetTotalCategoryChallengesRow `json:"total_category_challenges,omitempty"`
 	Solves                  []Solve                              `json:"solves"`
-	Badges                  []sqlc.GetBadgesFromTeamRow          `json:"badges"`
+	Badges                  []string                             `json:"badges"`
 }
 
 func getMembers(ctx context.Context, teamID int32, admin bool) ([]sqlc.GetTeamMembersRow, error) {
@@ -81,7 +81,7 @@ func getSolves(ctx context.Context, teamID int32, userMode bool) ([]Solve, error
 	return solves, nil
 }
 
-func GetBadgesFromTeam(ctx context.Context, teamID int32) ([]sqlc.GetBadgesFromTeamRow, error) {
+func GetBadgesFromTeam(ctx context.Context, teamID int32) ([]string, error) {
 	badges, err := db.Sql.GetBadgesFromTeam(ctx, teamID)
 	if err != nil {
 		if err != sql.ErrNoRows {
@@ -90,7 +90,7 @@ func GetBadgesFromTeam(ctx context.Context, teamID int32) ([]sqlc.GetBadgesFromT
 	}
 
 	if badges == nil {
-		badges = make([]sqlc.GetBadgesFromTeamRow, 0)
+		badges = make([]string, 0)
 	}
 
 	return badges, nil

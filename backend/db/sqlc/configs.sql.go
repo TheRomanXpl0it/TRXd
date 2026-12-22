@@ -10,7 +10,7 @@ import (
 )
 
 const createConfig = `-- name: CreateConfig :exec
-INSERT INTO configs (key, type, value, name, category, description, secret) VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO configs (key, type, value, name, category, description, secret, sort_order) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 `
 
 type CreateConfigParams struct {
@@ -21,6 +21,7 @@ type CreateConfigParams struct {
 	Category    string `json:"category"`
 	Description string `json:"description"`
 	Secret      bool   `json:"secret"`
+	SortOrder   int32  `json:"sort_order"`
 }
 
 // Insert a new configuration setting
@@ -33,12 +34,13 @@ func (q *Queries) CreateConfig(ctx context.Context, arg CreateConfigParams) erro
 		arg.Category,
 		arg.Description,
 		arg.Secret,
+		arg.SortOrder,
 	)
 	return err
 }
 
 const getConfig = `-- name: GetConfig :one
-SELECT key, type, value, name, category, description, secret FROM configs WHERE key = $1
+SELECT key, type, value, name, category, description, secret, sort_order FROM configs WHERE key = $1
 `
 
 // Retrieve a configuration setting by key
@@ -53,6 +55,7 @@ func (q *Queries) GetConfig(ctx context.Context, key string) (Config, error) {
 		&i.Category,
 		&i.Description,
 		&i.Secret,
+		&i.SortOrder,
 	)
 	return i, err
 }

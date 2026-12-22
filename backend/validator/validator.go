@@ -47,9 +47,8 @@ func init() {
 	validate.RegisterAlias("challenge_port", fmt.Sprintf("min=%d,max=%d", consts.MinPort, consts.MaxPort))
 	validate.RegisterAlias("challenge_conn_type", "oneof="+strings.Join(consts.ConnTypesStr, " "))
 	validate.RegisterAlias("challenge_lifetime", fmt.Sprintf("min=0,max=%d", math.MaxInt32))
-	registerValidation("challenge_envs", validJson)
 	validate.RegisterAlias("challenge_max_memory", fmt.Sprintf("min=0,max=%d", math.MaxInt32))
-	registerValidation("challenge_max_cpu", validFloat)
+	registerValidation("challenge_max_cpu", validCPU)
 
 	validate.RegisterAlias("attachments", fmt.Sprintf("dive,max=%d", consts.MaxAttachmentNameLen))
 

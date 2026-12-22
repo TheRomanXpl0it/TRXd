@@ -3,17 +3,16 @@ package teams_scoreboard
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"trxd/db"
 	"trxd/db/sqlc"
 )
 
 type TeamData struct {
-	ID      int32           `json:"id"`
-	Name    string          `json:"name"`
-	Score   int32           `json:"score"`
-	Country string          `json:"country"`
-	Badges  json.RawMessage `json:"badges" swaggertype:"object"`
+	ID      int32    `json:"id"`
+	Name    string   `json:"name"`
+	Score   int32    `json:"score"`
+	Country string   `json:"country"`
+	Badges  []string `json:"badges"`
 }
 
 func GetTotalScoreboardTeams(ctx context.Context) (int64, error) {

@@ -7,6 +7,7 @@ package sqlc
 import (
 	"database/sql"
 	"database/sql/driver"
+	"encoding/json"
 	"fmt"
 	"time"
 )
@@ -142,10 +143,8 @@ func (ns NullScoreType) Value() (driver.Value, error) {
 type SubmissionStatus string
 
 const (
-	SubmissionStatusWrong    SubmissionStatus = "Wrong"
-	SubmissionStatusCorrect  SubmissionStatus = "Correct"
-	SubmissionStatusRepeated SubmissionStatus = "Repeated"
-	SubmissionStatusInvalid  SubmissionStatus = "Invalid"
+	SubmissionStatusWrong   SubmissionStatus = "Wrong"
+	SubmissionStatusCorrect SubmissionStatus = "Correct"
 )
 
 func (e *SubmissionStatus) Scan(src interface{}) error {
@@ -232,43 +231,34 @@ type Attachment struct {
 	Hash    string `json:"hash"`
 }
 
-type Badge struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	TeamID      int32  `json:"team_id"`
-}
-
 type Category struct {
-	Name          string `json:"name"`
-	VisibleChalls int32  `json:"visible_challs"`
+	Name string `json:"name"`
 }
 
 type Challenge struct {
-	ID           int32        `json:"id"`
-	Name         string       `json:"name"`
-	Category     string       `json:"category"`
-	Description  string       `json:"description"`
-	Authors      []string     `json:"authors"`
-	Tags         []string     `json:"tags"`
-	AuthorTags   []string     `json:"author_tags"`
-	InstanceType InstanceType `json:"instance_type"`
-	Hidden       bool         `json:"hidden"`
-	SortOrder    int32        `json:"sort_order"`
-	MaxPoints    int32        `json:"max_points"`
-	ScoreType    ScoreType    `json:"score_type"`
-	Points       int32        `json:"points"`
-	Solves       int32        `json:"solves"`
-	Host         string       `json:"host"`
-	Port         int32        `json:"port"`
-	ConnType     ConnType     `json:"conn_type"`
-	HashDomain   bool         `json:"hash_domain"`
-	Image        string       `json:"image"`
-	Compose      string       `json:"compose"`
-	Lifetime     int32        `json:"lifetime"`
-	Renewable    bool         `json:"renewable"`
-	Envs         string       `json:"envs"`
-	MaxMemory    int32        `json:"max_memory"`
-	MaxCpu       string       `json:"max_cpu"`
+	ID           int32           `json:"id"`
+	Name         string          `json:"name"`
+	Category     string          `json:"category"`
+	Description  string          `json:"description"`
+	Authors      []string        `json:"authors"`
+	Tags         []string        `json:"tags"`
+	AuthorTags   []string        `json:"author_tags"`
+	InstanceType InstanceType    `json:"instance_type"`
+	Hidden       bool            `json:"hidden"`
+	SortOrder    int32           `json:"sort_order"`
+	MaxPoints    int32           `json:"max_points"`
+	ScoreType    ScoreType       `json:"score_type"`
+	Host         string          `json:"host"`
+	Port         int32           `json:"port"`
+	ConnType     ConnType        `json:"conn_type"`
+	HashDomain   bool            `json:"hash_domain"`
+	Image        string          `json:"image"`
+	Compose      string          `json:"compose"`
+	Lifetime     int32           `json:"lifetime"`
+	Renewable    bool            `json:"renewable"`
+	Envs         json.RawMessage `json:"envs"`
+	MaxMemory    int32           `json:"max_memory"`
+	MaxCpu       string          `json:"max_cpu"`
 }
 
 type Config struct {
@@ -279,17 +269,18 @@ type Config struct {
 	Category    string `json:"category"`
 	Description string `json:"description"`
 	Secret      bool   `json:"secret"`
+	SortOrder   int32  `json:"sort_order"`
 }
 
 type Flag struct {
-	Flag    string `json:"flag"`
 	ChallID int32  `json:"chall_id"`
+	Flag    string `json:"flag"`
 	Regex   bool   `json:"regex"`
 }
 
 type Instance struct {
-	TeamID    int32          `json:"team_id"`
 	ChallID   int32          `json:"chall_id"`
+	TeamID    int32          `json:"team_id"`
 	ExpiresAt time.Time      `json:"expires_at"`
 	Host      string         `json:"host"`
 	Port      sql.NullInt32  `json:"port"`
@@ -297,13 +288,13 @@ type Instance struct {
 }
 
 type Submission struct {
-	ID         int32            `json:"id"`
-	UserID     int32            `json:"user_id"`
-	ChallID    int32            `json:"chall_id"`
-	Status     SubmissionStatus `json:"status"`
-	FirstBlood bool             `json:"first_blood"`
-	Flag       string           `json:"flag"`
-	Timestamp  time.Time        `json:"timestamp"`
+	ID        int32            `json:"id"`
+	ChallID   int32            `json:"chall_id"`
+	TeamID    int32            `json:"team_id"`
+	UserID    int32            `json:"user_id"`
+	Status    SubmissionStatus `json:"status"`
+	Flag      string           `json:"flag"`
+	Timestamp time.Time        `json:"timestamp"`
 }
 
 type Team struct {
@@ -311,7 +302,6 @@ type Team struct {
 	Name         string         `json:"name"`
 	PasswordHash string         `json:"password_hash"`
 	PasswordSalt string         `json:"password_salt"`
-	Score        int32          `json:"score"`
 	Country      sql.NullString `json:"country"`
 }
 
@@ -322,8 +312,136 @@ type User struct {
 	PasswordHash string         `json:"password_hash"`
 	PasswordSalt string         `json:"password_salt"`
 	CreatedAt    time.Time      `json:"created_at"`
-	Score        int32          `json:"score"`
 	Role         UserRole       `json:"role"`
 	TeamID       sql.NullInt32  `json:"team_id"`
 	Country      sql.NullString `json:"country"`
+}
+
+type VAttachment struct {
+	ChallID     int32    `json:"chall_id"`
+	Attachments []string `json:"attachments"`
+}
+
+type VBadge struct {
+	TeamID int32       `json:"team_id"`
+	Badges interface{} `json:"badges"`
+}
+
+type VCategory struct {
+	Name              string `json:"name"`
+	VisibleChallenges int64  `json:"visible_challenges"`
+}
+
+type VChallenge struct {
+	ID           int32           `json:"id"`
+	Name         string          `json:"name"`
+	Category     string          `json:"category"`
+	Description  string          `json:"description"`
+	Authors      []string        `json:"authors"`
+	Tags         []string        `json:"tags"`
+	AuthorTags   []string        `json:"author_tags"`
+	InstanceType InstanceType    `json:"instance_type"`
+	Hidden       bool            `json:"hidden"`
+	SortOrder    int32           `json:"sort_order"`
+	MaxPoints    int32           `json:"max_points"`
+	ScoreType    ScoreType       `json:"score_type"`
+	Host         string          `json:"host"`
+	Port         int32           `json:"port"`
+	ConnType     ConnType        `json:"conn_type"`
+	HashDomain   bool            `json:"hash_domain"`
+	Image        string          `json:"image"`
+	Compose      string          `json:"compose"`
+	Lifetime     int32           `json:"lifetime"`
+	Renewable    bool            `json:"renewable"`
+	Envs         json.RawMessage `json:"envs"`
+	MaxMemory    int32           `json:"max_memory"`
+	MaxCpu       string          `json:"max_cpu"`
+	Points       int32           `json:"points"`
+	Solves       int32           `json:"solves"`
+}
+
+type VChallengeSolf struct {
+	ChallID      int32     `json:"chall_id"`
+	TeamID       int32     `json:"team_id"`
+	UserID       int32     `json:"user_id"`
+	SubmissionID int32     `json:"submission_id"`
+	Timestamp    time.Time `json:"timestamp"`
+}
+
+type VChallengeStat struct {
+	ChallID int32 `json:"chall_id"`
+	Solves  int32 `json:"solves"`
+	Points  int32 `json:"points"`
+}
+
+type VFirstBlood struct {
+	ChallID      int32     `json:"chall_id"`
+	TeamID       int32     `json:"team_id"`
+	UserID       int32     `json:"user_id"`
+	SubmissionID int32     `json:"submission_id"`
+	Timestamp    time.Time `json:"timestamp"`
+}
+
+type VLastSolf struct {
+	TeamID    int32       `json:"team_id"`
+	LastSolve interface{} `json:"last_solve"`
+}
+
+type VSolf struct {
+	ChallID      int32       `json:"chall_id"`
+	TeamID       int32       `json:"team_id"`
+	UserID       int32       `json:"user_id"`
+	SubmissionID int32       `json:"submission_id"`
+	Timestamp    time.Time   `json:"timestamp"`
+	FirstBlood   interface{} `json:"first_blood"`
+}
+
+type VSubmission struct {
+	ID         int32            `json:"id"`
+	ChallID    int32            `json:"chall_id"`
+	TeamID     int32            `json:"team_id"`
+	UserID     int32            `json:"user_id"`
+	Status     SubmissionStatus `json:"status"`
+	Flag       string           `json:"flag"`
+	Timestamp  time.Time        `json:"timestamp"`
+	FirstBlood interface{}      `json:"first_blood"`
+}
+
+type VTeam struct {
+	ID           int32          `json:"id"`
+	Name         string         `json:"name"`
+	PasswordHash string         `json:"password_hash"`
+	PasswordSalt string         `json:"password_salt"`
+	Country      sql.NullString `json:"country"`
+	Score        int32          `json:"score"`
+	Solves       int32          `json:"solves"`
+}
+
+type VTeamScore struct {
+	TeamID int32  `json:"team_id"`
+	Name   string `json:"name"`
+	Score  int32  `json:"score"`
+	Solves int32  `json:"solves"`
+}
+
+type VUser struct {
+	ID           int32          `json:"id"`
+	Name         string         `json:"name"`
+	Email        string         `json:"email"`
+	PasswordHash string         `json:"password_hash"`
+	PasswordSalt string         `json:"password_salt"`
+	CreatedAt    time.Time      `json:"created_at"`
+	Role         UserRole       `json:"role"`
+	TeamID       sql.NullInt32  `json:"team_id"`
+	Country      sql.NullString `json:"country"`
+	Score        int32          `json:"score"`
+	Solves       int32          `json:"solves"`
+}
+
+type VUserScore struct {
+	UserID int32         `json:"user_id"`
+	Name   string        `json:"name"`
+	TeamID sql.NullInt32 `json:"team_id"`
+	Score  int32         `json:"score"`
+	Solves int32         `json:"solves"`
 }

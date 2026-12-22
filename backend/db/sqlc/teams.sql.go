@@ -10,26 +10,27 @@ import (
 )
 
 const getTeamByID = `-- name: GetTeamByID :one
-SELECT id, name, password_hash, password_salt, score, country FROM teams WHERE id = $1
+SELECT id, name, password_hash, password_salt, country, score, solves FROM v_teams WHERE id = $1
 `
 
 // Retrieve a team by its ID
-func (q *Queries) GetTeamByID(ctx context.Context, id int32) (Team, error) {
+func (q *Queries) GetTeamByID(ctx context.Context, id int32) (VTeam, error) {
 	row := q.queryRow(ctx, q.getTeamByIDStmt, getTeamByID, id)
-	var i Team
+	var i VTeam
 	err := row.Scan(
 		&i.ID,
 		&i.Name,
 		&i.PasswordHash,
 		&i.PasswordSalt,
-		&i.Score,
 		&i.Country,
+		&i.Score,
+		&i.Solves,
 	)
 	return i, err
 }
 
 const getTeamByName = `-- name: GetTeamByName :one
-SELECT id, name, password_hash, password_salt, score, country FROM teams WHERE name = $1
+SELECT id, name, password_hash, password_salt, country FROM teams WHERE name = $1
 `
 
 // Retrieve a team by its name
@@ -41,14 +42,14 @@ func (q *Queries) GetTeamByName(ctx context.Context, name string) (Team, error) 
 		&i.Name,
 		&i.PasswordHash,
 		&i.PasswordSalt,
-		&i.Score,
 		&i.Country,
 	)
 	return i, err
 }
 
 const getTeamFromUser = `-- name: GetTeamFromUser :one
-SELECT t.id, t.name, t.password_hash, t.password_salt, t.score, t.country FROM teams t
+SELECT t.id, t.name, t.password_hash, t.password_salt, t.country
+  FROM teams t
   JOIN users u ON u.team_id = t.id
   WHERE u.id = $1
 `
@@ -62,20 +63,7 @@ func (q *Queries) GetTeamFromUser(ctx context.Context, id int32) (Team, error) {
 		&i.Name,
 		&i.PasswordHash,
 		&i.PasswordSalt,
-		&i.Score,
 		&i.Country,
 	)
 	return i, err
-}
-
-const getTotalTeams = `-- name: GetTotalTeams :one
-SELECT COUNT(*) AS total FROM teams
-`
-
-// Retrieve total number of teams
-func (q *Queries) GetTotalTeams(ctx context.Context) (int64, error) {
-	row := q.queryRow(ctx, q.getTotalTeamsStmt, getTotalTeams)
-	var total int64
-	err := row.Scan(&total)
-	return total, err
 }

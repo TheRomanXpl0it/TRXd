@@ -10,13 +10,13 @@ import (
 )
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, name, email, password_hash, password_salt, created_at, score, role, team_id, country FROM users WHERE id = $1
+SELECT id, name, email, password_hash, password_salt, created_at, role, team_id, country, score, solves FROM v_users WHERE id = $1
 `
 
 // Retrieve a user by their ID
-func (q *Queries) GetUserByID(ctx context.Context, id int32) (User, error) {
+func (q *Queries) GetUserByID(ctx context.Context, id int32) (VUser, error) {
 	row := q.queryRow(ctx, q.getUserByIDStmt, getUserByID, id)
-	var i User
+	var i VUser
 	err := row.Scan(
 		&i.ID,
 		&i.Name,
@@ -24,16 +24,17 @@ func (q *Queries) GetUserByID(ctx context.Context, id int32) (User, error) {
 		&i.PasswordHash,
 		&i.PasswordSalt,
 		&i.CreatedAt,
-		&i.Score,
 		&i.Role,
 		&i.TeamID,
 		&i.Country,
+		&i.Score,
+		&i.Solves,
 	)
 	return i, err
 }
 
 const getUserByName = `-- name: GetUserByName :one
-SELECT id, name, email, password_hash, password_salt, created_at, score, role, team_id, country FROM users WHERE name = $1
+SELECT id, name, email, password_hash, password_salt, created_at, role, team_id, country FROM users WHERE name = $1
 `
 
 // Retrieve a user by their name
@@ -47,7 +48,6 @@ func (q *Queries) GetUserByName(ctx context.Context, name string) (User, error) 
 		&i.PasswordHash,
 		&i.PasswordSalt,
 		&i.CreatedAt,
-		&i.Score,
 		&i.Role,
 		&i.TeamID,
 		&i.Country,

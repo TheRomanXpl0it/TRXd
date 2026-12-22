@@ -23,7 +23,7 @@ type Data struct {
 // @Produce json
 // @Param data body Data true "all fields are required"
 // @Success 200
-// @Failure 400 {object} models.Error "Possible errors: `Invalid JSON format` | `Missing required fields` | `Name must not exceed 32` | `NewName must not exceed 32`"
+// @Failure 400 {object} models.Error "Possible errors: `Invalid JSON format` | `Missing required fields` | `Name must not exceed 32` | `NewName must not exceed 32` | `Invalid category new name`"
 // @Failure 404 {object} models.Error "Possible errors: `Category not found`"
 // @Failure 409 {object} models.Error "Possible errors: `Category already exists`"
 // @Failure 500 {object} models.Error "Possible errors: `Error fetching category` | `Error creating category` | `Error updating category` | `Error deleting category`"
@@ -39,32 +39,34 @@ func Route(c *fiber.Ctx) error {
 		return err
 	}
 
-	cat, err := GetCategory(c.Context(), data.Name)
+	if data.NewName == "" || data.Name == data.NewName {
+		return utils.Error(c, fiber.StatusBadRequest, consts.InvalidCategoryNewName)
+	}
+
+	exists, err := CategoryExists(c.Context(), data.Name)
 	if err != nil {
 		return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorFetchingCategory, err)
 	}
-	if cat == nil {
+	if !exists {
 		return utils.Error(c, fiber.StatusNotFound, consts.CategoryNotFound)
 	}
 
-	if data.NewName != "" && data.Name != data.NewName {
-		category, err := categories_create.CreateCategory(c.Context(), data.NewName)
-		if err != nil {
-			return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorCreatingCategory, err)
-		}
-		if category == nil {
-			return utils.Error(c, fiber.StatusConflict, consts.CategoryAlreadyExists)
-		}
+	category, err := categories_create.CreateCategory(c.Context(), data.NewName)
+	if err != nil {
+		return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorCreatingCategory, err)
+	}
+	if category == nil {
+		return utils.Error(c, fiber.StatusConflict, consts.CategoryAlreadyExists)
+	}
 
-		err = UpdateChallengesCategory(c.Context(), data.Name, data.NewName)
-		if err != nil {
-			return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorUpdatingCategory, err)
-		}
+	err = UpdateChallengesCategory(c.Context(), data.Name, data.NewName)
+	if err != nil {
+		return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorUpdatingCategory, err)
+	}
 
-		err = categories_delete.DeleteCategory(c.Context(), data.Name)
-		if err != nil {
-			return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorDeletingCategory, err)
-		}
+	err = categories_delete.DeleteCategory(c.Context(), data.Name)
+	if err != nil {
+		return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorDeletingCategory, err)
 	}
 
 	return c.SendStatus(fiber.StatusOK)

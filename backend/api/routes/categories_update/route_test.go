@@ -83,7 +83,7 @@ func TestRoute(t *testing.T) {
 	session.Post("/login", JSON{"email": "author@test.test", "password": "authorpass"}, http.StatusOK)
 	session.Get("/scoreboard", nil, http.StatusOK)
 	badges := Json(List(Json(session.Body())["teams"])[0])["badges"]
-	cat_1_badge_old := Json(List(badges)[0])["name"].(string)
+	cat_1_badge_old := List(badges)[0].(string)
 
 	for _, test := range testData {
 		session := test_utils.NewApiTestSession(t, app)
@@ -101,7 +101,7 @@ func TestRoute(t *testing.T) {
 		t.Fatalf("Unexpected number of badges: expected 1, got %d", len(List(badges)))
 	}
 
-	cat_1_badge_new := Json(List(badges)[0])["name"].(string)
+	cat_1_badge_new := List(badges)[0].(string)
 	if cat_1_badge_old == cat_1_badge_new || cat_1_badge_new != "challs-1" {
 		t.Fatalf("Badge name did not update correctly: old: %s, new: %s", cat_1_badge_old, cat_1_badge_new)
 	}

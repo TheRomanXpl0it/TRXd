@@ -21,11 +21,11 @@ func joinTeam(c *fiber.Ctx, tid int32) error {
 		return utils.Error(c, fiber.StatusConflict, consts.AlreadyInTeam)
 	}
 
-	team, err = db.GetTeamByID(c.Context(), tid)
+	vteam, err := db.GetTeamByID(c.Context(), tid)
 	if err != nil {
 		return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorFetchingTeam, err)
 	}
-	if team == nil {
+	if vteam == nil {
 		return utils.Error(c, fiber.StatusNotFound, consts.TeamNotFound)
 	}
 

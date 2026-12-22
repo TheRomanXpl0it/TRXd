@@ -22,7 +22,7 @@ func TestRoute(t *testing.T) {
 		"total_correct_submissions": 6,
 		"total_players":             4,
 		"total_released_challenges": 4,
-		"total_submissions":         12,
+		"total_submissions":         7,
 		"total_teams":               3,
 		"total_users":               6,
 	}

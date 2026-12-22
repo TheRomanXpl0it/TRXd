@@ -17,6 +17,8 @@ import (
 	"trxd/utils"
 	"trxd/utils/consts"
 	"trxd/utils/crypto_utils"
+
+	"github.com/lib/pq"
 )
 
 const PROJECT_DIR = "backend"
@@ -159,9 +161,8 @@ func RegisterTeam(t *testing.T, name, password string, userID int32) *sqlc.Team 
 	return team
 }
 
-func CreateChallenge(t *testing.T, name string, category string, description string,
-	instanceType sqlc.InstanceType, maxPoints int32, scoreType sqlc.ScoreType) *sqlc.Challenge {
-	chall, err := challenges_create.CreateChallenge(t.Context(), name, category, description, instanceType, maxPoints, scoreType)
+func CreateChallenge(t *testing.T, name string, category string, maxPoints int32) *sqlc.Challenge {
+	chall, err := challenges_create.CreateChallenge(t.Context(), name, category, maxPoints)
 	if err != nil {
 		Fatalf(t, "Failed to create challenge %s: %v", name, err)
 	}
@@ -172,10 +173,14 @@ func CreateChallenge(t *testing.T, name string, category string, description str
 	return chall
 }
 
-func TryCreateChallenge(t *testing.T, name string, category string, description string,
-	instanceType sqlc.InstanceType, maxPoints int32, scoreType sqlc.ScoreType) *sqlc.Challenge {
-	chall, err := challenges_create.CreateChallenge(t.Context(), name, category, description, instanceType, maxPoints, scoreType)
+func TryCreateChallenge(t *testing.T, name string, category string, maxPoints int32) *sqlc.Challenge {
+	chall, err := challenges_create.CreateChallenge(t.Context(), name, category, maxPoints)
 	if err != nil {
+		if pqErr, ok := err.(*pq.Error); ok {
+			if pqErr.Code == consts.PGUniqueViolation {
+				return chall
+			}
+		}
 		Fatalf(t, "Failed to create challenge %s: %v", name, err)
 	}
 

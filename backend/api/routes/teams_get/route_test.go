@@ -37,11 +37,8 @@ func TestRoute(t *testing.T) {
 	A := test_utils.GetTeamByName(t, "A")
 
 	expectedPlayer := JSON{
-		"badges": []JSON{
-			{
-				"description": "Completed all cat-1 challenges",
-				"name":        "cat-1",
-			},
+		"badges": []string{
+			"cat-1",
 		},
 		"country": "",
 		"members": []JSON{
@@ -116,11 +113,8 @@ func TestRoute(t *testing.T) {
 	session.CheckFilteredResponse(expectedPlayer, "id", "timestamp", "user_id")
 
 	expectedAdmin := JSON{
-		"badges": []JSON{
-			{
-				"description": "Completed all cat-1 challenges",
-				"name":        "cat-1",
-			},
+		"badges": []string{
+			"cat-1",
 		},
 		"country": "",
 		"members": []JSON{
@@ -190,14 +184,14 @@ func TestRoute(t *testing.T) {
 	userID := Int32(Json(body)["id"])
 
 	expected := JSON{
-		"badges":  []any{},
+		"badges":  []string{},
 		"country": "",
 		"email":   "single@gmail.com",
 		"id":      teamID,
 		"name":    "single",
 		"role":    "Player",
 		"score":   0,
-		"solves":  []any{},
+		"solves":  []JSON{},
 		"total_category_challenges": []JSON{
 			{
 				"category": "cat-1",
@@ -214,11 +208,8 @@ func TestRoute(t *testing.T) {
 	session.CheckFilteredResponse(expected, "joined_at")
 
 	expected = JSON{
-		"badges": []JSON{
-			{
-				"description": "Completed all cat-1 challenges",
-				"name":        "cat-1",
-			},
+		"badges": []string{
+			"cat-1",
 		},
 		"country": "",
 		"name":    "A",
@@ -266,14 +257,14 @@ func TestRoute(t *testing.T) {
 	session.CheckFilteredResponse(expected, "id", "timestamp", "user_id", "joined_at")
 
 	expected = JSON{
-		"badges":  []any{},
+		"badges":  []string{},
 		"country": "",
 		"email":   "single@gmail.com",
 		"id":      teamID,
 		"name":    "single",
 		"role":    "Player",
 		"score":   0,
-		"solves":  []any{},
+		"solves":  []JSON{},
 		"total_category_challenges": []JSON{
 			{
 				"category": "cat-1",

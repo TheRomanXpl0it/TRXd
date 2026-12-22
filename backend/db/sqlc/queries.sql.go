@@ -8,10 +8,10 @@ package sqlc
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"time"
 
 	"github.com/lib/pq"
+	"github.com/sqlc-dev/pqtype"
 )
 
 const addTeamMember = `-- name: AddTeamMember :exec
@@ -27,6 +27,18 @@ type AddTeamMemberParams struct {
 func (q *Queries) AddTeamMember(ctx context.Context, arg AddTeamMemberParams) error {
 	_, err := q.exec(ctx, q.addTeamMemberStmt, addTeamMember, arg.TeamID, arg.ID)
 	return err
+}
+
+const categoryExists = `-- name: CategoryExists :one
+SELECT EXISTS(SELECT 1 FROM categories WHERE name = $1)
+`
+
+// check if a category exists
+func (q *Queries) CategoryExists(ctx context.Context, name string) (bool, error) {
+	row := q.queryRow(ctx, q.categoryExistsStmt, categoryExists, name)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const changeUserRole = `-- name: ChangeUserRole :exec
@@ -88,47 +100,37 @@ func (q *Queries) CreateCategory(ctx context.Context, name string) error {
 }
 
 const createChallenge = `-- name: CreateChallenge :one
-INSERT INTO challenges (name, category, description, instance_type, max_points, score_type)
-  VALUES ($1, $2, $3, $4, $5, $6) RETURNING id
+INSERT INTO challenges (name, category, max_points)
+  VALUES ($1, $2, $3) RETURNING id
 `
 
 type CreateChallengeParams struct {
-	Name         string       `json:"name"`
-	Category     string       `json:"category"`
-	Description  string       `json:"description"`
-	InstanceType InstanceType `json:"instance_type"`
-	MaxPoints    int32        `json:"max_points"`
-	ScoreType    ScoreType    `json:"score_type"`
+	Name      string `json:"name"`
+	Category  string `json:"category"`
+	MaxPoints int32  `json:"max_points"`
 }
 
 // Insert a new challenge
 func (q *Queries) CreateChallenge(ctx context.Context, arg CreateChallengeParams) (int32, error) {
-	row := q.queryRow(ctx, q.createChallengeStmt, createChallenge,
-		arg.Name,
-		arg.Category,
-		arg.Description,
-		arg.InstanceType,
-		arg.MaxPoints,
-		arg.ScoreType,
-	)
+	row := q.queryRow(ctx, q.createChallengeStmt, createChallenge, arg.Name, arg.Category, arg.MaxPoints)
 	var id int32
 	err := row.Scan(&id)
 	return id, err
 }
 
 const createFlag = `-- name: CreateFlag :exec
-INSERT INTO flags (flag, chall_id, regex) VALUES ($1, $2, $3)
+INSERT INTO flags (chall_id, flag, regex) VALUES ($1, $2, $3)
 `
 
 type CreateFlagParams struct {
-	Flag    string `json:"flag"`
 	ChallID int32  `json:"chall_id"`
+	Flag    string `json:"flag"`
 	Regex   bool   `json:"regex"`
 }
 
 // Insert a new flag for a challenge
 func (q *Queries) CreateFlag(ctx context.Context, arg CreateFlagParams) error {
-	_, err := q.exec(ctx, q.createFlagStmt, createFlag, arg.Flag, arg.ChallID, arg.Regex)
+	_, err := q.exec(ctx, q.createFlagStmt, createFlag, arg.ChallID, arg.Flag, arg.Regex)
 	return err
 }
 
@@ -284,39 +286,50 @@ func (q *Queries) GetAdminStats(ctx context.Context) (GetAdminStatsRow, error) {
 
 const getAllChallengesInfo = `-- name: GetAllChallengesInfo :many
 WITH
-  tid AS (SELECT team_id FROM users WHERE users.id = $1),
-  fixed_order AS (SELECT value::BOOLEAN AS fixed FROM configs WHERE key = 'chall-fixed-order')
+  tid AS (SELECT u.team_id FROM users u WHERE u.id = $1),
+  fixed_order AS (SELECT value::BOOLEAN AS fixed FROM configs WHERE key = 'chall-fixed-order'),
+  team_challenges AS (SELECT cs.chall_id, TRUE AS solved FROM v_challenge_solves cs JOIN tid ON tid.team_id = cs.team_id),
+  team_first_blood AS (SELECT fb.chall_id, TRUE AS first_blood FROM v_first_bloods fb JOIN tid ON tid.team_id = fb.team_id)
 SELECT
-    c.id, c.name, c.category, c.description, c.authors, c.tags, c.author_tags, c.instance_type, c.hidden, c.sort_order, c.max_points, c.score_type, c.points, c.solves, c.host, c.port, c.conn_type, c.hash_domain, c.image, c.compose, c.lifetime, c.renewable, c.envs, c.max_memory, c.max_cpu,
-    (s.first_blood IS NOT NULL)::BOOLEAN AS solved,
-    COALESCE(s.first_blood, FALSE) AS first_blood,
-    (ARRAY_AGG('/' || a.hash || '/' || a.name ORDER BY a.name)
-      FILTER (WHERE a.name IS NOT NULL))::TEXT[] AS attachments,
-    i.expires_at,
-    i.host AS instance_host,
-    i.port AS instance_port,
-    i.docker_id
-  FROM challenges c
-  LEFT JOIN attachments a
-    ON a.chall_id = c.id
-  LEFT JOIN (
-      SELECT submissions.chall_id, submissions.first_blood
-        FROM submissions
-        JOIN users ON users.id = submissions.user_id
-        WHERE users.team_id = (SELECT team_id FROM tid)
-          AND users.role = 'Player'
-          AND submissions.status = 'Correct') s
-    ON s.chall_id = c.id
-  LEFT JOIN instances i
-    ON i.chall_id = c.id
-      AND i.team_id = (SELECT team_id FROM tid)
-  GROUP BY c.id, s.first_blood, i.expires_at, i.host, i.port, i.docker_id
-  ORDER BY
-    CASE WHEN NOT (SELECT fixed FROM fixed_order) THEN c.hidden END ASC,
-    CASE WHEN NOT (SELECT fixed FROM fixed_order) THEN c.points END ASC,
-    CASE WHEN NOT (SELECT fixed FROM fixed_order) THEN c.solves END DESC,
-    c.sort_order ASC,
-    c.id ASC
+  c.id,
+  c.name,
+  c.category,
+  c.description,
+  c.authors,
+  c.author_tags,
+  c.tags,
+  c.instance_type,
+  c.hidden,
+  c.sort_order,
+  c.conn_type,
+  c.max_points,
+  c.score_type,
+  c.host,
+  c.port,
+  c.hash_domain,
+  c.renewable,
+  cs.points,
+  cs.solves,
+  COALESCE(s.solved, FALSE) AS solved,
+  COALESCE(fb.first_blood, FALSE) AS first_blood,
+  COALESCE(a.attachments, ARRAY[]::TEXT[]) AS attachments,
+  i.expires_at,
+  i.host AS instance_host,
+  i.port AS instance_port,
+  i.docker_id
+FROM challenges c
+CROSS JOIN tid
+INNER JOIN v_challenge_stats cs ON cs.chall_id = c.id
+LEFT JOIN team_challenges s ON s.chall_id = c.id
+LEFT JOIN team_first_blood fb ON fb.chall_id = c.id
+LEFT JOIN v_attachments a ON a.chall_id = c.id
+LEFT JOIN instances i ON i.chall_id = c.id AND i.team_id = tid.team_id
+ORDER BY
+  CASE WHEN NOT (SELECT fixed FROM fixed_order) THEN c.hidden END ASC,
+  CASE WHEN NOT (SELECT fixed FROM fixed_order) THEN cs.points END ASC,
+  CASE WHEN NOT (SELECT fixed FROM fixed_order) THEN cs.solves END DESC,
+  c.sort_order ASC,
+  c.id ASC
 `
 
 type GetAllChallengesInfoRow struct {
@@ -325,26 +338,20 @@ type GetAllChallengesInfoRow struct {
 	Category     string         `json:"category"`
 	Description  string         `json:"description"`
 	Authors      []string       `json:"authors"`
-	Tags         []string       `json:"tags"`
 	AuthorTags   []string       `json:"author_tags"`
+	Tags         []string       `json:"tags"`
 	InstanceType InstanceType   `json:"instance_type"`
 	Hidden       bool           `json:"hidden"`
 	SortOrder    int32          `json:"sort_order"`
+	ConnType     ConnType       `json:"conn_type"`
 	MaxPoints    int32          `json:"max_points"`
 	ScoreType    ScoreType      `json:"score_type"`
-	Points       int32          `json:"points"`
-	Solves       int32          `json:"solves"`
 	Host         string         `json:"host"`
 	Port         int32          `json:"port"`
-	ConnType     ConnType       `json:"conn_type"`
 	HashDomain   bool           `json:"hash_domain"`
-	Image        string         `json:"image"`
-	Compose      string         `json:"compose"`
-	Lifetime     int32          `json:"lifetime"`
 	Renewable    bool           `json:"renewable"`
-	Envs         string         `json:"envs"`
-	MaxMemory    int32          `json:"max_memory"`
-	MaxCpu       string         `json:"max_cpu"`
+	Points       int32          `json:"points"`
+	Solves       int32          `json:"solves"`
 	Solved       bool           `json:"solved"`
 	FirstBlood   bool           `json:"first_blood"`
 	Attachments  []string       `json:"attachments"`
@@ -354,7 +361,7 @@ type GetAllChallengesInfoRow struct {
 	DockerID     sql.NullString `json:"docker_id"`
 }
 
-// Retrieve all challenges along with first blood status and instance info for a user
+// Retrieve all challenges along with first blood status and instance info for a team from a user ID
 func (q *Queries) GetAllChallengesInfo(ctx context.Context, id int32) ([]GetAllChallengesInfoRow, error) {
 	rows, err := q.query(ctx, q.getAllChallengesInfoStmt, getAllChallengesInfo, id)
 	if err != nil {
@@ -370,26 +377,20 @@ func (q *Queries) GetAllChallengesInfo(ctx context.Context, id int32) ([]GetAllC
 			&i.Category,
 			&i.Description,
 			pq.Array(&i.Authors),
-			pq.Array(&i.Tags),
 			pq.Array(&i.AuthorTags),
+			pq.Array(&i.Tags),
 			&i.InstanceType,
 			&i.Hidden,
 			&i.SortOrder,
+			&i.ConnType,
 			&i.MaxPoints,
 			&i.ScoreType,
-			&i.Points,
-			&i.Solves,
 			&i.Host,
 			&i.Port,
-			&i.ConnType,
 			&i.HashDomain,
-			&i.Image,
-			&i.Compose,
-			&i.Lifetime,
 			&i.Renewable,
-			&i.Envs,
-			&i.MaxMemory,
-			&i.MaxCpu,
+			&i.Points,
+			&i.Solves,
 			&i.Solved,
 			&i.FirstBlood,
 			pq.Array(&i.Attachments),
@@ -428,56 +429,36 @@ func (q *Queries) GetAttachmentHash(ctx context.Context, arg GetAttachmentHashPa
 	return hash, err
 }
 
-const getBadgesFromTeam = `-- name: GetBadgesFromTeam :many
-SELECT badges.name, badges.description FROM badges
-  JOIN teams ON teams.id = badges.team_id
-  WHERE teams.id = $1
+const getBadgesFromTeam = `-- name: GetBadgesFromTeam :one
+SELECT
+  badges::TEXT[] AS badges
+FROM v_badges
+WHERE team_id = $1
 `
 
-type GetBadgesFromTeamRow struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
-}
-
 // Retrieve all badges associated with a team
-func (q *Queries) GetBadgesFromTeam(ctx context.Context, id int32) ([]GetBadgesFromTeamRow, error) {
-	rows, err := q.query(ctx, q.getBadgesFromTeamStmt, getBadgesFromTeam, id)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []GetBadgesFromTeamRow
-	for rows.Next() {
-		var i GetBadgesFromTeamRow
-		if err := rows.Scan(&i.Name, &i.Description); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+func (q *Queries) GetBadgesFromTeam(ctx context.Context, teamID int32) ([]string, error) {
+	row := q.queryRow(ctx, q.getBadgesFromTeamStmt, getBadgesFromTeam, teamID)
+	var badges []string
+	err := row.Scan(pq.Array(&badges))
+	return badges, err
 }
 
 const getCategories = `-- name: GetCategories :many
-SELECT name, visible_challs FROM categories ORDER BY name ASC
+SELECT name, visible_challenges FROM v_categories ORDER BY name ASC
 `
 
 // Retrieve all categories
-func (q *Queries) GetCategories(ctx context.Context) ([]Category, error) {
+func (q *Queries) GetCategories(ctx context.Context) ([]VCategory, error) {
 	rows, err := q.query(ctx, q.getCategoriesStmt, getCategories)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Category
+	var items []VCategory
 	for rows.Next() {
-		var i Category
-		if err := rows.Scan(&i.Name, &i.VisibleChalls); err != nil {
+		var i VCategory
+		if err := rows.Scan(&i.Name, &i.VisibleChallenges); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -491,58 +472,27 @@ func (q *Queries) GetCategories(ctx context.Context) ([]Category, error) {
 	return items, nil
 }
 
-const getCategory = `-- name: GetCategory :one
-SELECT name, visible_challs FROM categories WHERE name = $1
+const getChallAttachments = `-- name: GetChallAttachments :one
+SELECT a.attachments FROM v_attachments a WHERE chall_id = $1
 `
 
-// fetch category by name
-func (q *Queries) GetCategory(ctx context.Context, name string) (Category, error) {
-	row := q.queryRow(ctx, q.getCategoryStmt, getCategory, name)
-	var i Category
-	err := row.Scan(&i.Name, &i.VisibleChalls)
-	return i, err
-}
-
-const getChallAttachments = `-- name: GetChallAttachments :many
-SELECT
-    (a.hash || '/' || a.name)::TEXT AS attachments
-  FROM attachments a
-  WHERE chall_id = $1
-`
-
-// Retrieve all attachments associated with a challenge
+// Retrieve the attachments list associated with a challenge
 func (q *Queries) GetChallAttachments(ctx context.Context, challID int32) ([]string, error) {
-	rows, err := q.query(ctx, q.getChallAttachmentsStmt, getChallAttachments, challID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []string
-	for rows.Next() {
-		var attachments string
-		if err := rows.Scan(&attachments); err != nil {
-			return nil, err
-		}
-		items = append(items, attachments)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+	row := q.queryRow(ctx, q.getChallAttachmentsStmt, getChallAttachments, challID)
+	var attachments []string
+	err := row.Scan(pq.Array(&attachments))
+	return attachments, err
 }
 
 const getChallengeSolves = `-- name: GetChallengeSolves :many
-SELECT teams.id, teams.name, submissions.timestamp
-  FROM submissions
-  JOIN users ON users.id = submissions.user_id
-  JOIN teams ON users.team_id = teams.id
-  WHERE users.role = 'Player'
-    AND submissions.chall_id = $1
-    AND submissions.status = 'Correct'
-  ORDER BY submissions.timestamp ASC
+SELECT
+  cs.team_id AS id,
+  t.name,
+  cs.timestamp
+FROM v_challenge_solves cs
+INNER JOIN teams t ON t.id = cs.team_id
+WHERE cs.chall_id = $1
+ORDER BY cs.timestamp ASC
 `
 
 type GetChallengeSolvesRow struct {
@@ -576,24 +526,43 @@ func (q *Queries) GetChallengeSolves(ctx context.Context, challID int32) ([]GetC
 }
 
 const getConfigs = `-- name: GetConfigs :many
-SELECT key, type, value, name, category, description, secret FROM configs ORDER BY key
+SELECT
+  key,
+  name,
+  value,
+  type,
+  category,
+  description,
+  secret
+FROM configs
+ORDER BY sort_order ASC
 `
 
+type GetConfigsRow struct {
+	Key         string `json:"key"`
+	Name        string `json:"name"`
+	Value       string `json:"value"`
+	Type        string `json:"type"`
+	Category    string `json:"category"`
+	Description string `json:"description"`
+	Secret      bool   `json:"secret"`
+}
+
 // Fetches all configuration settings
-func (q *Queries) GetConfigs(ctx context.Context) ([]Config, error) {
+func (q *Queries) GetConfigs(ctx context.Context) ([]GetConfigsRow, error) {
 	rows, err := q.query(ctx, q.getConfigsStmt, getConfigs)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Config
+	var items []GetConfigsRow
 	for rows.Next() {
-		var i Config
+		var i GetConfigsRow
 		if err := rows.Scan(
 			&i.Key,
-			&i.Type,
-			&i.Value,
 			&i.Name,
+			&i.Value,
+			&i.Type,
 			&i.Category,
 			&i.Description,
 			&i.Secret,
@@ -612,7 +581,7 @@ func (q *Queries) GetConfigs(ctx context.Context) ([]Config, error) {
 }
 
 const getFlagsByChallenge = `-- name: GetFlagsByChallenge :many
-SELECT flag, regex FROM flags WHERE chall_id = $1
+SELECT flag, regex FROM flags WHERE chall_id = $1 ORDER BY flag ASC
 `
 
 type GetFlagsByChallengeRow struct {
@@ -645,7 +614,7 @@ func (q *Queries) GetFlagsByChallenge(ctx context.Context, challID int32) ([]Get
 }
 
 const getInstance = `-- name: GetInstance :one
-SELECT team_id, chall_id, expires_at, host, port, docker_id FROM instances WHERE chall_id = $1 AND team_id = $2
+SELECT chall_id, team_id, expires_at, host, port, docker_id FROM instances WHERE chall_id = $1 AND team_id = $2
 `
 
 type GetInstanceParams struct {
@@ -658,8 +627,8 @@ func (q *Queries) GetInstance(ctx context.Context, arg GetInstanceParams) (Insta
 	row := q.queryRow(ctx, q.getInstanceStmt, getInstance, arg.ChallID, arg.TeamID)
 	var i Instance
 	err := row.Scan(
-		&i.TeamID,
 		&i.ChallID,
+		&i.TeamID,
 		&i.ExpiresAt,
 		&i.Host,
 		&i.Port,
@@ -766,24 +735,24 @@ func (q *Queries) GetNextInstanceToDelete(ctx context.Context) (GetNextInstanceT
 
 const getSubmissions = `-- name: GetSubmissions :many
 SELECT
-    s.id,
-    s.user_id,
-    u.name AS user_name,
-    t.id AS team_id,
-    t.name AS team_name,
-    s.chall_id,
-    c.name AS chall_name,
-    s.status,
-    s.first_blood,
-    s.flag,
-    s.timestamp
-  FROM submissions s
-  JOIN users u ON s.user_id = u.id
-  JOIN teams t ON u.team_id = t.id
-  JOIN challenges c ON s.chall_id = c.id
-  ORDER BY s.id DESC
-  OFFSET $1
-  LIMIT $2
+  s.id,
+  s.user_id,
+  u.name AS user_name,
+  t.id AS team_id,
+  t.name AS team_name,
+  s.chall_id,
+  c.name AS chall_name,
+  s.status,
+  s.first_blood::BOOLEAN AS first_blood,
+  s.flag,
+  s.timestamp
+FROM v_submissions s
+JOIN users u ON s.user_id = u.id
+JOIN teams t ON u.team_id = t.id
+JOIN challenges c ON s.chall_id = c.id
+ORDER BY s.id DESC
+OFFSET $1
+LIMIT $2
 `
 
 type GetSubmissionsParams struct {
@@ -842,7 +811,7 @@ func (q *Queries) GetSubmissions(ctx context.Context, arg GetSubmissionsParams) 
 }
 
 const getTeamMembers = `-- name: GetTeamMembers :many
-SELECT id, name, role, score FROM users WHERE team_id = $1 ORDER BY id
+SELECT id, name, role, score FROM v_users WHERE team_id = $1 ORDER BY id
 `
 
 type GetTeamMembersRow struct {
@@ -883,21 +852,17 @@ func (q *Queries) GetTeamMembers(ctx context.Context, teamID sql.NullInt32) ([]G
 
 const getTeamSolves = `-- name: GetTeamSolves :many
 SELECT
-    c.id,
-    c.name,
-    c.category,
-    c.points,
-    s.first_blood,
-    s.timestamp,
-    s.user_id
-  FROM submissions s
-  JOIN users u ON u.id = s.user_id
-  JOIN teams t ON u.team_id = t.id
-  JOIN challenges c ON c.id = s.chall_id
-  WHERE u.role = 'Player'
-    AND t.id = $1
-    AND s.status = 'Correct'
-  ORDER BY s.timestamp DESC
+  c.id,
+  c.name,
+  c.category,
+  c.points,
+  s.first_blood::BOOLEAN AS first_blood,
+  s.timestamp,
+  s.user_id
+FROM v_solves s
+JOIN v_challenges c ON c.id = s.chall_id
+WHERE s.team_id = $1
+ORDER BY s.timestamp DESC
 `
 
 type GetTeamSolvesRow struct {
@@ -911,8 +876,8 @@ type GetTeamSolvesRow struct {
 }
 
 // Retrieve all challenges solved by a team's members
-func (q *Queries) GetTeamSolves(ctx context.Context, id int32) ([]GetTeamSolvesRow, error) {
-	rows, err := q.query(ctx, q.getTeamSolvesStmt, getTeamSolves, id)
+func (q *Queries) GetTeamSolves(ctx context.Context, teamID int32) ([]GetTeamSolvesRow, error) {
+	rows, err := q.query(ctx, q.getTeamSolvesStmt, getTeamSolves, teamID)
 	if err != nil {
 		return nil, err
 	}
@@ -944,33 +909,24 @@ func (q *Queries) GetTeamSolves(ctx context.Context, id int32) ([]GetTeamSolvesR
 
 const getTeamsPreview = `-- name: GetTeamsPreview :many
 SELECT
-    t.id,
-    t.name,
-    COALESCE(u.top_role, 'Player')::TEXT AS user_role,
-    t.score,
-    t.country,
-    COALESCE(
-      JSON_AGG(
-        JSON_BUILD_OBJECT(
-          'name', b.name,
-          'description', b.description
-        )
-      ) FILTER (WHERE b.name IS NOT NULL),
-      '[]'
-    ) AS badges
-  FROM teams t
-  LEFT JOIN (
-    SELECT team_id,
-        MAX(role) AS top_role
-      FROM users
-      WHERE role != 'Player'
-      GROUP BY team_id
-    ) u ON u.team_id = t.id
-  LEFT JOIN badges b ON b.team_id = t.id
-  GROUP BY t.id, t.name, t.score, t.country, u.top_role
-  ORDER BY t.id
-  OFFSET $1
-  LIMIT $2
+  t.id,
+  t.name,
+  COALESCE(u.top_role, 'Player')::TEXT AS user_role,
+  t.score,
+  t.country,
+  COALESCE(b.badges, ARRAY[]::TEXT[])::TEXT[] AS badges
+FROM v_teams t
+LEFT JOIN (
+  SELECT team_id,
+      MAX(role) AS top_role
+    FROM users
+    WHERE role != 'Player'
+    GROUP BY team_id
+  ) u ON u.team_id = t.id
+LEFT JOIN v_badges b ON b.team_id = t.id
+ORDER BY t.id
+OFFSET $1
+LIMIT $2
 `
 
 type GetTeamsPreviewParams struct {
@@ -984,7 +940,7 @@ type GetTeamsPreviewRow struct {
 	UserRole string         `json:"user_role"`
 	Score    int32          `json:"score"`
 	Country  sql.NullString `json:"country"`
-	Badges   interface{}    `json:"badges"`
+	Badges   []string       `json:"badges"`
 }
 
 // Retrieve all teams
@@ -1003,7 +959,7 @@ func (q *Queries) GetTeamsPreview(ctx context.Context, arg GetTeamsPreviewParams
 			&i.UserRole,
 			&i.Score,
 			&i.Country,
-			&i.Badges,
+			pq.Array(&i.Badges),
 		); err != nil {
 			return nil, err
 		}
@@ -1020,42 +976,22 @@ func (q *Queries) GetTeamsPreview(ctx context.Context, arg GetTeamsPreviewParams
 
 const getTeamsScoreboard = `-- name: GetTeamsScoreboard :many
 SELECT
-    t.id,
-    t.name,
-    t.score,
-    t.country,
-    COALESCE(b.badges, '[]') AS badges,
-    lc.last_correct_at
-  FROM teams t
-  LEFT JOIN ( -- Badges per team
-      SELECT
-        team_id,
-        JSON_AGG(
-          JSON_BUILD_OBJECT(
-            'name', name,
-            'description', description
-          )
-        ) AS badges
-      FROM badges
-      GROUP BY team_id
-    ) b ON b.team_id = t.id
-  LEFT JOIN ( -- Last correct submission per team
-      SELECT
-        u.team_id,
-        MAX(s.timestamp) AS last_correct_at
-      FROM users u
-      JOIN submissions s
-          ON s.user_id = u.id
-        AND s.status = 'Correct'
-      WHERE u.role = 'Player'
-      GROUP BY u.team_id
-    ) lc ON lc.team_id = t.id
-  WHERE t.score > 0
-  ORDER BY
-    t.score DESC,
-    lc.last_correct_at ASC NULLS LAST
-  OFFSET $1
-  LIMIT $2
+  t.id,
+  t.name,
+  t.country,
+  COALESCE(ts.score, 0)::INTEGER AS score,
+  COALESCE(tb.badges, ARRAY[]::TEXT[])::TEXT[] AS badges,
+  ls.last_solve
+FROM teams t
+LEFT JOIN v_team_scores ts ON ts.team_id = t.id
+LEFT JOIN v_badges tb ON tb.team_id = t.id
+LEFT JOIN v_last_solves ls ON ls.team_id = t.id
+WHERE COALESCE(ts.score, 0) > 0
+ORDER BY
+  score DESC,
+  ls.last_solve ASC
+OFFSET $1
+LIMIT $2
 `
 
 type GetTeamsScoreboardParams struct {
@@ -1064,12 +1000,12 @@ type GetTeamsScoreboardParams struct {
 }
 
 type GetTeamsScoreboardRow struct {
-	ID            int32           `json:"id"`
-	Name          string          `json:"name"`
-	Score         int32           `json:"score"`
-	Country       sql.NullString  `json:"country"`
-	Badges        json.RawMessage `json:"badges"`
-	LastCorrectAt interface{}     `json:"last_correct_at"`
+	ID        int32          `json:"id"`
+	Name      string         `json:"name"`
+	Country   sql.NullString `json:"country"`
+	Score     int32          `json:"score"`
+	Badges    []string       `json:"badges"`
+	LastSolve interface{}    `json:"last_solve"`
 }
 
 // Retrieve all teams or a subset if specified, ordered by score and last correct submission time
@@ -1085,10 +1021,10 @@ func (q *Queries) GetTeamsScoreboard(ctx context.Context, arg GetTeamsScoreboard
 		if err := rows.Scan(
 			&i.ID,
 			&i.Name,
-			&i.Score,
 			&i.Country,
-			&i.Badges,
-			&i.LastCorrectAt,
+			&i.Score,
+			pq.Array(&i.Badges),
+			&i.LastSolve,
 		); err != nil {
 			return nil, err
 		}
@@ -1104,7 +1040,7 @@ func (q *Queries) GetTeamsScoreboard(ctx context.Context, arg GetTeamsScoreboard
 }
 
 const getTeamsScoreboardCount = `-- name: GetTeamsScoreboardCount :one
-SELECT COUNT(*) FROM teams WHERE score > 0
+SELECT COUNT(*) FROM v_teams WHERE score > 0
 `
 
 // Get the total count of teams with a score greater than 0
@@ -1116,25 +1052,27 @@ func (q *Queries) GetTeamsScoreboardCount(ctx context.Context) (int64, error) {
 }
 
 const getTeamsScoreboardGraph = `-- name: GetTeamsScoreboardGraph :many
+WITH top_teams AS (
+  SELECT id, name, password_hash, password_salt, country, score, solves, team_id, last_solve FROM v_teams t
+  LEFT JOIN v_last_solves ls ON ls.team_id = t.id
+  WHERE t.score > 0 --TODO: add a config option to hide or show teams with 0 score
+  ORDER BY
+    t.score DESC,
+    ls.last_solve ASC
+  LIMIT CAST((SELECT value FROM configs WHERE key='scoreboard-top') AS INT)
+)
 SELECT
-    t.id AS team_id,
-    t.name AS team_name,
-    c.id AS chall_id,
-    c.points,
-    s.first_blood,
-    s."timestamp"
-  FROM (
-      SELECT id, name, password_hash, password_salt, score, country FROM teams t
-      WHERE t.score > 0
-      ORDER BY t.score DESC
-      LIMIT CAST((SELECT value FROM configs WHERE key='scoreboard-top') AS INT)
-    ) AS t
-  JOIN users u ON u.team_id = t.id
-  JOIN submissions s ON s.user_id = u.id
-  JOIN challenges c ON c.id = s.chall_id
-  WHERE s.status = 'Correct'
-    AND u.role = 'Player'
-  ORDER BY s."timestamp" ASC NULLS LAST
+  t.id AS team_id,
+  t.name AS team_name,
+  cs.chall_id,
+  c.points,
+  COALESCE(fb.submission_id IS NOT NULL, FALSE)::BOOLEAN AS first_blood,
+  cs.timestamp
+FROM top_teams t
+JOIN v_challenge_solves cs ON cs.team_id = t.id
+JOIN v_challenges c ON c.id = cs.chall_id
+LEFT JOIN v_first_bloods fb ON fb.submission_id = cs.submission_id
+ORDER BY cs.timestamp ASC NULLS LAST
 `
 
 type GetTeamsScoreboardGraphRow struct {
@@ -1189,6 +1127,18 @@ func (q *Queries) GetTotalSubmissions(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+const getTotalTeams = `-- name: GetTotalTeams :one
+SELECT COUNT(*) AS total FROM teams
+`
+
+// Retrieve total number of teams
+func (q *Queries) GetTotalTeams(ctx context.Context) (int64, error) {
+	row := q.queryRow(ctx, q.getTotalTeamsStmt, getTotalTeams)
+	var total int64
+	err := row.Scan(&total)
+	return total, err
+}
+
 const getTotalUsers = `-- name: GetTotalUsers :one
 SELECT COUNT(*) FROM users
   WHERE $1::BOOLEAN
@@ -1204,7 +1154,7 @@ func (q *Queries) GetTotalUsers(ctx context.Context, isAdmin bool) (int64, error
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, name, email, password_hash, password_salt, created_at, score, role, team_id, country FROM users WHERE email = $1
+SELECT id, name, email, password_hash, password_salt, created_at, role, team_id, country FROM users WHERE email = $1
 `
 
 // Retrieve a user by their email address
@@ -1218,7 +1168,6 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 		&i.PasswordHash,
 		&i.PasswordSalt,
 		&i.CreatedAt,
-		&i.Score,
 		&i.Role,
 		&i.TeamID,
 		&i.Country,
@@ -1251,20 +1200,26 @@ func (q *Queries) GetUserByTeamID(ctx context.Context, teamID sql.NullInt32) (Ge
 }
 
 const getUserSolves = `-- name: GetUserSolves :many
-SELECT c.id, c.name, c.category, c.points, s.first_blood, s.timestamp
-  FROM submissions s
-  JOIN challenges c ON s.chall_id = c.id
-  WHERE s.user_id = $1
-    AND s.status = 'Correct'
+SELECT
+  c.id,
+  c.name,
+  c.category,
+  c.points,
+  s.first_blood,
+  s.timestamp
+FROM v_submissions s
+JOIN v_challenges c ON s.chall_id = c.id
+WHERE s.user_id = $1
+  AND s.status = 'Correct'
 `
 
 type GetUserSolvesRow struct {
-	ID         int32     `json:"id"`
-	Name       string    `json:"name"`
-	Category   string    `json:"category"`
-	Points     int32     `json:"points"`
-	FirstBlood bool      `json:"first_blood"`
-	Timestamp  time.Time `json:"timestamp"`
+	ID         int32       `json:"id"`
+	Name       string      `json:"name"`
+	Category   string      `json:"category"`
+	Points     int32       `json:"points"`
+	FirstBlood interface{} `json:"first_blood"`
+	Timestamp  time.Time   `json:"timestamp"`
 }
 
 // Retrieve all challenges solved by a user
@@ -1300,12 +1255,12 @@ func (q *Queries) GetUserSolves(ctx context.Context, userID int32) ([]GetUserSol
 
 const getUsers = `-- name: GetUsers :many
 SELECT id, name, role, score, country
-  FROM users
-  WHERE $1::BOOLEAN
-    OR role = 'Player'
-  ORDER BY id ASC
-  OFFSET $2
-  LIMIT $3
+FROM v_users
+WHERE $1::BOOLEAN
+  OR role = 'Player'
+ORDER BY id ASC
+OFFSET $2
+LIMIT $3
 `
 
 type GetUsersParams struct {
@@ -1354,20 +1309,20 @@ func (q *Queries) GetUsers(ctx context.Context, arg GetUsersParams) ([]GetUsersR
 
 const registerTeam = `-- name: RegisterTeam :exec
 WITH locked_user AS (
-    SELECT id FROM users
-    WHERE id = $1 AND team_id IS NULL
-    FOR UPDATE
-  ),
-  new_team AS (
-    INSERT INTO teams (name, password_hash, password_salt)
-    SELECT $2, $3, $4
-    FROM locked_user
-    RETURNING id, name, password_hash, password_salt, score, country
-  )
+  SELECT id FROM users
+  WHERE id = $1 AND team_id IS NULL
+  FOR UPDATE
+),
+new_team AS (
+  INSERT INTO teams (name, password_hash, password_salt)
+  SELECT $2, $3, $4
+  FROM locked_user
+  RETURNING id, name, password_hash, password_salt, country
+)
 UPDATE users
-  SET team_id = new_team.id
-  FROM new_team
-  WHERE users.id = $1
+SET team_id = new_team.id
+FROM new_team
+WHERE users.id = $1
 `
 
 type RegisterTeamParams struct {
@@ -1389,7 +1344,7 @@ func (q *Queries) RegisterTeam(ctx context.Context, arg RegisterTeamParams) erro
 }
 
 const registerUser = `-- name: RegisterUser :one
-INSERT INTO users (name, email, password_hash, password_salt, role) VALUES ($1, $2, $3, $4, $5) RETURNING id, name, email, password_hash, password_salt, created_at, score, role, team_id, country
+INSERT INTO users (name, email, password_hash, password_salt, role) VALUES ($1, $2, $3, $4, $5) RETURNING id, name, email, password_hash, password_salt, created_at, role, team_id, country
 `
 
 type RegisterUserParams struct {
@@ -1417,7 +1372,6 @@ func (q *Queries) RegisterUser(ctx context.Context, arg RegisterUserParams) (Use
 		&i.PasswordHash,
 		&i.PasswordSalt,
 		&i.CreatedAt,
-		&i.Score,
 		&i.Role,
 		&i.TeamID,
 		&i.Country,
@@ -1654,44 +1608,41 @@ func (q *Queries) SearchUsersByName(ctx context.Context, name string) ([]SearchU
 }
 
 const submit = `-- name: Submit :one
-WITH challenge AS (
-    SELECT challenges.id FROM challenges
-    WHERE challenges.id = $2 FOR UPDATE
-  )
-INSERT INTO submissions (user_id, chall_id, status, flag)
-  VALUES ($1, (SELECT id FROM challenge), $4, $3)
-  RETURNING status, first_blood
+SELECT submit(
+  $1::INTEGER,
+  $2::INTEGER,
+  $3::INTEGER,
+  $4::submission_status,
+  $5::TEXT
+)::BOOLEAN AS first_blood
 `
 
 type SubmitParams struct {
-	UserID int32            `json:"user_id"`
-	ID     int32            `json:"id"`
-	Flag   string           `json:"flag"`
-	Status SubmissionStatus `json:"status"`
-}
-
-type SubmitRow struct {
-	Status     SubmissionStatus `json:"status"`
-	FirstBlood bool             `json:"first_blood"`
+	ChallID int32            `json:"chall_id"`
+	TeamID  int32            `json:"team_id"`
+	UserID  int32            `json:"user_id"`
+	Status  SubmissionStatus `json:"status"`
+	Flag    string           `json:"flag"`
 }
 
 // Insert a new submission
-func (q *Queries) Submit(ctx context.Context, arg SubmitParams) (SubmitRow, error) {
+func (q *Queries) Submit(ctx context.Context, arg SubmitParams) (bool, error) {
 	row := q.queryRow(ctx, q.submitStmt, submit,
+		arg.ChallID,
+		arg.TeamID,
 		arg.UserID,
-		arg.ID,
-		arg.Flag,
 		arg.Status,
+		arg.Flag,
 	)
-	var i SubmitRow
-	err := row.Scan(&i.Status, &i.FirstBlood)
-	return i, err
+	var first_blood bool
+	err := row.Scan(&first_blood)
+	return first_blood, err
 }
 
 const toggleChallengesHidden = `-- name: ToggleChallengesHidden :exec
 UPDATE challenges
-  SET hidden = NOT hidden
-  WHERE id = ANY($1::INTEGER[])
+SET hidden = NOT hidden
+WHERE id = ANY($1::INTEGER[])
 `
 
 func (q *Queries) ToggleChallengesHidden(ctx context.Context, challIds []int32) error {
@@ -1730,28 +1681,28 @@ WHERE id = $22
 `
 
 type UpdateChallengeParams struct {
-	Name         sql.NullString   `json:"name"`
-	Category     sql.NullString   `json:"category"`
-	Description  sql.NullString   `json:"description"`
-	Authors      []string         `json:"authors"`
-	Tags         []string         `json:"tags"`
-	AuthorTags   []string         `json:"author_tags"`
-	InstanceType NullInstanceType `json:"instance_type"`
-	Hidden       sql.NullBool     `json:"hidden"`
-	MaxPoints    sql.NullInt32    `json:"max_points"`
-	ScoreType    NullScoreType    `json:"score_type"`
-	Host         sql.NullString   `json:"host"`
-	Port         sql.NullInt32    `json:"port"`
-	ConnType     NullConnType     `json:"conn_type"`
-	HashDomain   sql.NullBool     `json:"hash_domain"`
-	Image        sql.NullString   `json:"image"`
-	Compose      sql.NullString   `json:"compose"`
-	Lifetime     sql.NullInt32    `json:"lifetime"`
-	Renewable    sql.NullBool     `json:"renewable"`
-	Envs         sql.NullString   `json:"envs"`
-	MaxMemory    sql.NullInt32    `json:"max_memory"`
-	MaxCpu       sql.NullString   `json:"max_cpu"`
-	ChallID      int32            `json:"chall_id"`
+	Name         sql.NullString        `json:"name"`
+	Category     sql.NullString        `json:"category"`
+	Description  sql.NullString        `json:"description"`
+	Authors      []string              `json:"authors"`
+	Tags         []string              `json:"tags"`
+	AuthorTags   []string              `json:"author_tags"`
+	InstanceType NullInstanceType      `json:"instance_type"`
+	Hidden       sql.NullBool          `json:"hidden"`
+	MaxPoints    sql.NullInt32         `json:"max_points"`
+	ScoreType    NullScoreType         `json:"score_type"`
+	Host         sql.NullString        `json:"host"`
+	Port         sql.NullInt32         `json:"port"`
+	ConnType     NullConnType          `json:"conn_type"`
+	HashDomain   sql.NullBool          `json:"hash_domain"`
+	Image        sql.NullString        `json:"image"`
+	Compose      sql.NullString        `json:"compose"`
+	Lifetime     sql.NullInt32         `json:"lifetime"`
+	Renewable    sql.NullBool          `json:"renewable"`
+	Envs         pqtype.NullRawMessage `json:"envs"`
+	MaxMemory    sql.NullInt32         `json:"max_memory"`
+	MaxCpu       sql.NullString        `json:"max_cpu"`
+	ChallID      int32                 `json:"chall_id"`
 }
 
 // Updates the challenge from the given ID
@@ -1814,11 +1765,11 @@ func (q *Queries) UpdateChallengesCategory(ctx context.Context, arg UpdateChalle
 
 const updateFlag = `-- name: UpdateFlag :exec
 UPDATE flags
-  SET
-    flag = COALESCE($3, flag),
-    regex = COALESCE($4, regex)
-  WHERE chall_id = $1
-    AND flag = $2
+SET
+  flag = COALESCE($3, flag),
+  regex = COALESCE($4, regex)
+WHERE chall_id = $1
+  AND flag = $2
 `
 
 type UpdateFlagParams struct {

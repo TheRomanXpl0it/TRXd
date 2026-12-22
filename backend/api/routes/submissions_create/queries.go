@@ -4,36 +4,53 @@ import (
 	"context"
 	"trxd/db"
 	"trxd/db/sqlc"
+	"trxd/utils/consts"
+
+	"github.com/lib/pq"
 )
 
-func SubmitFlag(ctx context.Context, userID int32, role sqlc.UserRole,
-	challengeID int32, flag string) (sqlc.SubmissionStatus, bool, error) {
+type SubmitResult struct {
+	Status        sqlc.SubmissionStatus
+	FirstBlood    bool
+	AlreadySolved bool
+}
+
+func SubmitFlag(ctx context.Context, challID, teamID, userID int32, flag string) (SubmitResult, error) {
+	res := SubmitResult{
+		Status:        sqlc.SubmissionStatusWrong,
+		FirstBlood:    false,
+		AlreadySolved: false,
+	}
+
 	valid, err := db.Sql.CheckFlags(ctx, sqlc.CheckFlagsParams{
 		Flag:    flag,
-		ChallID: challengeID,
+		ChallID: challID,
 	})
 	if err != nil {
-		return sqlc.SubmissionStatusInvalid, false, err
+		return res, err
 	}
 
-	status := sqlc.SubmissionStatusWrong
 	if valid {
-		status = sqlc.SubmissionStatusCorrect
+		res.Status = sqlc.SubmissionStatusCorrect
 	}
 
-	if role != sqlc.UserRolePlayer {
-		return status, false, nil
-	}
-
-	res, err := db.Sql.Submit(ctx, sqlc.SubmitParams{
-		UserID: userID,
-		ID:     challengeID,
-		Status: status,
-		Flag:   flag,
+	isFirstBlood, err := db.Sql.Submit(ctx, sqlc.SubmitParams{
+		ChallID: challID,
+		TeamID:  teamID,
+		UserID:  userID,
+		Status:  res.Status,
+		Flag:    flag,
 	})
 	if err != nil {
-		return sqlc.SubmissionStatusInvalid, false, err
+		if pqErr, ok := err.(*pq.Error); ok {
+			if pqErr.Code == consts.PGUniqueViolation {
+				res.AlreadySolved = true
+				return res, nil
+			}
+		}
+		return res, err
 	}
 
-	return res.Status, res.FirstBlood, nil
+	res.FirstBlood = isFirstBlood
+	return res, nil
 }

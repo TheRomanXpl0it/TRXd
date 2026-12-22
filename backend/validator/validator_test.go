@@ -137,18 +137,6 @@ func TestValidators(t *testing.T) {
 	varTest(t, "challenge_lifetime", math.MaxInt32)
 	varTest(t, "challenge_lifetime", math.MaxInt32+1, test_utils.Format(consts.MaxError, "challenge_lifetime", math.MaxInt32))
 
-	varTest(t, "challenge_envs", "")
-	varTest(t, "challenge_envs", "a", consts.InvalidEnvs)
-	varTest(t, "challenge_envs", "[]", consts.InvalidEnvs)
-	varTest(t, "challenge_envs", "{}")
-	varTest(t, "challenge_envs", `{"key":"value","key2":"value2"}`)
-	varTest(t, "challenge_envs", `{"key": "value", "key2": "value2"}`)
-	varTest(t, "challenge_envs", `{"key": []}`, consts.InvalidEnvs)
-	varTest(t, "challenge_envs", `{"key": null}`)
-	varTest(t, "challenge_envs", `{"key": false}`, consts.InvalidEnvs)
-	varTest(t, "challenge_envs", `{"key": 1}`, consts.InvalidEnvs)
-	varTest(t, "challenge_envs", `{"key": {}}`, consts.InvalidEnvs)
-
 	varTest(t, "challenge_max_memory", -1, test_utils.Format(consts.MinError, "challenge_max_memory", 0))
 	varTest(t, "challenge_max_memory", 0)
 	varTest(t, "challenge_max_memory", 1337)
@@ -156,10 +144,12 @@ func TestValidators(t *testing.T) {
 	varTest(t, "challenge_max_memory", math.MaxInt32+1, test_utils.Format(consts.MaxError, "challenge_max_memory", math.MaxInt32))
 
 	varTest(t, "challenge_max_cpu", "-1", consts.InvalidMaxCpu)
-	varTest(t, "challenge_max_cpu", "0", consts.InvalidMaxCpu)
+	varTest(t, "challenge_max_cpu", "0")
+	varTest(t, "challenge_max_cpu", "0.0")
 	varTest(t, "challenge_max_cpu", "13.37")
 	varTest(t, "challenge_max_cpu", "1337")
-	varTest(t, "challenge_max_cpu", fmt.Sprint(math.MaxInt32))
+	varTest(t, "challenge_max_cpu", fmt.Sprint(validator.MaxCPU))
+	varTest(t, "challenge_max_cpu", fmt.Sprint(validator.MaxCPU+1), consts.InvalidMaxCpu)
 	varTest(t, "challenge_max_cpu", fmt.Sprint(math.MaxInt32+1), consts.InvalidMaxCpu)
 
 	varTest(t, "attachments", []string{})

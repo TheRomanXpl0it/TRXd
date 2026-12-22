@@ -81,15 +81,15 @@ func TestRoute(t *testing.T) {
 		"compose":     "",
 		"conn_type":   "TCP",
 		"description": "TEST chall-1 DESC",
-		"envs":        "",
+		"envs":        JSON{},
 		"flags": []JSON{
-			{
-				"flag":  "flag{test-1}",
-				"regex": false,
-			},
 			{
 				"flag":  "flag\\{test-[a-z]{2}\\}",
 				"regex": true,
+			},
+			{
+				"flag":  "flag{test-1}",
+				"regex": false,
 			},
 		},
 		"hash_domain":   false,
@@ -126,7 +126,7 @@ func TestRoute(t *testing.T) {
 		"compose":     "",
 		"conn_type":   "TCP",
 		"description": "TEST chall-5 DESC",
-		"envs":        "",
+		"envs":        JSON{},
 		"flags": []JSON{
 			{
 				"flag":  "flag{test-5}",
@@ -166,7 +166,7 @@ func TestRoute(t *testing.T) {
 		"compose":     "",
 		"conn_type":   "HTTP",
 		"description": "TEST chall-3 DESC",
-		"envs":        "",
+		"envs":        JSON{},
 		"flags": []JSON{
 			{
 				"flag":  "flag{test-3}",
@@ -212,7 +212,7 @@ func TestRoute(t *testing.T) {
 		"compose":     "",
 		"conn_type":   "HTTP",
 		"description": "TEST chall-3 DESC",
-		"envs":        "",
+		"envs":        JSON{},
 		"flags": []JSON{
 			{
 				"flag":  "flag{test-3}",

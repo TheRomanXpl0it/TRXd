@@ -3,9 +3,12 @@ package challenges_update
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"trxd/db"
 	"trxd/db/sqlc"
+
+	"github.com/sqlc-dev/pqtype"
 )
 
 func nullString(src *string) sql.NullString {
@@ -55,6 +58,18 @@ func nullStringSlice(src *[]string) []string {
 		return nil
 	}
 	return *src
+}
+
+func nullJson(src *map[string]string) (pqtype.NullRawMessage, error) {
+	if src == nil {
+		return pqtype.NullRawMessage{Valid: false}, nil
+	}
+
+	b, err := json.Marshal(*src)
+	if err != nil {
+		return pqtype.NullRawMessage{Valid: false}, err
+	}
+	return pqtype.NullRawMessage{RawMessage: json.RawMessage(b), Valid: true}, nil
 }
 
 func isChallInstanceInfoEmpty(data *Data) bool {
@@ -114,12 +129,17 @@ func UpdateChallenge(ctx context.Context, data *Data) error {
 		Compose:   nullString(data.Compose),
 		Lifetime:  nullInt32(data.Lifetime),
 		Renewable: nullBool(data.Renewable),
-		Envs:      nullString(data.Envs),
 		MaxMemory: nullInt32(data.MaxMemory),
 		MaxCpu:    nullString(data.MaxCpu),
 	}
 
-	err := db.Sql.UpdateChallenge(ctx, challParams)
+	rawMsg, err := nullJson(data.Envs)
+	if err != nil {
+		return err
+	}
+	challParams.Envs = rawMsg
+
+	err = db.Sql.UpdateChallenge(ctx, challParams)
 	if err != nil {
 		return err
 	}

@@ -1,3 +1,3 @@
 -- name: GetCategories :many
 -- Retrieve all categories
-SELECT * FROM categories ORDER BY name ASC;
+SELECT * FROM v_categories ORDER BY name ASC;

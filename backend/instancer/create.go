@@ -3,6 +3,7 @@ package instancer
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"time"
 	"trxd/db/sqlc"
@@ -26,7 +27,7 @@ type CreateInstanceParams struct {
 	Image     string
 	Compose   string
 	Lifetime  int32
-	Envs      string
+	Envs      json.RawMessage
 	MaxMemory int32
 	MaxCpu    string
 }

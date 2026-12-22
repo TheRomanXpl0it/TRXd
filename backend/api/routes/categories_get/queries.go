@@ -13,7 +13,7 @@ func GetCategories(ctx context.Context, author bool) ([]string, error) {
 
 	cats := make([]string, 0, len(categories))
 	for _, cat := range categories {
-		if !author && cat.VisibleChalls == 0 {
+		if !author && cat.VisibleChallenges == 0 {
 			continue
 		}
 

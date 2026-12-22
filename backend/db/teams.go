@@ -6,7 +6,7 @@ import (
 	"trxd/db/sqlc"
 )
 
-func GetTeamByID(ctx context.Context, teamID int32) (*sqlc.Team, error) {
+func GetTeamByID(ctx context.Context, teamID int32) (*sqlc.VTeam, error) {
 	team, err := Sql.GetTeamByID(ctx, teamID)
 	if err != nil {
 		if err == sql.ErrNoRows {

@@ -3,6 +3,7 @@ package challenges_get
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"trxd/db"
 	"trxd/db/sqlc"
 )
@@ -26,13 +27,13 @@ type Chall struct {
 	Attachments []string                      `json:"attachments"`
 	Flags       []sqlc.GetFlagsByChallengeRow `json:"flags"`
 
-	Image     string `json:"image"`
-	Compose   string `json:"compose"`
-	Lifetime  int32  `json:"lifetime"`
-	Renewable bool   `json:"renewable"`
-	Envs      string `json:"envs"`
-	MaxMemory int32  `json:"max_memory"`
-	MaxCpu    string `json:"max_cpu"`
+	Image     string          `json:"image"`
+	Compose   string          `json:"compose"`
+	Lifetime  int32           `json:"lifetime"`
+	Renewable bool            `json:"renewable"`
+	Envs      json.RawMessage `json:"envs"`
+	MaxMemory int32           `json:"max_memory"`
+	MaxCpu    string          `json:"max_cpu"`
 }
 
 func GetChallAttachments(ctx context.Context, challengeID int32) ([]string, error) {

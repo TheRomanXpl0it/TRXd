@@ -24,15 +24,13 @@ func SetupContainerInfo(info *InstanceInfo, image string) (*ContainerInfo, error
 	}
 
 	containerInfo.Env = make([]string, 0)
-	if info.Envs != "" {
-		var jsonEnvs map[string]string
-		err := json.Unmarshal([]byte(info.Envs), &jsonEnvs)
-		if err != nil {
-			return nil, err
-		}
-		for k, v := range jsonEnvs {
-			containerInfo.Env = append(containerInfo.Env, k+"="+v)
-		}
+	var jsonEnvs map[string]string
+	err := json.Unmarshal(info.Envs, &jsonEnvs)
+	if err != nil {
+		return nil, err
+	}
+	for k, v := range jsonEnvs {
+		containerInfo.Env = append(containerInfo.Env, k+"="+v)
 	}
 
 	containerInfo.Env = append(containerInfo.Env, "INSTANCE_DOMAIN="+info.Domain)

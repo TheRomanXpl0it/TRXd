@@ -18,11 +18,9 @@ func SetupComposeInfo(info *InstanceInfo, composeBody string) (*ComposeInfo, err
 	}
 
 	composeInfo.Env = make(map[string]string, 0)
-	if info.Envs != "" {
-		err := json.Unmarshal([]byte(info.Envs), &composeInfo.Env)
-		if err != nil {
-			return nil, err
-		}
+	err := json.Unmarshal(info.Envs, &composeInfo.Env)
+	if err != nil {
+		return nil, err
 	}
 
 	composeInfo.Env["MAX_MEMORY"] = strconv.Itoa(int(info.MaxMemory))

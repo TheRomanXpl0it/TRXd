@@ -1,6 +1,6 @@
--- name: GetCategory :one
--- fetch category by name
-SELECT * FROM categories WHERE name = $1;
+-- name: CategoryExists :one
+-- check if a category exists
+SELECT EXISTS(SELECT 1 FROM categories WHERE name = $1);
 
 -- name: UpdateChallengesCategory :exec
 -- update category name in challenges table

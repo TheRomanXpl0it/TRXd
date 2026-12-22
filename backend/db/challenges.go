@@ -9,6 +9,18 @@ import (
 
 type Chall = sqlc.GetChallengeByIDRow
 
+func ChallengeExists(ctx context.Context, challengeID int32) (bool, error) {
+	exists, err := Sql.ChallengeExists(ctx, challengeID)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return false, nil
+		}
+		return false, err
+	}
+
+	return exists, nil
+}
+
 func GetChallengeByID(ctx context.Context, challengeID int32) (*Chall, error) {
 	challenge, err := Sql.GetChallengeByID(ctx, challengeID)
 	if err != nil {

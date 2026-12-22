@@ -1,10 +1,7 @@
 -- name: GetFlagsByChallenge :many
 -- Retrieve all flags associated with a challenge
-SELECT flag, regex FROM flags WHERE chall_id = $1;
+SELECT flag, regex FROM flags WHERE chall_id = $1 ORDER BY flag ASC;
 
--- name: GetChallAttachments :many
--- Retrieve all attachments associated with a challenge
-SELECT
-    (a.hash || '/' || a.name)::TEXT AS attachments
-  FROM attachments a
-  WHERE chall_id = $1;
+-- name: GetChallAttachments :one
+-- Retrieve the attachments list associated with a challenge
+SELECT a.attachments FROM v_attachments a WHERE chall_id = $1;

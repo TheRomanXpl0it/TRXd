@@ -86,13 +86,13 @@ var testData = []struct {
 	},
 	{
 		testBody:         JSON{"chall_id": "", "flag": "flag{test}"},
-		expectedStatus:   http.StatusOK,
-		expectedResponse: JSON{"status": sqlc.SubmissionStatusRepeated, "first_blood": false},
+		expectedStatus:   http.StatusConflict,
+		expectedResponse: errorf(consts.ChallengeAlreadySolved),
 	},
 	{
 		testBody:         JSON{"chall_id": "", "flag": " flag{test} "},
-		expectedStatus:   http.StatusOK,
-		expectedResponse: JSON{"status": sqlc.SubmissionStatusRepeated, "first_blood": false},
+		expectedStatus:   http.StatusConflict,
+		expectedResponse: errorf(consts.ChallengeAlreadySolved),
 	},
 	{
 		testBody:         JSON{"chall_id": "", "flag": "test"},
@@ -108,8 +108,8 @@ var testData = []struct {
 	},
 	{
 		testBody:         JSON{"chall_id": "", "flag": "flag{test}"},
-		expectedStatus:   http.StatusOK,
-		expectedResponse: JSON{"status": sqlc.SubmissionStatusRepeated, "first_blood": false},
+		expectedStatus:   http.StatusConflict,
+		expectedResponse: errorf(consts.ChallengeAlreadySolved),
 		secondUser:       true,
 	},
 }
@@ -126,6 +126,10 @@ func TestRoute(t *testing.T) {
 	test_utils.RegisterUser(t, "test3", "test3@test.test", "testpass", sqlc.UserRoleAdmin)
 	session = test_utils.NewApiTestSession(t, app)
 	session.Post("/login", JSON{"email": "test3@test.test", "password": "testpass"}, http.StatusOK)
+	session.Post("/submissions", JSON{"chall_id": 0, "flag": "flag{test}"}, http.StatusForbidden)
+	session.CheckResponse(errorf(consts.Forbidden))
+
+	session.Post("/teams/register", JSON{"name": "test-author-team", "password": "teampasswd"}, http.StatusOK)
 	session.Post("/submissions", JSON{"chall_id": 0, "flag": "flag{test}"}, http.StatusNotFound)
 	session.CheckResponse(errorf(consts.ChallengeNotFound))
 
@@ -142,7 +146,7 @@ func TestRoute(t *testing.T) {
 	session = test_utils.NewApiTestSession(t, app)
 	session.Post("/login", JSON{"email": "test3@test.test", "password": "testpass"}, http.StatusOK)
 	session.Post("/categories", JSON{"name": "cat"}, http.StatusOK)
-	chall := test_utils.CreateChallenge(t, "chall", "cat", "test-desc", sqlc.InstanceTypeStatic, 1, sqlc.ScoreTypeDynamic)
+	chall := test_utils.CreateChallenge(t, "chall", "cat", 1)
 	test_utils.UnveilChallenge(t, chall.ID)
 	session.Post("/flags", JSON{"chall_id": chall.ID, "flag": "flag{test}", "regex": false}, http.StatusOK)
 
@@ -177,7 +181,7 @@ func TestRoute(t *testing.T) {
 		session.CheckResponse(test.expectedResponse)
 	}
 
-	chall_no_flag := test_utils.CreateChallenge(t, "chall-no-flag", "cat", "test-desc", sqlc.InstanceTypeStatic, 1, sqlc.ScoreTypeDynamic)
+	chall_no_flag := test_utils.CreateChallenge(t, "chall-no-flag", "cat", 1)
 	test_utils.UnveilChallenge(t, chall_no_flag.ID)
 
 	session = test_utils.NewApiTestSession(t, app)

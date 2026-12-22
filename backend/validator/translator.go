@@ -30,7 +30,6 @@ func initTranslation() {
 
 	registerTranslation("name", consts.InvalidName)
 	registerTranslation("country", consts.InvalidCountry)
-	registerTranslation("challenge_envs", consts.InvalidEnvs)
 	registerTranslation("challenge_max_cpu", consts.InvalidMaxCpu)
 }
 

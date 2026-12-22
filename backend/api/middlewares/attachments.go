@@ -31,6 +31,7 @@ func Attachments(c *fiber.Ctx) error {
 		return utils.Error(c, fiber.StatusNotFound, consts.NotFound)
 	}
 
+	completePath := "/" + path[3] + "/" + path[4]
 	role := c.Locals("role").(sqlc.UserRole)
 
 	res, err := db.GetHiddenAndAttachments(c.Context(), int32(challID))
@@ -39,7 +40,7 @@ func Attachments(c *fiber.Ctx) error {
 	}
 	if res == nil || // challenge not found
 		(res.Hidden && !IsAuthor(role)) || // hidden challenge and not author/admin
-		!utils.In(path[3]+"/"+path[4], res.Attachments) { // attachment not found
+		!utils.In(completePath, res.Attachments) { // attachment not found in the attachments list
 		return utils.Error(c, fiber.StatusNotFound, consts.NotFound)
 	}
 

@@ -146,8 +146,8 @@ func InitConfigs() error {
 	return nil
 }
 
-func initTriggers() (bool, error) {
-	files, err := os.ReadDir("sql/triggers")
+func initDirectory(path string) (bool, error) {
+	files, err := os.ReadDir(path)
 	if err != nil {
 		return false, err
 	}
@@ -157,9 +157,10 @@ func initTriggers() (bool, error) {
 			continue
 		}
 
-		success, err := ExecSQLFile("sql/triggers/" + file.Name())
+		completePath := path + "/" + file.Name()
+		success, err := ExecSQLFile(completePath)
 		if err != nil {
-			return false, fmt.Errorf("failed to execute trigger SQL file %s: %v", file.Name(), err)
+			return false, fmt.Errorf("failed to execute SQL file %s: %v", completePath, err)
 		}
 		if !success {
 			return false, nil
@@ -184,17 +185,17 @@ func initDB(test ...bool) (bool, error) {
 		return false, fmt.Errorf("failed to initialize configs: %v", err)
 	}
 
-	success, err = initTriggers()
+	success, err = initDirectory("sql/triggers")
 	if err != nil || !success {
 		return false, err
 	}
 
-	success, err = ExecSQLFile("sql/extensions.sql")
+	success, err = initDirectory("sql/functions")
 	if err != nil || !success {
 		return false, err
 	}
 
-	success, err = ExecSQLFile("sql/functions.sql")
+	success, err = initDirectory("sql/views")
 	if err != nil || !success {
 		return false, err
 	}

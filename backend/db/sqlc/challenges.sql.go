@@ -7,9 +7,22 @@ package sqlc
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/lib/pq"
 )
+
+const challengeExists = `-- name: ChallengeExists :one
+SELECT EXISTS(SELECT 1 FROM challenges WHERE id = $1)
+`
+
+// Checks if a challenge exists by its ID
+func (q *Queries) ChallengeExists(ctx context.Context, id int32) (bool, error) {
+	row := q.queryRow(ctx, q.challengeExistsStmt, challengeExists, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
 
 const getChallengeByID = `-- name: GetChallengeByID :one
 SELECT
@@ -25,8 +38,6 @@ SELECT
 
   max_points,
   score_type,
-  points,
-  solves,
 
   host,
   port,
@@ -39,36 +50,34 @@ SELECT
   renewable,
   envs,
   COALESCE(NULLIF(max_memory, 0), (SELECT value::INTEGER FROM configs WHERE key='instance-max-memory'))::INTEGER AS max_memory,
-  COALESCE(NULLIF(max_cpu, ''), (SELECT value FROM configs WHERE key='instance-max-cpu'))::TEXT AS max_cpu
+  COALESCE(NULLIF(max_cpu, 0), (SELECT value::NUMERIC FROM configs WHERE key='instance-max-cpu'))::NUMERIC AS max_cpu
 FROM challenges
 WHERE id = $1
 `
 
 type GetChallengeByIDRow struct {
-	ID           int32        `json:"id"`
-	Name         string       `json:"name"`
-	Category     string       `json:"category"`
-	Description  string       `json:"description"`
-	Authors      []string     `json:"authors"`
-	Tags         []string     `json:"tags"`
-	AuthorTags   []string     `json:"author_tags"`
-	InstanceType InstanceType `json:"instance_type"`
-	Hidden       bool         `json:"hidden"`
-	MaxPoints    int32        `json:"max_points"`
-	ScoreType    ScoreType    `json:"score_type"`
-	Points       int32        `json:"points"`
-	Solves       int32        `json:"solves"`
-	Host         string       `json:"host"`
-	Port         int32        `json:"port"`
-	ConnType     ConnType     `json:"conn_type"`
-	HashDomain   bool         `json:"hash_domain"`
-	Image        string       `json:"image"`
-	Compose      string       `json:"compose"`
-	Lifetime     int32        `json:"lifetime"`
-	Renewable    bool         `json:"renewable"`
-	Envs         string       `json:"envs"`
-	MaxMemory    int32        `json:"max_memory"`
-	MaxCpu       string       `json:"max_cpu"`
+	ID           int32           `json:"id"`
+	Name         string          `json:"name"`
+	Category     string          `json:"category"`
+	Description  string          `json:"description"`
+	Authors      []string        `json:"authors"`
+	Tags         []string        `json:"tags"`
+	AuthorTags   []string        `json:"author_tags"`
+	InstanceType InstanceType    `json:"instance_type"`
+	Hidden       bool            `json:"hidden"`
+	MaxPoints    int32           `json:"max_points"`
+	ScoreType    ScoreType       `json:"score_type"`
+	Host         string          `json:"host"`
+	Port         int32           `json:"port"`
+	ConnType     ConnType        `json:"conn_type"`
+	HashDomain   bool            `json:"hash_domain"`
+	Image        string          `json:"image"`
+	Compose      string          `json:"compose"`
+	Lifetime     int32           `json:"lifetime"`
+	Renewable    bool            `json:"renewable"`
+	Envs         json.RawMessage `json:"envs"`
+	MaxMemory    int32           `json:"max_memory"`
+	MaxCpu       string          `json:"max_cpu"`
 }
 
 // Retrieve a challenge by its ID
@@ -87,8 +96,6 @@ func (q *Queries) GetChallengeByID(ctx context.Context, id int32) (GetChallengeB
 		&i.Hidden,
 		&i.MaxPoints,
 		&i.ScoreType,
-		&i.Points,
-		&i.Solves,
 		&i.Host,
 		&i.Port,
 		&i.ConnType,
@@ -106,13 +113,11 @@ func (q *Queries) GetChallengeByID(ctx context.Context, id int32) (GetChallengeB
 
 const getHiddenAndAttachments = `-- name: GetHiddenAndAttachments :one
 SELECT
-  c.hidden, 
-  (ARRAY_AGG(a.hash || '/' || a.name) FILTER (WHERE a.name IS NOT NULL))::TEXT[] AS attachments
+  c.hidden,
+  COALESCE(a.attachments, ARRAY[]::TEXT[])::TEXT[] AS attachments
 FROM challenges c
-LEFT JOIN attachments a
-  ON a.chall_id = c.id
+LEFT JOIN v_attachments a ON a.chall_id = c.id
 WHERE c.id = $1
-GROUP BY c.hidden
 `
 
 type GetHiddenAndAttachmentsRow struct {
@@ -120,7 +125,7 @@ type GetHiddenAndAttachmentsRow struct {
 	Attachments []string `json:"attachments"`
 }
 
-// Checks if a challenge is hidden
+// Checks if a challenge is hidden and retrieves its attachments
 func (q *Queries) GetHiddenAndAttachments(ctx context.Context, id int32) (GetHiddenAndAttachmentsRow, error) {
 	row := q.queryRow(ctx, q.getHiddenAndAttachmentsStmt, getHiddenAndAttachments, id)
 	var i GetHiddenAndAttachmentsRow
@@ -129,6 +134,7 @@ func (q *Queries) GetHiddenAndAttachments(ctx context.Context, id int32) (GetHid
 }
 
 const getTotalCategoryChallenges = `-- name: GetTotalCategoryChallenges :many
+
 SELECT category, COUNT(*)
 FROM challenges
 WHERE hidden = FALSE
@@ -141,6 +147,7 @@ type GetTotalCategoryChallengesRow struct {
 	Count    int64  `json:"count"`
 }
 
+// TODO: move this one to the middlewares
 // Retrieve the total number of challenges for each category
 func (q *Queries) GetTotalCategoryChallenges(ctx context.Context) ([]GetTotalCategoryChallengesRow, error) {
 	rows, err := q.query(ctx, q.getTotalCategoryChallengesStmt, getTotalCategoryChallenges)

@@ -1,13 +1,13 @@
 package validator
 
 import (
-	"encoding/json"
-	"math"
 	"strconv"
 	"unicode"
 
 	"github.com/go-playground/validator/v10"
 )
+
+const MaxCPU = 1_000_000
 
 func validCountry(fl validator.FieldLevel) bool {
 	value := fl.Field().String()
@@ -18,28 +18,14 @@ func validCountry(fl validator.FieldLevel) bool {
 	return err == nil
 }
 
-func validJson(fl validator.FieldLevel) bool {
+func validCPU(fl validator.FieldLevel) bool {
 	value := fl.Field().String()
-	if value == "" {
-		return true
-	}
-
-	var tmp map[string]string
-	err := json.Unmarshal([]byte(value), &tmp)
-	return err == nil
-}
-
-func validFloat(fl validator.FieldLevel) bool {
-	value := fl.Field().String()
-	if value == "" {
-		return true
-	}
-	res, err := strconv.ParseFloat(value, 64)
+	res, err := strconv.ParseFloat(value, 32)
 	if err != nil {
 		return false
 	}
 
-	return 0.0 < res && res <= math.MaxInt32
+	return 0.0 <= res && res <= MaxCPU
 }
 
 func validString(fl validator.FieldLevel) bool {

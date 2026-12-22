@@ -32,11 +32,8 @@ func TestRoute(t *testing.T) {
 	expected := JSON{
 		"teams": []JSON{
 			{
-				"badges": []JSON{
-					{
-						"description": "Completed all cat-1 challenges",
-						"name":        "cat-1",
-					},
+				"badges": []string{
+					"cat-1",
 				},
 				"country": "",
 				"id":      A.ID,
@@ -44,11 +41,8 @@ func TestRoute(t *testing.T) {
 				"score":   1498,
 			},
 			{
-				"badges": []JSON{
-					{
-						"description": "Completed all cat-2 challenges",
-						"name":        "cat-2",
-					},
+				"badges": []string{
+					"cat-2",
 				},
 				"country": "",
 				"id":      B.ID,
@@ -56,7 +50,7 @@ func TestRoute(t *testing.T) {
 				"score":   998,
 			},
 			{
-				"badges":  []JSON{},
+				"badges":  []string{},
 				"country": "",
 				"id":      C.ID,
 				"name":    "C",
@@ -111,11 +105,8 @@ func TestRoute(t *testing.T) {
 	expected = JSON{
 		"teams": []JSON{
 			{
-				"badges": []JSON{
-					{
-						"description": "Completed all cat-1 challenges",
-						"name":        "cat-1",
-					},
+				"badges": []string{
+					"cat-1",
 				},
 				"country": "",
 				"id":      A.ID,
@@ -124,11 +115,8 @@ func TestRoute(t *testing.T) {
 				"score":   1498,
 			},
 			{
-				"badges": []JSON{
-					{
-						"description": "Completed all cat-2 challenges",
-						"name":        "cat-2",
-					},
+				"badges": []string{
+					"cat-2",
 				},
 				"country": "",
 				"id":      B.ID,
@@ -137,7 +125,7 @@ func TestRoute(t *testing.T) {
 				"score":   998,
 			},
 			{
-				"badges":  []JSON{},
+				"badges":  []string{},
 				"country": "",
 				"id":      C.ID,
 				"name":    "C",

@@ -27,6 +27,12 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.addTeamMemberStmt, err = db.PrepareContext(ctx, addTeamMember); err != nil {
 		return nil, fmt.Errorf("error preparing query AddTeamMember: %w", err)
 	}
+	if q.categoryExistsStmt, err = db.PrepareContext(ctx, categoryExists); err != nil {
+		return nil, fmt.Errorf("error preparing query CategoryExists: %w", err)
+	}
+	if q.challengeExistsStmt, err = db.PrepareContext(ctx, challengeExists); err != nil {
+		return nil, fmt.Errorf("error preparing query ChallengeExists: %w", err)
+	}
 	if q.changeUserRoleStmt, err = db.PrepareContext(ctx, changeUserRole); err != nil {
 		return nil, fmt.Errorf("error preparing query ChangeUserRole: %w", err)
 	}
@@ -83,9 +89,6 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	}
 	if q.getCategoriesStmt, err = db.PrepareContext(ctx, getCategories); err != nil {
 		return nil, fmt.Errorf("error preparing query GetCategories: %w", err)
-	}
-	if q.getCategoryStmt, err = db.PrepareContext(ctx, getCategory); err != nil {
-		return nil, fmt.Errorf("error preparing query GetCategory: %w", err)
 	}
 	if q.getChallAttachmentsStmt, err = db.PrepareContext(ctx, getChallAttachments); err != nil {
 		return nil, fmt.Errorf("error preparing query GetChallAttachments: %w", err)
@@ -247,6 +250,16 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing addTeamMemberStmt: %w", cerr)
 		}
 	}
+	if q.categoryExistsStmt != nil {
+		if cerr := q.categoryExistsStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing categoryExistsStmt: %w", cerr)
+		}
+	}
+	if q.challengeExistsStmt != nil {
+		if cerr := q.challengeExistsStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing challengeExistsStmt: %w", cerr)
+		}
+	}
 	if q.changeUserRoleStmt != nil {
 		if cerr := q.changeUserRoleStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing changeUserRoleStmt: %w", cerr)
@@ -340,11 +353,6 @@ func (q *Queries) Close() error {
 	if q.getCategoriesStmt != nil {
 		if cerr := q.getCategoriesStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing getCategoriesStmt: %w", cerr)
-		}
-	}
-	if q.getCategoryStmt != nil {
-		if cerr := q.getCategoryStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing getCategoryStmt: %w", cerr)
 		}
 	}
 	if q.getChallAttachmentsStmt != nil {
@@ -637,6 +645,8 @@ type Queries struct {
 	db                             DBTX
 	tx                             *sql.Tx
 	addTeamMemberStmt              *sql.Stmt
+	categoryExistsStmt             *sql.Stmt
+	challengeExistsStmt            *sql.Stmt
 	changeUserRoleStmt             *sql.Stmt
 	checkFlagsStmt                 *sql.Stmt
 	createAttachmentStmt           *sql.Stmt
@@ -656,7 +666,6 @@ type Queries struct {
 	getAttachmentHashStmt          *sql.Stmt
 	getBadgesFromTeamStmt          *sql.Stmt
 	getCategoriesStmt              *sql.Stmt
-	getCategoryStmt                *sql.Stmt
 	getChallAttachmentsStmt        *sql.Stmt
 	getChallengeByIDStmt           *sql.Stmt
 	getChallengeSolvesStmt         *sql.Stmt
@@ -714,6 +723,8 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		db:                             tx,
 		tx:                             tx,
 		addTeamMemberStmt:              q.addTeamMemberStmt,
+		categoryExistsStmt:             q.categoryExistsStmt,
+		challengeExistsStmt:            q.challengeExistsStmt,
 		changeUserRoleStmt:             q.changeUserRoleStmt,
 		checkFlagsStmt:                 q.checkFlagsStmt,
 		createAttachmentStmt:           q.createAttachmentStmt,
@@ -733,7 +744,6 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		getAttachmentHashStmt:          q.getAttachmentHashStmt,
 		getBadgesFromTeamStmt:          q.getBadgesFromTeamStmt,
 		getCategoriesStmt:              q.getCategoriesStmt,
-		getCategoryStmt:                q.getCategoryStmt,
 		getChallAttachmentsStmt:        q.getChallAttachmentsStmt,
 		getChallengeByIDStmt:           q.getChallengeByIDStmt,
 		getChallengeSolvesStmt:         q.getChallengeSolvesStmt,

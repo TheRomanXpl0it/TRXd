@@ -3,18 +3,17 @@ package teams_get_all
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"trxd/db"
 	"trxd/db/sqlc"
 )
 
 type TeamData struct {
-	ID      int32           `json:"id"`
-	Name    string          `json:"name"`
-	Role    string          `json:"role,omitempty"`
-	Score   int32           `json:"score"`
-	Country string          `json:"country"`
-	Badges  json.RawMessage `json:"badges" swaggertype:"object"`
+	ID      int32    `json:"id"`
+	Name    string   `json:"name"`
+	Role    string   `json:"role,omitempty"`
+	Score   int32    `json:"score"`
+	Country string   `json:"country"`
+	Badges  []string `json:"badges"`
 }
 
 func GetTeams(ctx context.Context, offset int32, limit int32) (int64, []TeamData, error) {
@@ -43,19 +42,16 @@ func GetTeams(ctx context.Context, offset int32, limit int32) (int64, []TeamData
 	var teamsData []TeamData
 	for _, team := range teams {
 		teamData := TeamData{
-			ID:    team.ID,
-			Name:  team.Name,
-			Score: team.Score,
+			ID:     team.ID,
+			Name:   team.Name,
+			Score:  team.Score,
+			Badges: team.Badges,
 		}
 		if userMode {
 			teamData.Role = string(team.UserRole)
 		}
 		if team.Country.Valid {
 			teamData.Country = team.Country.String
-		}
-
-		if js, ok := team.Badges.([]byte); ok {
-			teamData.Badges = js
 		}
 
 		teamsData = append(teamsData, teamData)

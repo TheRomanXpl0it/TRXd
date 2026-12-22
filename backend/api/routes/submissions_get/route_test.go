@@ -27,9 +27,9 @@ func TestRoute(t *testing.T) {
 	expected := JSON{
 		"submissions": []JSON{
 			{
-				"chall_name":  "chall-3",
+				"chall_name":  "chall-5",
 				"first_blood": false,
-				"flag":        "flag",
+				"flag":        "flag{7}",
 				"status":      "Correct",
 				"team_name":   "C",
 				"user_name":   "f",
@@ -37,7 +37,7 @@ func TestRoute(t *testing.T) {
 			{
 				"chall_name":  "chall-2",
 				"first_blood": true,
-				"flag":        "flag",
+				"flag":        "flag{6}",
 				"status":      "Correct",
 				"team_name":   "B",
 				"user_name":   "c",
@@ -45,39 +45,15 @@ func TestRoute(t *testing.T) {
 			{
 				"chall_name":  "chall-4",
 				"first_blood": false,
-				"flag":        "flag",
+				"flag":        "flag{5}",
 				"status":      "Correct",
 				"team_name":   "B",
 				"user_name":   "c",
 			},
 			{
-				"chall_name":  "chall-3",
-				"first_blood": false,
-				"flag":        "flag",
-				"status":      "Repeated",
-				"team_name":   "A",
-				"user_name":   "b",
-			},
-			{
-				"chall_name":  "chall-1",
-				"first_blood": false,
-				"flag":        "flag",
-				"status":      "Repeated",
-				"team_name":   "A",
-				"user_name":   "a",
-			},
-			{
-				"chall_name":  "chall-4",
-				"first_blood": false,
-				"flag":        "flag",
-				"status":      "Repeated",
-				"team_name":   "A",
-				"user_name":   "a",
-			},
-			{
 				"chall_name":  "chall-4",
 				"first_blood": true,
-				"flag":        "flag",
+				"flag":        "flag{4}",
 				"status":      "Correct",
 				"team_name":   "A",
 				"user_name":   "a",
@@ -85,7 +61,7 @@ func TestRoute(t *testing.T) {
 			{
 				"chall_name":  "chall-3",
 				"first_blood": true,
-				"flag":        "flag",
+				"flag":        "flag{3}",
 				"status":      "Correct",
 				"team_name":   "A",
 				"user_name":   "a",
@@ -93,7 +69,7 @@ func TestRoute(t *testing.T) {
 			{
 				"chall_name":  "chall-1",
 				"first_blood": true,
-				"flag":        "flag",
+				"flag":        "flag{2}",
 				"status":      "Correct",
 				"team_name":   "A",
 				"user_name":   "a",
@@ -101,21 +77,13 @@ func TestRoute(t *testing.T) {
 			{
 				"chall_name":  "chall-1",
 				"first_blood": false,
-				"flag":        "flag",
-				"status":      "Repeated",
-				"team_name":   "A",
-				"user_name":   "a",
-			},
-			{
-				"chall_name":  "chall-1",
-				"first_blood": false,
-				"flag":        "flag",
+				"flag":        "flag{1}",
 				"status":      "Wrong",
 				"team_name":   "A",
 				"user_name":   "a",
 			},
 		},
-		"total": 12,
+		"total": 7,
 	}
 	session := test_utils.NewApiTestSession(t, app)
 	session.Post("/login", JSON{"email": "admin@email.com", "password": "testpass"}, http.StatusOK)
@@ -156,84 +124,56 @@ func TestRoute(t *testing.T) {
 	expected = JSON{
 		"submissions": []JSON{
 			{
-				"chall_name":  "chall-3",
+				"chall_name":  "chall-5",
 				"first_blood": false,
-				"flag":        "flag",
+				"flag":        "flag{7}",
 				"status":      "Correct",
 				"team_name":   "C",
 			},
 			{
 				"chall_name":  "chall-2",
 				"first_blood": true,
-				"flag":        "flag",
+				"flag":        "flag{6}",
 				"status":      "Correct",
 				"team_name":   "B",
 			},
 			{
 				"chall_name":  "chall-4",
 				"first_blood": false,
-				"flag":        "flag",
+				"flag":        "flag{5}",
 				"status":      "Correct",
 				"team_name":   "B",
 			},
 			{
-				"chall_name":  "chall-3",
-				"first_blood": false,
-				"flag":        "flag",
-				"status":      "Repeated",
-				"team_name":   "A",
-			},
-			{
-				"chall_name":  "chall-1",
-				"first_blood": false,
-				"flag":        "flag",
-				"status":      "Repeated",
-				"team_name":   "A",
-			},
-			{
-				"chall_name":  "chall-4",
-				"first_blood": false,
-				"flag":        "flag",
-				"status":      "Repeated",
-				"team_name":   "A",
-			},
-			{
 				"chall_name":  "chall-4",
 				"first_blood": true,
-				"flag":        "flag",
+				"flag":        "flag{4}",
 				"status":      "Correct",
 				"team_name":   "A",
 			},
 			{
 				"chall_name":  "chall-3",
 				"first_blood": true,
-				"flag":        "flag",
+				"flag":        "flag{3}",
 				"status":      "Correct",
 				"team_name":   "A",
 			},
 			{
 				"chall_name":  "chall-1",
 				"first_blood": true,
-				"flag":        "flag",
+				"flag":        "flag{2}",
 				"status":      "Correct",
 				"team_name":   "A",
 			},
 			{
 				"chall_name":  "chall-1",
 				"first_blood": false,
-				"flag":        "flag",
-				"status":      "Repeated",
-				"team_name":   "A",
-			},
-			{
-				"chall_name":  "chall-1",
-				"first_blood": false,
-				"flag":        "flag",
+				"flag":        "flag{1}",
 				"status":      "Wrong",
 				"team_name":   "A",
 			},
 		},
-		"total": 12,
+		"total": 7,
 	}
 	session.Get("/submissions", nil, http.StatusOK)
 	session.CheckFilteredResponse(expected, "id", "team_id", "chall_id", "timestamp")

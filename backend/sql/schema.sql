@@ -1,3 +1,7 @@
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
+
 CREATE TYPE user_role AS ENUM (
   'Player',
   'Author',
@@ -17,9 +21,7 @@ CREATE TYPE score_type AS ENUM (
 
 CREATE TYPE submission_status AS ENUM (
   'Wrong',
-  'Correct',
-  'Repeated',
-  'Invalid'
+  'Correct'
 );
 
 CREATE TYPE conn_type AS ENUM (
@@ -36,6 +38,7 @@ CREATE TABLE IF NOT EXISTS configs (
   category TEXT NOT NULL DEFAULT 'general',
   description TEXT NOT NULL DEFAULT '',
   secret BOOLEAN NOT NULL DEFAULT FALSE,
+  sort_order INTEGER NOT NULL,
   PRIMARY KEY(key)
 );
 
@@ -44,7 +47,6 @@ CREATE TABLE IF NOT EXISTS teams (
   name VARCHAR(64) UNIQUE NOT NULL,
   password_hash CHAR(64) NOT NULL,
   password_salt CHAR(32) NOT NULL,
-  score INTEGER NOT NULL DEFAULT 0,
   country VARCHAR(3),
   PRIMARY KEY(id)
 );
@@ -57,27 +59,18 @@ CREATE TABLE IF NOT EXISTS users (
   password_salt CHAR(32) NOT NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
-  score INTEGER NOT NULL DEFAULT 0,
-  role user_role NOT NULL,
+  role user_role NOT NULL DEFAULT 'Player',
   team_id INTEGER,
 
   country VARCHAR(3),
 
-  FOREIGN KEY(team_id) REFERENCES teams(id),
+  UNIQUE (id, team_id),
+  FOREIGN KEY(team_id) REFERENCES teams(id) ON DELETE SET NULL,
   PRIMARY KEY(id)
-);
-
-CREATE TABLE IF NOT EXISTS badges (
-  name VARCHAR(64) NOT NULL,
-  description VARCHAR(1024) NOT NULL,
-  team_id INTEGER NOT NULL,
-  FOREIGN KEY(team_id) REFERENCES teams(id) ON DELETE CASCADE,
-  PRIMARY KEY(name, team_id)
 );
 
 CREATE TABLE IF NOT EXISTS categories (
   name VARCHAR(32) NOT NULL,
-  visible_challs INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY(name)
 );
 
@@ -85,7 +78,7 @@ CREATE TABLE IF NOT EXISTS challenges (
   id SERIAL NOT NULL,
   name VARCHAR(128) UNIQUE NOT NULL,
   category VARCHAR(32) NOT NULL,
-  description VARCHAR(10240) NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
   authors VARCHAR(64)[] NOT NULL DEFAULT '{}',
   tags VARCHAR(32)[] NOT NULL DEFAULT '{}',
   author_tags VARCHAR(32)[] NOT NULL DEFAULT '{}',
@@ -93,24 +86,23 @@ CREATE TABLE IF NOT EXISTS challenges (
   hidden BOOLEAN NOT NULL DEFAULT TRUE,
   sort_order INTEGER NOT NULL,
 
-  max_points INTEGER NOT NULL,
-  score_type score_type NOT NULL,
-  points INTEGER NOT NULL,
-  solves INTEGER NOT NULL DEFAULT 0,
+  max_points INTEGER NOT NULL CHECK (max_points >= 0),
+  score_type score_type NOT NULL DEFAULT 'Dynamic',
 
   host TEXT NOT NULL DEFAULT '',
-  port INTEGER NOT NULL CHECK (port >= 0 AND port <= 65535) DEFAULT 0,
+  port INTEGER NOT NULL DEFAULT 0 CHECK (port BETWEEN 0 AND 65535),
   conn_type conn_type NOT NULL DEFAULT 'TCP',
-  hash_domain BOOLEAN NOT NULL DEFAULT FALSE, -- Use a hash to generate the domain (e.g., 00112233AABB.example.com)
+  hash_domain BOOLEAN NOT NULL DEFAULT FALSE, -- Append a random prefix to the domain (e.g., 00112233AABB.example.com)
 
   image TEXT NOT NULL DEFAULT '', -- Docker image
-  compose TEXT NOT NULL DEFAULT '', -- Docker Compose file
-  lifetime INTEGER NOT NULL DEFAULT 0, -- Lifetime in seconds
+  compose TEXT NOT NULL DEFAULT '', -- Docker Compose YAML file content 
+  lifetime INTEGER NOT NULL DEFAULT 0 CHECK (lifetime >= 0), -- Lifetime in seconds
   renewable BOOLEAN NOT NULL DEFAULT FALSE, -- Whether the instance can be renewed (reset the lifetime)
-  envs TEXT NOT NULL DEFAULT '', -- Environment variables in JSON format
-  max_memory INTEGER NOT NULL DEFAULT 0, -- Memory in MB (e.g., '512' for 512 MB)
-  max_cpu VARCHAR(16) NOT NULL DEFAULT '', -- CPUs as float (e.g., '1.5' for 1.5 CPUs)
+  envs JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(envs) = 'object'),
+  max_memory INTEGER NOT NULL DEFAULT 0 CHECK (max_memory >= 0), -- Memory in MB (e.g., '512' for 512 MB)
+  max_cpu NUMERIC(10,3) NOT NULL DEFAULT 0 CHECK (max_cpu >= 0), -- CPUs as float (e.g., '1.5' for 1.5 CPUs)
 
+  UNIQUE (sort_order) DEFERRABLE INITIALLY DEFERRED,
   FOREIGN KEY(category) REFERENCES categories(name),
   PRIMARY KEY(id)
 );
@@ -124,42 +116,52 @@ CREATE TABLE IF NOT EXISTS attachments (
 );
 
 CREATE TABLE IF NOT EXISTS flags (
-  flag VARCHAR(256) UNIQUE NOT NULL,
   chall_id INTEGER NOT NULL,
+  flag VARCHAR(256) UNIQUE NOT NULL,
   regex BOOLEAN NOT NULL DEFAULT FALSE,
   FOREIGN KEY(chall_id) REFERENCES challenges(id) ON DELETE CASCADE,
-  PRIMARY KEY(flag, chall_id)
+  PRIMARY KEY(chall_id, flag)
 );
 
 CREATE TABLE IF NOT EXISTS instances (
-  team_id INTEGER NOT NULL,
   chall_id INTEGER NOT NULL,
+  team_id INTEGER NOT NULL,
   expires_at TIMESTAMP NOT NULL,
   host TEXT NOT NULL,
-  port INTEGER UNIQUE CHECK (port >= 0 AND port <= 65535),
+  port INTEGER UNIQUE CHECK (port BETWEEN 0 AND 65535),
   docker_id VARCHAR(64), -- Docker instance ID (container ID or compose project name)
   FOREIGN KEY(team_id) REFERENCES teams(id) ON DELETE CASCADE,
   FOREIGN KEY(chall_id) REFERENCES challenges(id) ON DELETE CASCADE,
-  PRIMARY KEY(team_id, chall_id)
+  PRIMARY KEY(chall_id, team_id)
 );
 
 CREATE TABLE IF NOT EXISTS submissions (
   id SERIAL NOT NULL,
-  user_id INTEGER NOT NULL,
   chall_id INTEGER NOT NULL,
+  team_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
   status submission_status NOT NULL,
-  first_blood BOOLEAN NOT NULL DEFAULT FALSE,
   flag TEXT NOT NULL,
   timestamp TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
   FOREIGN KEY(chall_id) REFERENCES challenges(id) ON DELETE CASCADE,
+  FOREIGN KEY(team_id) REFERENCES teams(id) ON DELETE CASCADE,
+  FOREIGN KEY (user_id, team_id) REFERENCES users(id, team_id) ON DELETE CASCADE,
   PRIMARY KEY(id)
 );
 
 
-CREATE INDEX IF NOT EXISTS idx_teams_name ON teams(name);
-CREATE INDEX IF NOT EXISTS idx_users_team_id ON users(team_id);
-CREATE INDEX IF NOT EXISTS idx_challenges_category ON challenges(category);
-CREATE INDEX IF NOT EXISTS idx_attachments_chall_id ON attachments(chall_id);
-CREATE INDEX IF NOT EXISTS idx_submissions_user_id ON submissions(user_id);
-CREATE INDEX IF NOT EXISTS idx_submissions_chall_id ON submissions(chall_id);
+CREATE INDEX idx_users_team_role ON users (team_id, role) WHERE team_id IS NOT NULL;
+
+CREATE INDEX idx_challenges_visible_cat ON challenges (category, id) WHERE hidden = FALSE;
+
+CREATE INDEX idx_instances_team_id ON instances (team_id);
+CREATE INDEX idx_instances_expires_at ON instances (expires_at);
+
+CREATE INDEX idx_submissions_chall_id ON submissions (chall_id);
+CREATE INDEX idx_submissions_team_id ON submissions (team_id);
+CREATE INDEX idx_submissions_user_team ON submissions (user_id, team_id);
+
+CREATE INDEX idx_submissions_first_bloods ON submissions (chall_id, timestamp ASC, id) INCLUDE (user_id, team_id) WHERE status = 'Correct';
+CREATE INDEX idx_submissions_last_solves ON submissions (team_id, timestamp DESC) INCLUDE (user_id, chall_id, id) WHERE status = 'Correct';
+
+CREATE UNIQUE INDEX idx_unique_solve ON submissions (team_id, chall_id) WHERE status = 'Correct';

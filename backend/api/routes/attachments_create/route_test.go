@@ -119,10 +119,8 @@ func TestRoute(t *testing.T) {
 	session.Post("/login", JSON{"email": "author@test.test", "password": "authorpass"}, http.StatusOK)
 	session.Post("/categories", JSON{"name": "cat"}, -1)
 
-	chall := test_utils.TryCreateChallenge(t, "chall", "cat", "test-desc", sqlc.InstanceTypeStatic, 1, sqlc.ScoreTypeStatic)
-	if chall != nil {
-		challID = chall.ID
-	}
+	chall := test_utils.CreateChallenge(t, "chall", "cat", 1)
+	challID = chall.ID
 
 	session.Post("/attachments", nil, http.StatusBadRequest)
 	session.CheckResponse(errorf(consts.InvalidMultipartForm))
@@ -163,7 +161,7 @@ func TestRoute(t *testing.T) {
 			"authors":     []string{},
 			"category":    "cat",
 			"conn_type":   "TCP",
-			"description": "test-desc",
+			"description": "",
 			"first_blood": false,
 			"hash_domain": false,
 			"hidden":      true,
@@ -175,10 +173,10 @@ func TestRoute(t *testing.T) {
 			"points":      1,
 			"port":        0,
 			"renewable":   false,
-			"score_type":  sqlc.ScoreTypeStatic,
+			"score_type":  sqlc.ScoreTypeDynamic,
 			"solved":      false,
 			"solves":      0,
-			"sort_order":  1,
+			"sort_order":  6,
 			"tags":        []string{},
 			"timeout":     0,
 		}

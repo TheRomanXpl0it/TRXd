@@ -7,16 +7,16 @@ import (
 	"trxd/db/sqlc"
 )
 
-func GetCategory(ctx context.Context, name string) (*sqlc.Category, error) {
-	category, err := db.Sql.GetCategory(ctx, name)
+func CategoryExists(ctx context.Context, name string) (bool, error) {
+	exists, err := db.Sql.CategoryExists(ctx, name)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return nil, nil
+			return false, nil
 		}
-		return nil, err
+		return false, err
 	}
 
-	return &category, nil
+	return exists, nil
 }
 
 func UpdateChallengesCategory(ctx context.Context, oldName string, newName string) error {

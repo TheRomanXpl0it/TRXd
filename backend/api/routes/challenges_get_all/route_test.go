@@ -189,7 +189,7 @@ func TestRoute(t *testing.T) {
 			"score_type":  "Dynamic",
 			"solved":      true,
 			"solves":      2,
-			"sort_order":  3,
+			"sort_order":  4,
 			"tags": []string{
 				"tag-4",
 			},
@@ -251,7 +251,7 @@ func TestRoute(t *testing.T) {
 			"score_type":  "Dynamic",
 			"solved":      false,
 			"solves":      1,
-			"sort_order":  1,
+			"sort_order":  2,
 			"tags": []string{
 				"tag-2",
 			},
@@ -280,7 +280,7 @@ func TestRoute(t *testing.T) {
 			"score_type":  "Dynamic",
 			"solved":      true,
 			"solves":      1,
-			"sort_order":  2,
+			"sort_order":  3,
 			"tags": []string{
 				"tag-3",
 			},
@@ -309,7 +309,7 @@ func TestRoute(t *testing.T) {
 			"score_type":  "Static",
 			"solved":      false,
 			"solves":      0,
-			"sort_order":  2,
+			"sort_order":  5,
 			"tags": []string{
 				"tag-5",
 			},

@@ -127,7 +127,7 @@ var testData = []struct {
 	{
 		testBody:         JSON{"chall_id": "", "envs": "<invalid-json>"},
 		expectedStatus:   http.StatusBadRequest,
-		expectedResponse: errorf(consts.InvalidEnvs),
+		expectedResponse: errorf(consts.InvalidJSON),
 	},
 	{
 		testBody:         JSON{"chall_id": "", "max_memory": -1},
@@ -145,7 +145,7 @@ var testData = []struct {
 		expectedResponse: errorf(consts.InvalidMaxCpu),
 	},
 	{
-		testBody:         JSON{"chall_id": "", "max_cpu": "0.0"},
+		testBody:         JSON{"chall_id": "", "max_cpu": ""},
 		expectedStatus:   http.StatusBadRequest,
 		expectedResponse: errorf(consts.InvalidMaxCpu),
 	},
@@ -206,9 +206,9 @@ var testData = []struct {
 			"compose":    "",
 			"lifetime":   60,
 			"renewable":  true,
-			"envs":       `{"key": "value"}`,
+			"envs":       JSON{"key": "value"},
 			"max_memory": 512,
-			"max_cpu":    "1.0",
+			"max_cpu":    "1.000",
 		},
 		expectedStatus: http.StatusOK,
 	},
@@ -225,7 +225,7 @@ func TestRoute(t *testing.T) {
 	session.Post("/login", JSON{"email": "author@test.test", "password": "authorpass"}, http.StatusOK)
 	session.Post("/categories", JSON{"name": "cat"}, -1)
 
-	chall := test_utils.TryCreateChallenge(t, "chall", "cat", "test-desc", sqlc.InstanceTypeStatic, 1, sqlc.ScoreTypeStatic)
+	chall := test_utils.TryCreateChallenge(t, "chall", "cat", 1)
 	if chall != nil {
 		challID = chall.ID
 	}
@@ -270,7 +270,7 @@ func TestRoute(t *testing.T) {
 				"score_type":  test.testBody["score_type"],
 				"solved":      false,
 				"solves":      0,
-				"sort_order":  3,
+				"sort_order":  6,
 				"tags":        test.testBody["tags"],
 				"timeout":     0,
 			}
@@ -332,9 +332,9 @@ func TestRoute(t *testing.T) {
 		"compose":    "",
 		"lifetime":   0,
 		"renewable":  false,
-		"envs":       "",
+		"envs":       JSON{},
 		"max_memory": 0,
-		"max_cpu":    "",
+		"max_cpu":    "0",
 	}
 
 	session = test_utils.NewApiTestSession(t, app)
@@ -365,7 +365,7 @@ func TestRoute(t *testing.T) {
 		"score_type":  "Dynamic",
 		"solved":      false,
 		"solves":      0,
-		"sort_order":  3,
+		"sort_order":  6,
 		"tags":        testBody["tags"],
 		"timeout":     0,
 	}

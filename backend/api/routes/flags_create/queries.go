@@ -11,8 +11,8 @@ import (
 
 func CreateFlag(ctx context.Context, challengeID int32, flag string, regex bool) (*sqlc.Flag, error) {
 	err := db.Sql.CreateFlag(ctx, sqlc.CreateFlagParams{
-		Flag:    flag,
 		ChallID: challengeID,
+		Flag:    flag,
 		Regex:   regex,
 	})
 	if err != nil {

@@ -44,11 +44,8 @@ func TestRoute(t *testing.T) {
 	expected := JSON{
 		"teams": []JSON{
 			{
-				"badges": []JSON{
-					{
-						"description": "Completed all cat-1 challenges",
-						"name":        "cat-1",
-					},
+				"badges": []string{
+					"cat-1",
 				},
 				"country": "",
 				"id":      A.ID,
@@ -56,11 +53,8 @@ func TestRoute(t *testing.T) {
 				"score":   1498,
 			},
 			{
-				"badges": []JSON{
-					{
-						"description": "Completed all cat-2 challenges",
-						"name":        "cat-2",
-					},
+				"badges": []string{
+					"cat-2",
 				},
 				"country": "",
 				"id":      B.ID,
@@ -99,18 +93,19 @@ func TestRoute(t *testing.T) {
 			challID4 = Int32(Json(chall)["id"])
 		}
 	}
+
 	session.Post("/submissions", JSON{"chall_id": challID1, "flag": "flag{test-1}"}, http.StatusOK)
+	session.CheckResponse(JSON{"status": sqlc.SubmissionStatusCorrect, "first_blood": false})
 	session.Post("/submissions", JSON{"chall_id": challID3, "flag": "flag{test-3}"}, http.StatusOK)
+	session.CheckResponse(JSON{"status": sqlc.SubmissionStatusCorrect, "first_blood": false})
 	session.Post("/submissions", JSON{"chall_id": challID4, "flag": "flag{test-4}"}, http.StatusOK)
+	session.CheckResponse(JSON{"status": sqlc.SubmissionStatusCorrect, "first_blood": false})
 
 	expected = JSON{
 		"teams": []JSON{
 			{
-				"badges": []JSON{
-					{
-						"description": "Completed all cat-1 challenges",
-						"name":        "cat-1",
-					},
+				"badges": []string{
+					"cat-1",
 				},
 				"country": "",
 				"id":      A.ID,
@@ -118,11 +113,8 @@ func TestRoute(t *testing.T) {
 				"score":   1488,
 			},
 			{
-				"badges": []JSON{
-					{
-						"description": "Completed all cat-1 challenges",
-						"name":        "cat-1",
-					},
+				"badges": []string{
+					"cat-1",
 				},
 				"country": "",
 				"id":      C.ID,
@@ -130,11 +122,8 @@ func TestRoute(t *testing.T) {
 				"score":   1488,
 			},
 			{
-				"badges": []JSON{
-					{
-						"description": "Completed all cat-2 challenges",
-						"name":        "cat-2",
-					},
+				"badges": []string{
+					"cat-2",
 				},
 				"country": "",
 				"id":      B.ID,
@@ -148,18 +137,14 @@ func TestRoute(t *testing.T) {
 	session.CheckResponse(expected)
 
 	session.Post("/submissions", JSON{"chall_id": challID2, "flag": "flag{test-2}"}, http.StatusOK)
+	session.CheckResponse(JSON{"status": sqlc.SubmissionStatusCorrect, "first_blood": false})
+
 	expected = JSON{
 		"teams": []JSON{
 			{
-				"badges": []JSON{
-					{
-						"description": "Completed all cat-1 challenges",
-						"name":        "cat-1",
-					},
-					{
-						"description": "Completed all cat-2 challenges",
-						"name":        "cat-2",
-					},
+				"badges": []string{
+					"cat-1",
+					"cat-2",
 				},
 				"country": "",
 				"id":      C.ID,
@@ -167,11 +152,8 @@ func TestRoute(t *testing.T) {
 				"score":   1986,
 			},
 			{
-				"badges": []JSON{
-					{
-						"description": "Completed all cat-1 challenges",
-						"name":        "cat-1",
-					},
+				"badges": []string{
+					"cat-1",
 				},
 				"country": "",
 				"id":      A.ID,
@@ -179,11 +161,8 @@ func TestRoute(t *testing.T) {
 				"score":   1488,
 			},
 			{
-				"badges": []JSON{
-					{
-						"description": "Completed all cat-2 challenges",
-						"name":        "cat-2",
-					},
+				"badges": []string{
+					"cat-2",
 				},
 				"country": "",
 				"id":      B.ID,
@@ -199,18 +178,14 @@ func TestRoute(t *testing.T) {
 	session = test_utils.NewApiTestSession(t, app)
 	session.Post("/login", JSON{"email": "a@a.a", "password": "testpass"}, http.StatusOK)
 	session.Post("/submissions", JSON{"chall_id": challID2, "flag": "flag{test-2}"}, http.StatusOK)
+	session.CheckResponse(JSON{"status": sqlc.SubmissionStatusCorrect, "first_blood": false})
+
 	expected = JSON{
 		"teams": []JSON{
 			{
-				"badges": []JSON{
-					{
-						"description": "Completed all cat-1 challenges",
-						"name":        "cat-1",
-					},
-					{
-						"description": "Completed all cat-2 challenges",
-						"name":        "cat-2",
-					},
+				"badges": []string{
+					"cat-1",
+					"cat-2",
 				},
 				"country": "",
 				"id":      C.ID,
@@ -218,15 +193,9 @@ func TestRoute(t *testing.T) {
 				"score":   1980,
 			},
 			{
-				"badges": []JSON{
-					{
-						"description": "Completed all cat-1 challenges",
-						"name":        "cat-1",
-					},
-					{
-						"description": "Completed all cat-2 challenges",
-						"name":        "cat-2",
-					},
+				"badges": []string{
+					"cat-1",
+					"cat-2",
 				},
 				"country": "",
 				"id":      A.ID,
@@ -234,11 +203,8 @@ func TestRoute(t *testing.T) {
 				"score":   1980,
 			},
 			{
-				"badges": []JSON{
-					{
-						"description": "Completed all cat-2 challenges",
-						"name":        "cat-2",
-					},
+				"badges": []string{
+					"cat-2",
 				},
 				"country": "",
 				"id":      B.ID,

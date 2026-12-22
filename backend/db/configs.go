@@ -12,6 +12,7 @@ import (
 
 func CreateConfig(ctx context.Context, key string, conf consts.Config) (bool, error) {
 	val := fmt.Sprint(conf.Value)
+	sortOder := int32(consts.ConfigsSortOrder[key])
 
 	err := Sql.CreateConfig(ctx, sqlc.CreateConfigParams{
 		Key:         key,
@@ -21,6 +22,7 @@ func CreateConfig(ctx context.Context, key string, conf consts.Config) (bool, er
 		Category:    conf.Category,
 		Description: conf.Description,
 		Secret:      conf.Secret,
+		SortOrder:   sortOder,
 	})
 	if err != nil {
 		if pqErr, ok := err.(*pq.Error); ok {
