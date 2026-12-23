@@ -27,13 +27,13 @@ type Chall struct {
 	Attachments []string                      `json:"attachments"`
 	Flags       []sqlc.GetFlagsByChallengeRow `json:"flags"`
 
-	Image     string          `json:"image"`
-	Compose   string          `json:"compose"`
-	Lifetime  int32           `json:"lifetime"`
-	Renewable bool            `json:"renewable"`
-	Envs      json.RawMessage `json:"envs"`
-	MaxMemory int32           `json:"max_memory"`
-	MaxCpu    string          `json:"max_cpu"`
+	Image     string            `json:"image"`
+	Compose   string            `json:"compose"`
+	Lifetime  int32             `json:"lifetime"`
+	Renewable bool              `json:"renewable"`
+	Envs      map[string]string `json:"envs"`
+	MaxMemory int32             `json:"max_memory"`
+	MaxCpu    string            `json:"max_cpu"`
 }
 
 func GetChallAttachments(ctx context.Context, challengeID int32) ([]string, error) {
@@ -94,9 +94,13 @@ func GetChallenge(ctx context.Context, id int32) (*Chall, error) {
 		Compose:   challenge.Compose,
 		Lifetime:  challenge.Lifetime,
 		Renewable: challenge.Renewable,
-		Envs:      challenge.Envs,
 		MaxMemory: challenge.MaxMemory,
 		MaxCpu:    challenge.MaxCpu,
+	}
+
+	err = json.Unmarshal(challenge.Envs, &chall.Envs)
+	if err != nil {
+		return nil, err
 	}
 
 	chall.Attachments, err = GetChallAttachments(ctx, id)

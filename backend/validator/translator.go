@@ -25,6 +25,8 @@ func initTranslation() {
 	registerTranslation("min", consts.MinError)
 	registerTranslation("max", consts.MaxError)
 	registerTranslation("oneof", consts.OneOfError)
+	registerTranslation("unique", consts.UniqueError)
+	registerTranslation("nefield", consts.NeEqualError)
 	registerTranslation("email", consts.InvalidEmail)
 	registerTranslation("jwt", consts.InvalidJWT)
 
@@ -34,18 +36,22 @@ func initTranslation() {
 }
 
 func registerTranslation(tag string, format string) {
-	err := validate.RegisterTranslation(tag, trans, func(ut ut.Translator) error {
-		return ut.Add(tag, format, true)
-	}, func(ut ut.Translator, fe validator.FieldError) string {
-		var t string
-		field := fe.Field()
-		if field != "" {
-			t, _ = ut.T(tag, field, fe.Param())
-		} else {
-			t, _ = ut.T(tag, fe.Tag(), fe.Param())
-		}
-		return t
-	})
+	err := validate.RegisterTranslation(tag, trans,
+		func(ut ut.Translator) error {
+			return ut.Add(tag, format, true)
+		},
+		func(ut ut.Translator, fe validator.FieldError) string {
+			var t string
+			field := fe.Field()
+			if field != "" {
+				t, _ = ut.T(tag, field, fe.Param())
+			} else {
+				t, _ = ut.T(tag, fe.Tag(), fe.Param())
+			}
+			return t
+		},
+	)
+
 	if err != nil {
 		log.Error("Error Registering Translation", "tag", tag, "err", err)
 	}

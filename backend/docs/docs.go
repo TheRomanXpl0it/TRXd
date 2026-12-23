@@ -272,7 +272,7 @@ const docTemplate = `{
                         "description": "OK"
                     },
                     "400": {
-                        "description": "Possible errors: ` + "`" + `Invalid JSON format` + "`" + ` | ` + "`" + `Missing required fields` + "`" + ` | ` + "`" + `Name must not exceed 32` + "`" + ` | ` + "`" + `NewName must not exceed 32` + "`" + `",
+                        "description": "Possible errors: ` + "`" + `Invalid JSON format` + "`" + ` | ` + "`" + `Missing required fields` + "`" + ` | ` + "`" + `Name must not exceed 32` + "`" + ` | ` + "`" + `NewName must not exceed 32` + "`" + ` | ` + "`" + `Invalid category new name` + "`" + `",
                         "schema": {
                             "$ref": "#/definitions/models.Error"
                         }
@@ -340,7 +340,7 @@ const docTemplate = `{
                 "summary": "[Author+] Creates a new challenge",
                 "parameters": [
                     {
-                        "description": "all fields are required except **description**",
+                        "description": "all fields are required",
                         "name": "data",
                         "in": "body",
                         "required": true,
@@ -354,7 +354,7 @@ const docTemplate = `{
                         "description": "OK"
                     },
                     "400": {
-                        "description": "Possible errors: ` + "`" + `Invalid JSON format` + "`" + ` | ` + "`" + `Missing required fields` + "`" + ` | ` + "`" + `Name must not exceed 32` + "`" + ` | ` + "`" + `Category must not exceed 32` + "`" + ` | ` + "`" + `Description must not exceed 10240` + "`" + ` | ` + "`" + `InstanceType must be one of: Static Container Compose` + "`" + ` | ` + "`" + `MaxPoints must be at least 0` + "`" + ` | ` + "`" + `ScoreType must be one of: Static Dynamic` + "`" + `",
+                        "description": "Possible errors: ` + "`" + `Invalid JSON format` + "`" + ` | ` + "`" + `Missing required fields` + "`" + ` | ` + "`" + `Name must not exceed 32` + "`" + ` | ` + "`" + `Category must not exceed 32` + "`" + ` | ` + "`" + `MaxPoints must be at least 0` + "`" + `",
                         "schema": {
                             "$ref": "#/definitions/models.Error"
                         }
@@ -448,7 +448,7 @@ const docTemplate = `{
                         "description": "OK"
                     },
                     "400": {
-                        "description": "Possible errors: ` + "`" + `Invalid JSON format` + "`" + ` | ` + "`" + `Missing required fields` + "`" + ` | ` + "`" + `No data provided to update` + "`" + ` | ` + "`" + `ChallID must be at least 0` + "`" + ` | ` + "`" + `Name must not exceed 128` + "`" + ` | ` + "`" + `Category must not exceed 32` + "`" + ` | ` + "`" + `Description must not exceed 10240` + "`" + ` | ` + "`" + `Authors[i] must not exceed 64` + "`" + ` | ` + "`" + `Tags[i] must not exceed 32` + "`" + ` | ` + "`" + `InstanceType must be one of: Static Container Compose` + "`" + ` | ` + "`" + `MaxPoints must be at least 0` + "`" + ` | ` + "`" + `ScoreType must be one of: Static Dynamic` + "`" + ` | ` + "`" + `Port must be at least 0` + "`" + ` | ` + "`" + `Port must not exceed 65535` + "`" + ` | ` + "`" + `ConnType must be one of: TCP HTTP HTTPS` + "`" + ` | ` + "`" + `Lifetime must be at least 0` + "`" + ` | ` + "`" + `Invalid environment variables` + "`" + ` | ` + "`" + `MaxMemory must be at least 0` + "`" + ` | ` + "`" + `Invalid Max CPU, must be a positive 32-bit integer` + "`" + `",
+                        "description": "Possible errors: ` + "`" + `Invalid JSON format` + "`" + ` | ` + "`" + `Missing required fields` + "`" + ` | ` + "`" + `No data provided to update` + "`" + ` | ` + "`" + `ChallID must be at least 0` + "`" + ` | ` + "`" + `Name must not exceed 128` + "`" + ` | ` + "`" + `Category must not exceed 32` + "`" + ` | ` + "`" + `Description must not exceed 10240` + "`" + ` | ` + "`" + `Authors[i] must not exceed 64` + "`" + ` | ` + "`" + `Tags[i] must not exceed 32` + "`" + ` | ` + "`" + `InstanceType must be one of: Static Container Compose` + "`" + ` | ` + "`" + `MaxPoints must be at least 0` + "`" + ` | ` + "`" + `ScoreType must be one of: Static Dynamic` + "`" + ` | ` + "`" + `Port must be at least 0` + "`" + ` | ` + "`" + `Port must not exceed 65535` + "`" + ` | ` + "`" + `ConnType must be one of: TCP HTTP HTTPS` + "`" + ` | ` + "`" + `Lifetime must be at least 0` + "`" + ` | ` + "`" + `Invalid environment variables` + "`" + ` | ` + "`" + `MaxMemory must be at least 0` + "`" + ` | ` + "`" + `Invalid Max CPU, must be a non-negative 32-bit float` + "`" + `",
                         "schema": {
                             "$ref": "#/definitions/models.Error"
                         }
@@ -679,7 +679,7 @@ const docTemplate = `{
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/sqlc.Config"
+                                "$ref": "#/definitions/sqlc.GetConfigsRow"
                             }
                         }
                     },
@@ -1529,7 +1529,7 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "List of teams. Note: the ` + "`" + `badges` + "`" + ` field is a JSON array of objects, each containing ` + "`" + `name` + "`" + ` and ` + "`" + `description` + "`" + ` fields as strings.",
+                        "description": "List of teams. The ` + "`" + `total` + "`" + ` field indicates the total number of teams available, while the ` + "`" + `teams` + "`" + ` field contains an array of team data.",
                         "schema": {
                             "$ref": "#/definitions/teams_get_all.Response"
                         }
@@ -1617,7 +1617,7 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "Gets all team details by ID, the nullable fileds are only returned if the user is itself, if you are an admin or if the user is in user-mode (depends on the field)",
+                        "description": "Gets all team details by ID, the nullable fileds are only returned if the team is the user itself, if you are an admin or if the user is in user-mode (depends on the field)",
                         "schema": {
                             "$ref": "#/definitions/teams_get.TeamData"
                         }
@@ -2245,29 +2245,18 @@ const docTemplate = `{
             "type": "object",
             "required": [
                 "category",
-                "instance_type",
                 "max_points",
-                "name",
-                "score_type"
+                "name"
             ],
             "properties": {
                 "category": {
                     "type": "string"
-                },
-                "description": {
-                    "type": "string"
-                },
-                "instance_type": {
-                    "$ref": "#/definitions/sqlc.InstanceType"
                 },
                 "max_points": {
                     "type": "integer"
                 },
                 "name": {
                     "type": "string"
-                },
-                "score_type": {
-                    "$ref": "#/definitions/sqlc.ScoreType"
                 }
             }
         },
@@ -2316,7 +2305,10 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "envs": {
-                    "type": "string"
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
                 },
                 "flags": {
                     "type": "array",
@@ -2527,7 +2519,10 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "envs": {
-                    "type": "string"
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
                 },
                 "hash_domain": {
                     "type": "boolean"
@@ -2689,32 +2684,6 @@ const docTemplate = `{
                 }
             }
         },
-        "sqlc.Config": {
-            "type": "object",
-            "properties": {
-                "category": {
-                    "type": "string"
-                },
-                "description": {
-                    "type": "string"
-                },
-                "key": {
-                    "type": "string"
-                },
-                "name": {
-                    "type": "string"
-                },
-                "secret": {
-                    "type": "boolean"
-                },
-                "type": {
-                    "type": "string"
-                },
-                "value": {
-                    "type": "string"
-                }
-            }
-        },
         "sqlc.ConnType": {
             "type": "string",
             "enum": [
@@ -2754,17 +2723,6 @@ const docTemplate = `{
                 }
             }
         },
-        "sqlc.GetBadgesFromTeamRow": {
-            "type": "object",
-            "properties": {
-                "description": {
-                    "type": "string"
-                },
-                "name": {
-                    "type": "string"
-                }
-            }
-        },
         "sqlc.GetChallengeSolvesRow": {
             "type": "object",
             "properties": {
@@ -2775,6 +2733,32 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "timestamp": {
+                    "type": "string"
+                }
+            }
+        },
+        "sqlc.GetConfigsRow": {
+            "type": "object",
+            "properties": {
+                "category": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "key": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "secret": {
+                    "type": "boolean"
+                },
+                "type": {
+                    "type": "string"
+                },
+                "value": {
                     "type": "string"
                 }
             }
@@ -2856,9 +2840,7 @@ const docTemplate = `{
                 "category": {
                     "type": "string"
                 },
-                "first_blood": {
-                    "type": "boolean"
-                },
+                "first_blood": {},
                 "id": {
                     "type": "integer"
                 },
@@ -2901,15 +2883,11 @@ const docTemplate = `{
             "type": "string",
             "enum": [
                 "Wrong",
-                "Correct",
-                "Repeated",
-                "Invalid"
+                "Correct"
             ],
             "x-enum-varnames": [
                 "SubmissionStatusWrong",
-                "SubmissionStatusCorrect",
-                "SubmissionStatusRepeated",
-                "SubmissionStatusInvalid"
+                "SubmissionStatusCorrect"
             ]
         },
         "sqlc.UserRole": {
@@ -3046,7 +3024,7 @@ const docTemplate = `{
                 "badges": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/sqlc.GetBadgesFromTeamRow"
+                        "type": "string"
                     }
                 },
                 "country": {
@@ -3111,7 +3089,10 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "badges": {
-                    "type": "object"
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "country": {
                     "type": "string"
@@ -3197,7 +3178,10 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "badges": {
-                    "type": "object"
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "country": {
                     "type": "string"

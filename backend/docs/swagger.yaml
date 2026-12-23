@@ -47,22 +47,14 @@ definitions:
     properties:
       category:
         type: string
-      description:
-        type: string
-      instance_type:
-        $ref: '#/definitions/sqlc.InstanceType'
       max_points:
         type: integer
       name:
         type: string
-      score_type:
-        $ref: '#/definitions/sqlc.ScoreType'
     required:
     - category
-    - instance_type
     - max_points
     - name
-    - score_type
     type: object
   challenges_delete.Data:
     properties:
@@ -94,7 +86,9 @@ definitions:
       description:
         type: string
       envs:
-        type: string
+        additionalProperties:
+          type: string
+        type: object
       flags:
         items:
           $ref: '#/definitions/sqlc.GetFlagsByChallengeRow'
@@ -232,7 +226,9 @@ definitions:
       description:
         type: string
       envs:
-        type: string
+        additionalProperties:
+          type: string
+        type: object
       hash_domain:
         type: boolean
       hidden:
@@ -340,23 +336,6 @@ definitions:
       error:
         type: string
     type: object
-  sqlc.Config:
-    properties:
-      category:
-        type: string
-      description:
-        type: string
-      key:
-        type: string
-      name:
-        type: string
-      secret:
-        type: boolean
-      type:
-        type: string
-      value:
-        type: string
-    type: object
   sqlc.ConnType:
     enum:
     - TCP
@@ -384,13 +363,6 @@ definitions:
       total_users:
         type: integer
     type: object
-  sqlc.GetBadgesFromTeamRow:
-    properties:
-      description:
-        type: string
-      name:
-        type: string
-    type: object
   sqlc.GetChallengeSolvesRow:
     properties:
       id:
@@ -398,6 +370,23 @@ definitions:
       name:
         type: string
       timestamp:
+        type: string
+    type: object
+  sqlc.GetConfigsRow:
+    properties:
+      category:
+        type: string
+      description:
+        type: string
+      key:
+        type: string
+      name:
+        type: string
+      secret:
+        type: boolean
+      type:
+        type: string
+      value:
         type: string
     type: object
   sqlc.GetFlagsByChallengeRow:
@@ -450,8 +439,7 @@ definitions:
     properties:
       category:
         type: string
-      first_blood:
-        type: boolean
+      first_blood: {}
       id:
         type: integer
       name:
@@ -483,14 +471,10 @@ definitions:
     enum:
     - Wrong
     - Correct
-    - Repeated
-    - Invalid
     type: string
     x-enum-varnames:
     - SubmissionStatusWrong
     - SubmissionStatusCorrect
-    - SubmissionStatusRepeated
-    - SubmissionStatusInvalid
   sqlc.UserRole:
     enum:
     - Player
@@ -580,7 +564,7 @@ definitions:
     properties:
       badges:
         items:
-          $ref: '#/definitions/sqlc.GetBadgesFromTeamRow'
+          type: string
         type: array
       country:
         type: string
@@ -623,7 +607,9 @@ definitions:
   teams_get_all.TeamData:
     properties:
       badges:
-        type: object
+        items:
+          type: string
+        type: array
       country:
         type: string
       id:
@@ -679,7 +665,9 @@ definitions:
   teams_scoreboard.TeamData:
     properties:
       badges:
-        type: object
+        items:
+          type: string
+        type: array
       country:
         type: string
       id:
@@ -1029,7 +1017,8 @@ paths:
           description: OK
         "400":
           description: 'Possible errors: `Invalid JSON format` | `Missing required
-            fields` | `Name must not exceed 32` | `NewName must not exceed 32`'
+            fields` | `Name must not exceed 32` | `NewName must not exceed 32` | `Invalid
+            category new name`'
           schema:
             $ref: '#/definitions/models.Error'
         "404":
@@ -1162,7 +1151,7 @@ paths:
             | `Port must be at least 0` | `Port must not exceed 65535` | `ConnType
             must be one of: TCP HTTP HTTPS` | `Lifetime must be at least 0` | `Invalid
             environment variables` | `MaxMemory must be at least 0` | `Invalid Max
-            CPU, must be a positive 32-bit integer`'
+            CPU, must be a non-negative 32-bit float`'
           schema:
             $ref: '#/definitions/models.Error'
         "404":
@@ -1188,7 +1177,7 @@ paths:
         Requires **Author** privileges or higher.
         Creates a new challenge with the provided details.
       parameters:
-      - description: all fields are required except **description**
+      - description: all fields are required
         in: body
         name: data
         required: true
@@ -1202,9 +1191,7 @@ paths:
         "400":
           description: 'Possible errors: `Invalid JSON format` | `Missing required
             fields` | `Name must not exceed 32` | `Category must not exceed 32` |
-            `Description must not exceed 10240` | `InstanceType must be one of: Static
-            Container Compose` | `MaxPoints must be at least 0` | `ScoreType must
-            be one of: Static Dynamic`'
+            `MaxPoints must be at least 0`'
           schema:
             $ref: '#/definitions/models.Error'
         "404":
@@ -1369,7 +1356,7 @@ paths:
           description: List of configs with all displayable details
           schema:
             items:
-              $ref: '#/definitions/sqlc.Config'
+              $ref: '#/definitions/sqlc.GetConfigsRow'
             type: array
         "500":
           description: 'Possible errors: `Error fetching configurations`'
@@ -2020,8 +2007,9 @@ paths:
       - application/json
       responses:
         "200":
-          description: 'List of teams. Note: the `badges` field is a JSON array of
-            objects, each containing `name` and `description` fields as strings.'
+          description: List of teams. The `total` field indicates the total number
+            of teams available, while the `teams` field contains an array of team
+            data.
           schema:
             $ref: '#/definitions/teams_get_all.Response'
         "400":
@@ -2088,8 +2076,8 @@ paths:
       responses:
         "200":
           description: Gets all team details by ID, the nullable fileds are only returned
-            if the user is itself, if you are an admin or if the user is in user-mode
-            (depends on the field)
+            if the team is the user itself, if you are an admin or if the user is
+            in user-mode (depends on the field)
           schema:
             $ref: '#/definitions/teams_get.TeamData'
         "400":

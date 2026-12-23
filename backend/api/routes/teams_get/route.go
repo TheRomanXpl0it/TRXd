@@ -15,7 +15,7 @@ import (
 // @Tags teams
 // @Produce json
 // @Param id path int true "Team ID"
-// @Success 200 {object} TeamData "Gets all team details by ID, the nullable fileds are only returned if the user is itself, if you are an admin or if the user is in user-mode (depends on the field)"
+// @Success 200 {object} TeamData "Gets all team details by ID, the nullable fileds are only returned if the team is the user itself, if you are an admin or if the user is in user-mode (depends on the field)"
 // @Failure 400 {object} models.Error "Possible errors: `Invalid team ID, must be non negative` | `id must be at least 0`"
 // @Failure 404 {object} models.Error "Possible errors: `Team not found`"
 // @Failure 500 {object} models.Error "Possible errors: `Error fetching team`"

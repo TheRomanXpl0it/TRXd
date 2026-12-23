@@ -44,6 +44,11 @@ var testData = []struct {
 		expectedResponse: errorf(consts.MissingRequiredFields),
 	},
 	{
+		testBody:         JSON{"name": "test", "new_name": ""},
+		expectedStatus:   http.StatusBadRequest,
+		expectedResponse: errorf(consts.MissingRequiredFields),
+	},
+	{
 		testBody:         JSON{"name": strings.Repeat("a", consts.MaxCategoryLen+1), "new_name": "AAA"},
 		expectedStatus:   http.StatusBadRequest,
 		expectedResponse: errorf(test_utils.Format(consts.MaxError, "Name", consts.MaxCategoryLen)),
@@ -52,6 +57,11 @@ var testData = []struct {
 		testBody:         JSON{"name": "test", "new_name": strings.Repeat("a", consts.MaxCategoryLen+1)},
 		expectedStatus:   http.StatusBadRequest,
 		expectedResponse: errorf(test_utils.Format(consts.MaxError, "NewName", consts.MaxCategoryLen)),
+	},
+	{
+		testBody:         JSON{"name": "test", "new_name": "test"},
+		expectedStatus:   http.StatusBadRequest,
+		expectedResponse: errorf(test_utils.Format(consts.NeEqualError, "NewName", "Name")),
 	},
 	{
 		testBody:         JSON{"name": "test", "new_name": "AAA"},

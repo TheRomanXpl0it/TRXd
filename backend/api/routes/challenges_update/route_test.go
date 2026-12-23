@@ -75,14 +75,29 @@ var testData = []struct {
 		expectedResponse: errorf(test_utils.Format(consts.MaxError, "Authors[0]", consts.MaxAuthorNameLen)),
 	},
 	{
+		testBody:         JSON{"chall_id": "", "authors": []string{"a", "a"}},
+		expectedStatus:   http.StatusBadRequest,
+		expectedResponse: errorf(test_utils.Format(consts.UniqueError, "Authors")),
+	},
+	{
 		testBody:         JSON{"chall_id": "", "tags": []string{strings.Repeat("a", consts.MaxTagNameLen+1)}},
 		expectedStatus:   http.StatusBadRequest,
 		expectedResponse: errorf(test_utils.Format(consts.MaxError, "Tags[0]", consts.MaxTagNameLen)),
 	},
 	{
+		testBody:         JSON{"chall_id": "", "tags": []string{"a", "a"}},
+		expectedStatus:   http.StatusBadRequest,
+		expectedResponse: errorf(test_utils.Format(consts.UniqueError, "Tags")),
+	},
+	{
 		testBody:         JSON{"chall_id": "", "author_tags": []string{strings.Repeat("a", consts.MaxTagNameLen+1)}},
 		expectedStatus:   http.StatusBadRequest,
 		expectedResponse: errorf(test_utils.Format(consts.MaxError, "AuthorTags[0]", consts.MaxTagNameLen)),
+	},
+	{
+		testBody:         JSON{"chall_id": "", "author_tags": []string{"a", "a"}},
+		expectedStatus:   http.StatusBadRequest,
+		expectedResponse: errorf(test_utils.Format(consts.UniqueError, "AuthorTags")),
 	},
 	{
 		testBody:         JSON{"chall_id": "", "instance_type": "aaa"},

@@ -21,7 +21,7 @@ type Data struct {
 // @Tags challenges
 // @Accept json
 // @Produce json
-// @Param data body Data true "all fields are required except **description**"
+// @Param data body Data true "all fields are required"
 // @Success 200
 // @Failure 400 {object} models.Error "Possible errors: `Invalid JSON format` | `Missing required fields` | `Name must not exceed 32` | `Category must not exceed 32` | `MaxPoints must be at least 0`"
 // @Failure 404 {object} models.Error "Possible errors: `Category not found`"

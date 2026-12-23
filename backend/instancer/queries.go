@@ -38,18 +38,11 @@ func dbCreateInstance(ctx context.Context, teamID, challID int32,
 	})
 	if err != nil {
 		if pqErr, ok := err.(*pq.Error); ok {
-			switch pqErr.Code {
-			case consts.PGUniqueViolation:
-				if pqErr.Constraint == "instances_port_key" {
-					// TODO: maybe use a trigger instead of the pg_xact_lock for port conflict
-					return nil, instancer_errors.NewPortConflictError()
-				}
-			case "P0001":
+			if pqErr.Code == consts.PGCustomCode {
 				if pqErr.Message == "Team has reached the maximum number of instances" {
 					return nil, instancer_errors.NewMaxInstancesError()
 				}
 			}
-			return nil, nil
 		}
 		return nil, err
 	}

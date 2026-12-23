@@ -56,9 +56,6 @@ func createInstance(c *fiber.Ctx, tid int32, chall *db.Chall, role sqlc.UserRole
 			return nil, utils.Error(c, fiber.StatusInternalServerError, err.Error())
 		case *instancer_errors.RaceConditionError:
 			return nil, utils.Error(c, fiber.StatusConflict, consts.AlreadyAnActiveInstance)
-		case *instancer_errors.PortConflictError:
-			// TODO: handle this (should not be reachable)
-			return nil, utils.Error(c, fiber.StatusInternalServerError, consts.InternalServerError, err)
 		case *instancer_errors.MaxInstancesError:
 			return nil, utils.Error(c, fiber.StatusConflict, consts.MaxInstancesReached)
 		default:

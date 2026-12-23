@@ -23,6 +23,7 @@ const (
 	PGUniqueViolation              = "23505"
 	PGObjectAlreadyExists          = "42710"
 	PGDatabaseAccessedByOtherUsers = "55006"
+	PGCustomCode                   = "P0001"
 )
 
 const (
@@ -144,9 +145,11 @@ const (
 	InvalidToken            = "invalid token"
 	InvalidUserID           = "Invalid user ID, must be non negative"
 
-	MaxError   = "{0} must not exceed {1}"
-	MinError   = "{0} must be at least {1}"
-	OneOfError = "{0} must be one of: {1}"
+	MaxError     = "{0} must not exceed {1}"
+	MinError     = "{0} must be at least {1}"
+	NeEqualError = "{0} must be different from {1}"
+	OneOfError   = "{0} must be one of: {1}"
+	UniqueError  = "{0} must be unique"
 
 	AttachmentAlreadyExists    = "Attachment already exists"
 	CategoryAlreadyExists      = "Category already exists"

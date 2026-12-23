@@ -12,7 +12,7 @@ import (
 
 type Data struct {
 	Name    string `json:"name" validate:"required,category_name"`
-	NewName string `json:"new_name" validate:"required,category_name"`
+	NewName string `json:"new_name" validate:"required,category_name,nefield=Name"`
 }
 
 // @Summary [Author+] Updates a category
@@ -37,10 +37,6 @@ func Route(c *fiber.Ctx) error {
 	valid, err := validator.Struct(c, data)
 	if err != nil || !valid {
 		return err
-	}
-
-	if data.NewName == "" || data.Name == data.NewName {
-		return utils.Error(c, fiber.StatusBadRequest, consts.InvalidCategoryNewName)
 	}
 
 	exists, err := CategoryExists(c.Context(), data.Name)

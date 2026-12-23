@@ -91,7 +91,8 @@ func TestValidators(t *testing.T) {
 	varTest(t, "challenge_authors", []string{""})
 	varTest(t, "challenge_authors", []string{"a"})
 	varTest(t, "challenge_authors", []string{"a", ""})
-	varTest(t, "challenge_authors", []string{"a", "a"})
+	varTest(t, "challenge_authors", []string{"a", "a"}, test_utils.Format(consts.UniqueError, "challenge_authors"))
+	varTest(t, "challenge_authors", []string{"a", "b"})
 	varTest(t, "challenge_authors", []string{strings.Repeat("a", consts.MaxAuthorNameLen)})
 	varTest(t, "challenge_authors", []string{strings.Repeat("a", consts.MaxAuthorNameLen+1)}, test_utils.Format(consts.MaxError, "[0]", consts.MaxAuthorNameLen))
 
@@ -99,7 +100,8 @@ func TestValidators(t *testing.T) {
 	varTest(t, "challenge_tags", []string{""})
 	varTest(t, "challenge_tags", []string{"a"})
 	varTest(t, "challenge_tags", []string{"a", ""})
-	varTest(t, "challenge_tags", []string{"a", "a"})
+	varTest(t, "challenge_tags", []string{"a", "a"}, test_utils.Format(consts.UniqueError, "challenge_tags"))
+	varTest(t, "challenge_tags", []string{"a", "b"})
 	varTest(t, "challenge_tags", []string{strings.Repeat("a", consts.MaxTagNameLen)})
 	varTest(t, "challenge_tags", []string{strings.Repeat("a", consts.MaxTagNameLen+1)}, test_utils.Format(consts.MaxError, "[0]", consts.MaxTagNameLen))
 
@@ -184,12 +186,13 @@ func TestValidators(t *testing.T) {
 	varTest(t, "user_email", "", consts.InvalidEmail)
 	varTest(t, "user_email", "a", consts.InvalidEmail)
 	varTest(t, "user_email", "test@example.com")
+	varTest(t, "user_email", "t.e.s.t@example.com")
 	varTest(t, "user_email", "test+alias@example.com")
 	varTest(t, "user_email", strings.Repeat("a", consts.MaxEmailLen+1), test_utils.Format(consts.MaxError, "user_email", consts.MaxEmailLen))
 
 	varTest(t, "user_role", "", test_utils.Format(consts.OneOfError, "user_role", strings.Join(consts.RolesStr, " ")))
+	varTest(t, "user_role", "aaa", test_utils.Format(consts.OneOfError, "user_role", strings.Join(consts.RolesStr, " ")))
 	varTest(t, "user_role", sqlc.UserRolePlayer)
 	varTest(t, "user_role", sqlc.UserRoleAuthor)
 	varTest(t, "user_role", sqlc.UserRoleAdmin)
-	varTest(t, "user_role", "aaa", test_utils.Format(consts.OneOfError, "user_role", strings.Join(consts.RolesStr, " ")))
 }
