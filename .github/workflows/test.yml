@@ -91,6 +91,9 @@ jobs:
       REDIS_PORT: 6381
 
     steps:
+    - name: Checkout code
+      uses: actions/checkout@v5
+
     - name: Install dependencies
       run: |
         sudo apt-get update
@@ -112,9 +115,6 @@ jobs:
         fi
 
         sudo systemctl restart docker
-
-    - name: Checkout code
-      uses: actions/checkout@v5
 
     - name: Setup trxd-shared-internal
       run: |
