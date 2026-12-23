@@ -91,6 +91,28 @@ jobs:
       REDIS_PORT: 6381
 
     steps:
+    - name: Install dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y postgresql-client netcat-openbsd jq
+
+    - name: Configure Docker insecure registry
+      run: |
+        sudo mkdir -p /etc/docker
+
+        if [ -f /etc/docker/daemon.json ]; then
+          sudo jq '. + {"insecure-registries": ((.["insecure-registries"] // []) + ["registry.localhost"] | unique)}' \
+            /etc/docker/daemon.json | sudo tee /etc/docker/daemon.json
+        else
+          echo '{
+            "insecure-registries": [
+              "registry.localhost"
+            ]
+          }' | sudo tee /etc/docker/daemon.json
+        fi
+
+        sudo systemctl restart docker
+
     - name: Checkout code
       uses: actions/checkout@v5
 
@@ -119,12 +141,6 @@ jobs:
       uses: actions/setup-python@v6
       with:
         python-version: '3.11'
-
-    - name: Install dependencies
-      run: |
-        sudo apt update
-        sudo apt install -y netcat-openbsd
-        sudo apt install -y postgresql-client
 
     - name: Install Python dependencies
       run: |
