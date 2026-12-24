@@ -2,8 +2,8 @@ version: "2"
 sql:
   - engine: "postgresql"
     queries:
+     - "api/middlewares/*/queries.sql"
      - "api/routes/*/queries.sql"
-     - "api/middlewares/queries.sql"
      - "instancer/queries.sql"
      - "sql/queries/"
     schema:

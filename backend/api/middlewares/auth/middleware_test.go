@@ -1,4 +1,4 @@
-package middlewares_test
+package auth_test
 
 import (
 	"net/http"
@@ -7,6 +7,12 @@ import (
 	"trxd/db/sqlc"
 	"trxd/utils/test_utils"
 )
+
+type JSON map[string]any
+
+func TestMain(m *testing.M) {
+	test_utils.Main(m)
+}
 
 var testAuthMiddlewares = []struct {
 	method           string

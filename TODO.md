@@ -1,10 +1,9 @@
 # TODO
- - better scoreboard query (maybe use views)
- - sort order for configs
- - better instance port allocation/error handling
- - make som helper functions such as IsPlayer, IsAuthor, IsAdmin (for permission chechks)
- - in static.json put generic stuff instead of TRX CTF 2026
+ - add shield middlewares
+ - resolve the TODOs in the code
  - bump go & libs versions
+ - in static.json put generic stuff instead of TRX CTF 2026
+ - better scoreboard query (maybe use views)
  - tests:
    - integration tests (for generic behaviour)
    - tests for distributed functioning (already live testing & hand tested)

@@ -3,7 +3,7 @@ package users_get_all
 import (
 	"context"
 	"database/sql"
-	"trxd/api/middlewares"
+	"trxd/api/middlewares/auth"
 	"trxd/db"
 	"trxd/db/sqlc"
 )
@@ -38,7 +38,7 @@ func GetUsers(ctx context.Context, isAdmin bool, offset int32, limit int32) (int
 
 	usersData := make([]UserData, 0)
 	for _, user := range userPreviews {
-		if !isAdmin && middlewares.IsAuthor(user.Role) {
+		if !isAdmin && auth.IsAuthor(user.Role) {
 			continue
 		}
 

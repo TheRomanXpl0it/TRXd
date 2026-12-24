@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"time"
-	"trxd/api/middlewares"
+	"trxd/api/middlewares/auth"
 	"trxd/db"
 	"trxd/db/sqlc"
 )
@@ -54,7 +54,7 @@ func getMembers(ctx context.Context, teamID int32, admin bool) ([]sqlc.GetTeamMe
 
 	members := make([]sqlc.GetTeamMembersRow, 0)
 	for _, member := range allMembers {
-		if !admin && middlewares.IsAuthor(member.Role) {
+		if !admin && auth.IsAuthor(member.Role) {
 			continue
 		}
 

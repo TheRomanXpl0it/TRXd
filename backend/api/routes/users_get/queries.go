@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"time"
-	"trxd/api/middlewares"
+	"trxd/api/middlewares/auth"
 	"trxd/db"
 	"trxd/db/sqlc"
 )
@@ -57,7 +57,7 @@ func GetUser(ctx context.Context, id int32, admin bool) (*UserData, error) {
 		return nil, nil
 	}
 
-	if !admin && middlewares.IsAuthor(user.Role) {
+	if !admin && auth.IsAuthor(user.Role) {
 		return nil, nil
 	}
 

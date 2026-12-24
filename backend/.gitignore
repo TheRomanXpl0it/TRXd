@@ -1,10 +1,14 @@
+.data/
 pgdata/
 .pgdata/
 redis_data/
 .redis_data/
+./backend/attachments/
+.attachments/
+./attachments/
+.attachments/
 tmp/
-attachments/
-frontend/
+tmp.txt
 
 .env
 trxd

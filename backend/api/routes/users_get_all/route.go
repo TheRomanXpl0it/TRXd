@@ -2,7 +2,7 @@ package users_get_all
 
 import (
 	"math"
-	"trxd/api/middlewares"
+	"trxd/api/middlewares/auth"
 	"trxd/db/sqlc"
 	"trxd/utils"
 	"trxd/utils/consts"
@@ -41,7 +41,7 @@ func Route(c *fiber.Ctx) error {
 
 	allData := false
 	if role != nil {
-		allData = middlewares.IsAuthor(role.(sqlc.UserRole))
+		allData = auth.IsAuthor(role.(sqlc.UserRole))
 	}
 	totalUsers, usersData, err := GetUsers(c.Context(), allData, int32(offset), int32(limit))
 	if err != nil {

@@ -1,7 +1,7 @@
 package instances_delete
 
 import (
-	"trxd/api/middlewares"
+	"trxd/api/middlewares/auth"
 	"trxd/db"
 	"trxd/db/sqlc"
 	"trxd/instancer"
@@ -52,7 +52,7 @@ func Route(c *fiber.Ctx) error {
 	}
 
 	role := c.Locals("role").(sqlc.UserRole)
-	if chall.Hidden && !middlewares.IsAuthor(role) {
+	if chall.Hidden && !auth.IsAuthor(role) {
 		return utils.Error(c, fiber.StatusNotFound, consts.ChallengeNotFound)
 	}
 	if chall.InstanceType == sqlc.InstanceTypeStatic {

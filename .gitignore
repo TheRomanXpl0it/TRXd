@@ -33,7 +33,6 @@ pg_data/
 .pg_data/
 redis_data/
 .redis_data/
-attachments/
 .attachments/
 .data/
 tmp/

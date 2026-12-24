@@ -6,6 +6,9 @@ import (
 	"strings"
 	"time"
 	"trxd/api/middlewares"
+	"trxd/api/middlewares/attachments"
+	"trxd/api/middlewares/auth"
+	"trxd/api/middlewares/time_window"
 	"trxd/api/routes/attachments_create"
 	"trxd/api/routes/attachments_delete"
 	"trxd/api/routes/categories_create"
@@ -73,15 +76,15 @@ import (
 // @BasePath /
 
 var (
-	noAuth = middlewares.NoAuth
-	player = middlewares.Player
-	author = middlewares.Author
-	admin  = middlewares.Admin
+	noAuth = auth.NoAuth
+	player = auth.Player
+	author = auth.Author
+	admin  = auth.Admin
 
-	team = middlewares.Team
+	team = auth.Team
 
-	start = middlewares.Start
-	end   = middlewares.End
+	start = time_window.Start
+	end   = time_window.End
 )
 
 func SetupApp(ctx context.Context) *fiber.App {
@@ -95,7 +98,7 @@ func SetupApp(ctx context.Context) *fiber.App {
 
 	app.Static("/", "./frontend")
 
-	app.Use("/attachments", player, team, start, middlewares.Attachments)
+	app.Use("/attachments", player, team, start, attachments.Middleware)
 	app.Static("/attachments", "./attachments", fiber.Static{
 		Download: true,
 	})

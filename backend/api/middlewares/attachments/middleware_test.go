@@ -1,4 +1,4 @@
-package middlewares_test
+package attachments_test
 
 import (
 	"fmt"
@@ -8,6 +8,16 @@ import (
 	"trxd/utils/consts"
 	"trxd/utils/test_utils"
 )
+
+type JSON map[string]any
+
+func errorf(val any) JSON {
+	return JSON{"error": val}
+}
+
+func TestMain(m *testing.M) {
+	test_utils.Main(m)
+}
 
 func TestAttachments(t *testing.T) {
 	app := api.SetupApp(t.Context())

@@ -1,4 +1,4 @@
-package middlewares
+package time_window
 
 import (
 	"time"

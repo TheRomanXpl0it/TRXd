@@ -1,7 +1,7 @@
 package challenges_solves
 
 import (
-	"trxd/api/middlewares"
+	"trxd/api/middlewares/auth"
 	"trxd/db"
 	"trxd/db/sqlc"
 	"trxd/utils"
@@ -42,7 +42,7 @@ func Route(c *fiber.Ctx) error {
 		return utils.Error(c, fiber.StatusNotFound, consts.ChallengeNotFound)
 	}
 
-	if chall.Hidden && !middlewares.IsAuthor(role) {
+	if chall.Hidden && !auth.IsAuthor(role) {
 		return utils.Error(c, fiber.StatusNotFound, consts.ChallengeNotFound)
 	}
 

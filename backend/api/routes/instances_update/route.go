@@ -3,7 +3,7 @@ package instances_update
 import (
 	"errors"
 	"time"
-	"trxd/api/middlewares"
+	"trxd/api/middlewares/auth"
 	"trxd/db"
 	"trxd/db/sqlc"
 	"trxd/instancer"
@@ -19,7 +19,7 @@ type Data struct {
 }
 
 func canRenewInstance(c *fiber.Ctx, chall *db.Chall, role sqlc.UserRole, tid int32, challID int32) (bool, error) {
-	if chall.Hidden && !middlewares.IsAuthor(role) {
+	if chall.Hidden && !auth.IsAuthor(role) {
 		return false, utils.Error(c, fiber.StatusNotFound, consts.ChallengeNotFound)
 	}
 
