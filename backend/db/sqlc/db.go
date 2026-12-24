@@ -123,9 +123,6 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.getSubmissionsStmt, err = db.PrepareContext(ctx, getSubmissions); err != nil {
 		return nil, fmt.Errorf("error preparing query GetSubmissions: %w", err)
 	}
-	if q.getTeamByIDStmt, err = db.PrepareContext(ctx, getTeamByID); err != nil {
-		return nil, fmt.Errorf("error preparing query GetTeamByID: %w", err)
-	}
 	if q.getTeamByNameStmt, err = db.PrepareContext(ctx, getTeamByName); err != nil {
 		return nil, fmt.Errorf("error preparing query GetTeamByName: %w", err)
 	}
@@ -180,6 +177,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.getUsersStmt, err = db.PrepareContext(ctx, getUsers); err != nil {
 		return nil, fmt.Errorf("error preparing query GetUsers: %w", err)
 	}
+	if q.getVTeamByIDStmt, err = db.PrepareContext(ctx, getVTeamByID); err != nil {
+		return nil, fmt.Errorf("error preparing query GetVTeamByID: %w", err)
+	}
 	if q.getVUserByIDStmt, err = db.PrepareContext(ctx, getVUserByID); err != nil {
 		return nil, fmt.Errorf("error preparing query GetVUserByID: %w", err)
 	}
@@ -209,6 +209,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	}
 	if q.submitStmt, err = db.PrepareContext(ctx, submit); err != nil {
 		return nil, fmt.Errorf("error preparing query Submit: %w", err)
+	}
+	if q.teamExistsStmt, err = db.PrepareContext(ctx, teamExists); err != nil {
+		return nil, fmt.Errorf("error preparing query TeamExists: %w", err)
 	}
 	if q.toggleChallengesHiddenStmt, err = db.PrepareContext(ctx, toggleChallengesHidden); err != nil {
 		return nil, fmt.Errorf("error preparing query ToggleChallengesHidden: %w", err)
@@ -413,11 +416,6 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing getSubmissionsStmt: %w", cerr)
 		}
 	}
-	if q.getTeamByIDStmt != nil {
-		if cerr := q.getTeamByIDStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing getTeamByIDStmt: %w", cerr)
-		}
-	}
 	if q.getTeamByNameStmt != nil {
 		if cerr := q.getTeamByNameStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing getTeamByNameStmt: %w", cerr)
@@ -508,6 +506,11 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing getUsersStmt: %w", cerr)
 		}
 	}
+	if q.getVTeamByIDStmt != nil {
+		if cerr := q.getVTeamByIDStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing getVTeamByIDStmt: %w", cerr)
+		}
+	}
 	if q.getVUserByIDStmt != nil {
 		if cerr := q.getVUserByIDStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing getVUserByIDStmt: %w", cerr)
@@ -556,6 +559,11 @@ func (q *Queries) Close() error {
 	if q.submitStmt != nil {
 		if cerr := q.submitStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing submitStmt: %w", cerr)
+		}
+	}
+	if q.teamExistsStmt != nil {
+		if cerr := q.teamExistsStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing teamExistsStmt: %w", cerr)
 		}
 	}
 	if q.toggleChallengesHiddenStmt != nil {
@@ -685,7 +693,6 @@ type Queries struct {
 	getInstancesStmt               *sql.Stmt
 	getNextInstanceToDeleteStmt    *sql.Stmt
 	getSubmissionsStmt             *sql.Stmt
-	getTeamByIDStmt                *sql.Stmt
 	getTeamByNameStmt              *sql.Stmt
 	getTeamFromUserStmt            *sql.Stmt
 	getTeamMembersStmt             *sql.Stmt
@@ -704,6 +711,7 @@ type Queries struct {
 	getUserInfoStmt                *sql.Stmt
 	getUserSolvesStmt              *sql.Stmt
 	getUsersStmt                   *sql.Stmt
+	getVTeamByIDStmt               *sql.Stmt
 	getVUserByIDStmt               *sql.Stmt
 	registerTeamStmt               *sql.Stmt
 	registerUserStmt               *sql.Stmt
@@ -714,6 +722,7 @@ type Queries struct {
 	searchUsersByEmailStmt         *sql.Stmt
 	searchUsersByNameStmt          *sql.Stmt
 	submitStmt                     *sql.Stmt
+	teamExistsStmt                 *sql.Stmt
 	toggleChallengesHiddenStmt     *sql.Stmt
 	updateChallengeStmt            *sql.Stmt
 	updateChallengeOrderStmt       *sql.Stmt
@@ -764,7 +773,6 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		getInstancesStmt:               q.getInstancesStmt,
 		getNextInstanceToDeleteStmt:    q.getNextInstanceToDeleteStmt,
 		getSubmissionsStmt:             q.getSubmissionsStmt,
-		getTeamByIDStmt:                q.getTeamByIDStmt,
 		getTeamByNameStmt:              q.getTeamByNameStmt,
 		getTeamFromUserStmt:            q.getTeamFromUserStmt,
 		getTeamMembersStmt:             q.getTeamMembersStmt,
@@ -783,6 +791,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		getUserInfoStmt:                q.getUserInfoStmt,
 		getUserSolvesStmt:              q.getUserSolvesStmt,
 		getUsersStmt:                   q.getUsersStmt,
+		getVTeamByIDStmt:               q.getVTeamByIDStmt,
 		getVUserByIDStmt:               q.getVUserByIDStmt,
 		registerTeamStmt:               q.registerTeamStmt,
 		registerUserStmt:               q.registerUserStmt,
@@ -793,6 +802,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		searchUsersByEmailStmt:         q.searchUsersByEmailStmt,
 		searchUsersByNameStmt:          q.searchUsersByNameStmt,
 		submitStmt:                     q.submitStmt,
+		teamExistsStmt:                 q.teamExistsStmt,
 		toggleChallengesHiddenStmt:     q.toggleChallengesHiddenStmt,
 		updateChallengeStmt:            q.updateChallengeStmt,
 		updateChallengeOrderStmt:       q.updateChallengeOrderStmt,

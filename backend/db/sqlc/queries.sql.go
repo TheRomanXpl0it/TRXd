@@ -613,6 +613,28 @@ func (q *Queries) GetFlagsByChallenge(ctx context.Context, challID int32) ([]Get
 	return items, nil
 }
 
+const getHiddenAndAttachments = `-- name: GetHiddenAndAttachments :one
+SELECT
+  c.hidden,
+  COALESCE(a.attachments, ARRAY[]::TEXT[])::TEXT[] AS attachments
+FROM challenges c
+LEFT JOIN v_attachments a ON a.chall_id = c.id
+WHERE c.id = $1
+`
+
+type GetHiddenAndAttachmentsRow struct {
+	Hidden      bool     `json:"hidden"`
+	Attachments []string `json:"attachments"`
+}
+
+// Checks if a challenge is hidden and retrieves its attachments
+func (q *Queries) GetHiddenAndAttachments(ctx context.Context, id int32) (GetHiddenAndAttachmentsRow, error) {
+	row := q.queryRow(ctx, q.getHiddenAndAttachmentsStmt, getHiddenAndAttachments, id)
+	var i GetHiddenAndAttachmentsRow
+	err := row.Scan(&i.Hidden, pq.Array(&i.Attachments))
+	return i, err
+}
+
 const getInstance = `-- name: GetInstance :one
 SELECT chall_id, team_id, expires_at, host, port, docker_id FROM instances WHERE chall_id = $1 AND team_id = $2
 `
@@ -808,6 +830,45 @@ func (q *Queries) GetSubmissions(ctx context.Context, arg GetSubmissionsParams) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const getTeamByName = `-- name: GetTeamByName :one
+SELECT id, name, password_hash, password_salt, country FROM teams WHERE name = $1
+`
+
+// Retrieve a team by its name
+func (q *Queries) GetTeamByName(ctx context.Context, name string) (Team, error) {
+	row := q.queryRow(ctx, q.getTeamByNameStmt, getTeamByName, name)
+	var i Team
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.PasswordHash,
+		&i.PasswordSalt,
+		&i.Country,
+	)
+	return i, err
+}
+
+const getTeamFromUser = `-- name: GetTeamFromUser :one
+SELECT t.id, t.name, t.password_hash, t.password_salt, t.country
+  FROM teams t
+  JOIN users u ON u.team_id = t.id
+  WHERE u.id = $1
+`
+
+// Retrieve the team associated with a user
+func (q *Queries) GetTeamFromUser(ctx context.Context, id int32) (Team, error) {
+	row := q.queryRow(ctx, q.getTeamFromUserStmt, getTeamFromUser, id)
+	var i Team
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.PasswordHash,
+		&i.PasswordSalt,
+		&i.Country,
+	)
+	return i, err
 }
 
 const getTeamMembers = `-- name: GetTeamMembers :many
@@ -1358,6 +1419,26 @@ func (q *Queries) GetUsers(ctx context.Context, arg GetUsersParams) ([]GetUsersR
 	return items, nil
 }
 
+const getVTeamByID = `-- name: GetVTeamByID :one
+SELECT id, name, password_hash, password_salt, country, score, solves FROM v_teams WHERE id = $1
+`
+
+// Retrieve a team by its ID
+func (q *Queries) GetVTeamByID(ctx context.Context, id int32) (VTeam, error) {
+	row := q.queryRow(ctx, q.getVTeamByIDStmt, getVTeamByID, id)
+	var i VTeam
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.PasswordHash,
+		&i.PasswordSalt,
+		&i.Country,
+		&i.Score,
+		&i.Solves,
+	)
+	return i, err
+}
+
 const getVUserByID = `-- name: GetVUserByID :one
 SELECT id, name, email, password_hash, password_salt, created_at, role, team_id, country, score, solves FROM v_users WHERE id = $1
 `
@@ -1712,6 +1793,18 @@ func (q *Queries) Submit(ctx context.Context, arg SubmitParams) (bool, error) {
 	var first_blood bool
 	err := row.Scan(&first_blood)
 	return first_blood, err
+}
+
+const teamExists = `-- name: TeamExists :one
+SELECT EXISTS(SELECT 1 FROM teams WHERE id = $1)
+`
+
+// Check if a team exists by its ID
+func (q *Queries) TeamExists(ctx context.Context, id int32) (bool, error) {
+	row := q.queryRow(ctx, q.teamExistsStmt, teamExists, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const toggleChallengesHidden = `-- name: ToggleChallengesHidden :exec

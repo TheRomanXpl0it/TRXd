@@ -3,7 +3,6 @@ package middlewares
 import (
 	"strconv"
 	"strings"
-	"trxd/db"
 	"trxd/db/sqlc"
 	"trxd/utils"
 	"trxd/utils/consts"
@@ -34,7 +33,7 @@ func Attachments(c *fiber.Ctx) error {
 	completePath := "/" + path[3] + "/" + path[4]
 	role := c.Locals("role").(sqlc.UserRole)
 
-	res, err := db.GetHiddenAndAttachments(c.Context(), int32(challID))
+	res, err := GetHiddenAndAttachments(c.Context(), int32(challID))
 	if err != nil {
 		return utils.Error(c, fiber.StatusInternalServerError, consts.InternalServerError, err)
 	}

@@ -24,17 +24,17 @@ import (
 func Route(c *fiber.Ctx) error {
 	role := c.Locals("role").(sqlc.UserRole)
 
-	challengeIDInt, err := c.ParamsInt("id")
+	challIDInt, err := c.ParamsInt("id")
 	if err != nil {
 		return utils.Error(c, fiber.StatusBadRequest, consts.InvalidChallengeID)
 	}
-	challengeID := int32(challengeIDInt)
-	valid, err := validator.Var(c, challengeID, "id")
+	challID := int32(challIDInt)
+	valid, err := validator.Var(c, challID, "id")
 	if err != nil || !valid {
 		return err
 	}
 
-	chall, err := db.GetChallengeByID(c.Context(), challengeID)
+	chall, err := db.GetChallengeByID(c.Context(), challID)
 	if err != nil {
 		return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorFetchingChallenge, err)
 	}
@@ -46,7 +46,7 @@ func Route(c *fiber.Ctx) error {
 		return utils.Error(c, fiber.StatusNotFound, consts.ChallengeNotFound)
 	}
 
-	challenge, err := GetChallengeSolves(c.Context(), challengeID)
+	challenge, err := GetChallengeSolves(c.Context(), challID)
 	if err != nil {
 		return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorFetchingChallenge, err)
 	}

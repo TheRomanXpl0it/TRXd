@@ -1,7 +1,7 @@
 package teams_join
 
 import (
-	"trxd/db"
+	"trxd/api/routes/teams_register"
 	"trxd/utils"
 	"trxd/utils/consts"
 	"trxd/validator"
@@ -43,7 +43,7 @@ func Route(c *fiber.Ctx) error {
 
 	uid := c.Locals("uid").(int32)
 
-	team, err := db.GetTeamFromUser(c.Context(), uid)
+	team, err := teams_register.GetTeamFromUser(c.Context(), uid)
 	if err != nil {
 		return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorFetchingTeam, err)
 	}

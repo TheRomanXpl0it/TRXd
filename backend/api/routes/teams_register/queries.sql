@@ -1,3 +1,10 @@
+-- name: GetTeamFromUser :one
+-- Retrieve the team associated with a user
+SELECT t.*
+  FROM teams t
+  JOIN users u ON u.team_id = t.id
+  WHERE u.id = $1;
+
 -- name: RegisterTeam :exec
 -- Insert a new team and add the founder user to the team
 WITH locked_user AS (

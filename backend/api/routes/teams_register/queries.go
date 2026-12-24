@@ -12,6 +12,18 @@ import (
 	"github.com/lib/pq"
 )
 
+func GetTeamFromUser(ctx context.Context, userID int32) (*sqlc.Team, error) {
+	team, err := db.Sql.GetTeamFromUser(ctx, userID)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, nil
+		}
+		return nil, err
+	}
+
+	return &team, nil
+}
+
 func RegisterTeam(ctx context.Context, tx *sql.Tx, name string, password string, userID int32) (*sqlc.Team, error) {
 	hash, salt, err := crypto_utils.Hash(password)
 	if err != nil {

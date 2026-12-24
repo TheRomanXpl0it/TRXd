@@ -2,6 +2,7 @@ package teams_join_get
 
 import (
 	"trxd/api/routes/teams_join"
+	"trxd/api/routes/teams_register"
 	"trxd/db"
 	"trxd/utils"
 	"trxd/utils/consts"
@@ -13,7 +14,7 @@ import (
 func joinTeam(c *fiber.Ctx, tid int32) error {
 	uid := c.Locals("uid").(int32)
 
-	team, err := db.GetTeamFromUser(c.Context(), uid)
+	team, err := teams_register.GetTeamFromUser(c.Context(), uid)
 	if err != nil {
 		return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorFetchingTeam, err)
 	}
@@ -21,11 +22,11 @@ func joinTeam(c *fiber.Ctx, tid int32) error {
 		return utils.Error(c, fiber.StatusConflict, consts.AlreadyInTeam)
 	}
 
-	vteam, err := db.GetTeamByID(c.Context(), tid)
+	exists, err := db.Sql.TeamExists(c.Context(), tid)
 	if err != nil {
 		return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorFetchingTeam, err)
 	}
-	if vteam == nil {
+	if !exists {
 		return utils.Error(c, fiber.StatusNotFound, consts.TeamNotFound)
 	}
 

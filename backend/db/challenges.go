@@ -33,18 +33,6 @@ func GetChallengeByID(ctx context.Context, challengeID int32) (*Chall, error) {
 	return &challenge, nil
 }
 
-func GetHiddenAndAttachments(ctx context.Context, challengeID int32) (*sqlc.GetHiddenAndAttachmentsRow, error) {
-	res, err := Sql.GetHiddenAndAttachments(ctx, challengeID)
-	if err != nil {
-		if err == sql.ErrNoRows {
-			return nil, nil
-		}
-		return nil, err
-	}
-
-	return &res, nil
-}
-
 func GetTotalCategoryChallenges(ctx context.Context) ([]sqlc.GetTotalCategoryChallengesRow, error) {
 	start, err := GetConfig(ctx, "start-time")
 	if err != nil {

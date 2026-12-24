@@ -16,6 +16,18 @@ type TeamData struct {
 	Badges  []string `json:"badges"`
 }
 
+func GetTotalTeams(ctx context.Context) (int64, error) {
+	total, err := db.Sql.GetTotalTeams(ctx)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return 0, nil
+		}
+		return 0, err
+	}
+
+	return total, nil
+}
+
 func GetTeams(ctx context.Context, offset int32, limit int32) (int64, []TeamData, error) {
 	modeStr, err := db.GetConfig(ctx, "user-mode")
 	if err != nil {
@@ -23,7 +35,7 @@ func GetTeams(ctx context.Context, offset int32, limit int32) (int64, []TeamData
 	}
 	userMode := modeStr == "true"
 
-	total, err := db.GetTotalTeams(ctx)
+	total, err := GetTotalTeams(ctx)
 	if err != nil {
 		return 0, nil, err
 	}

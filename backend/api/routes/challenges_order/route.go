@@ -37,11 +37,11 @@ func Route(c *fiber.Ctx) error {
 		return err
 	}
 
-	chall, err := db.GetChallengeByID(c.Context(), *data.ChallID)
+	exists, err := db.ChallengeExists(c.Context(), *data.ChallID)
 	if err != nil {
 		return utils.Error(c, fiber.StatusInternalServerError, consts.InternalServerError, err)
 	}
-	if chall == nil {
+	if !exists {
 		return utils.Error(c, fiber.StatusNotFound, consts.ChallengeNotFound)
 	}
 

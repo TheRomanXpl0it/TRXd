@@ -8,8 +8,20 @@ import (
 	"trxd/utils/crypto_utils"
 )
 
+func GetTeamByName(ctx context.Context, name string) (*sqlc.Team, error) {
+	team, err := db.Sql.GetTeamByName(ctx, name)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, nil
+		}
+		return nil, err
+	}
+
+	return &team, nil
+}
+
 func authTeam(ctx context.Context, name, password string) (*sqlc.Team, error) {
-	team, err := db.GetTeamByName(ctx, name)
+	team, err := GetTeamByName(ctx, name)
 	if err != nil {
 		return nil, err
 	}

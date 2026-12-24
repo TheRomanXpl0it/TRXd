@@ -34,6 +34,18 @@ type TeamData struct {
 	Badges                  []string                             `json:"badges"`
 }
 
+func GetVTeamByID(ctx context.Context, teamID int32) (*sqlc.VTeam, error) {
+	team, err := db.Sql.GetVTeamByID(ctx, teamID)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, nil
+		}
+		return nil, err
+	}
+
+	return &team, nil
+}
+
 func getMembers(ctx context.Context, teamID int32, admin bool) ([]sqlc.GetTeamMembersRow, error) {
 	allMembers, err := db.Sql.GetTeamMembers(ctx, sql.NullInt32{Int32: teamID, Valid: true})
 	if err != nil {
@@ -105,7 +117,7 @@ func GetTeam(ctx context.Context, teamID int32, admin bool) (*TeamData, error) {
 	}
 	userMode := modeStr == "true"
 
-	team, err := db.GetTeamByID(ctx, teamID)
+	team, err := GetVTeamByID(ctx, teamID)
 	if err != nil {
 		return nil, err
 	}

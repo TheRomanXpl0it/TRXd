@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"trxd/api/routes/teams_register"
 	"trxd/db"
 
 	"trxd/utils/log"
@@ -41,7 +42,7 @@ func BroadcastWebhook(url string, body any) error {
 	return nil
 }
 
-func BroadcastFirstBlood(ctx context.Context, challenge *db.Chall, uid int32) {
+func BroadcastFirstBlood(ctx context.Context, challName string, uid int32) {
 	conf, err := db.GetConfig(ctx, "discord-webhook")
 	if err != nil {
 		log.Error("Failed to fetch webhook url:", "err", err)
@@ -51,13 +52,13 @@ func BroadcastFirstBlood(ctx context.Context, challenge *db.Chall, uid int32) {
 		return
 	}
 
-	team, err := db.GetTeamFromUser(ctx, uid)
+	team, err := teams_register.GetTeamFromUser(ctx, uid)
 	if err != nil {
 		log.Error("Failed to fetch user's team:", "err", err)
 		return
 	}
 
-	challengeName := strings.ReplaceAll(challenge.Name, "`", "'")
+	challengeName := strings.ReplaceAll(challName, "`", "'")
 	teamName := strings.ReplaceAll(team.Name, "`", "'")
 	msg := fmt.Sprintf("First blood for `%s` goes to `%s`! 🩸", challengeName, teamName)
 	body := map[string]string{"content": msg}

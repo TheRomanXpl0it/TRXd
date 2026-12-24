@@ -44,7 +44,7 @@ func Route(c *fiber.Ctx) error {
 
 	uid := c.Locals("uid").(int32)
 
-	team, err := db.GetTeamFromUser(c.Context(), uid)
+	team, err := GetTeamFromUser(c.Context(), uid)
 	if err != nil {
 		return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorFetchingTeam, err)
 	}

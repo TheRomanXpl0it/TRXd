@@ -111,30 +111,7 @@ func (q *Queries) GetChallengeByID(ctx context.Context, id int32) (GetChallengeB
 	return i, err
 }
 
-const getHiddenAndAttachments = `-- name: GetHiddenAndAttachments :one
-SELECT
-  c.hidden,
-  COALESCE(a.attachments, ARRAY[]::TEXT[])::TEXT[] AS attachments
-FROM challenges c
-LEFT JOIN v_attachments a ON a.chall_id = c.id
-WHERE c.id = $1
-`
-
-type GetHiddenAndAttachmentsRow struct {
-	Hidden      bool     `json:"hidden"`
-	Attachments []string `json:"attachments"`
-}
-
-// Checks if a challenge is hidden and retrieves its attachments
-func (q *Queries) GetHiddenAndAttachments(ctx context.Context, id int32) (GetHiddenAndAttachmentsRow, error) {
-	row := q.queryRow(ctx, q.getHiddenAndAttachmentsStmt, getHiddenAndAttachments, id)
-	var i GetHiddenAndAttachmentsRow
-	err := row.Scan(&i.Hidden, pq.Array(&i.Attachments))
-	return i, err
-}
-
 const getTotalCategoryChallenges = `-- name: GetTotalCategoryChallenges :many
-
 SELECT category, COUNT(*)
 FROM challenges
 WHERE hidden = FALSE
@@ -147,7 +124,6 @@ type GetTotalCategoryChallengesRow struct {
 	Count    int64  `json:"count"`
 }
 
-// TODO: move this one to the middlewares
 // Retrieve the total number of challenges for each category
 func (q *Queries) GetTotalCategoryChallenges(ctx context.Context) ([]GetTotalCategoryChallengesRow, error) {
 	rows, err := q.query(ctx, q.getTotalCategoryChallengesStmt, getTotalCategoryChallenges)

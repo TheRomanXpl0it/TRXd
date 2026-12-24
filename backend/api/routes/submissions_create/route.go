@@ -77,7 +77,7 @@ func Route(c *fiber.Ctx) error {
 	}
 
 	if res.FirstBlood && role == sqlc.UserRolePlayer {
-		go discord.BroadcastFirstBlood(c.Context(), challenge, uid)
+		go discord.BroadcastFirstBlood(c.Context(), challenge.Name, uid)
 	}
 
 	return c.Status(fiber.StatusOK).JSON(Response{

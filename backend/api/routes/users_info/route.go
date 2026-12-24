@@ -2,6 +2,7 @@ package users_info
 
 import (
 	"errors"
+	"strings"
 	"trxd/db"
 	"trxd/utils"
 	"trxd/utils/consts"
@@ -72,7 +73,7 @@ func Route(c *fiber.Ctx) error {
 		return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorFetchingUser, err)
 	}
 	if user == nil {
-		return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorFetchingUser, errors.New(consts.UserNotFound))
+		return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorFetchingUser, errors.New(strings.ToLower(consts.UserNotFound)))
 	}
 
 	info.ID = uid

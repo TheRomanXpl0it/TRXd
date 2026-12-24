@@ -10,6 +10,7 @@ import (
 	"testing"
 	"trxd/api/routes/challenges_create"
 	"trxd/api/routes/challenges_update"
+	"trxd/api/routes/teams_join"
 	"trxd/api/routes/teams_register"
 	"trxd/api/routes/users_register"
 	"trxd/db"
@@ -198,7 +199,7 @@ func UnveilChallenge(t *testing.T, id int32) {
 }
 
 func GetTeamByName(t *testing.T, name string) *sqlc.Team {
-	team, err := db.GetTeamByName(t.Context(), name)
+	team, err := teams_join.GetTeamByName(t.Context(), name)
 	if err != nil {
 		Fatalf(t, "Failed to get team %s: %v", name, err)
 	}
