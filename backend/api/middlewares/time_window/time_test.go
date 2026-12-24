@@ -29,9 +29,10 @@ func TestTimeMiddlewares(t *testing.T) {
 
 	admin := test_utils.NewApiTestSession(t, app)
 	admin.Post("/login", JSON{"email": "admin@admin.com", "password": "testpass"}, http.StatusOK)
+	admin.Post("/teams/register", JSON{"name": "team-admin", "password": "testpass"}, http.StatusOK)
 	player := test_utils.NewApiTestSession(t, app)
 	player.Post("/login", JSON{"email": "player@player.com", "password": "testpass"}, http.StatusOK)
-	player.Post("/teams/register", JSON{"name": "team-player", "password": "teampass"}, http.StatusOK)
+	player.Post("/teams/register", JSON{"name": "team-player", "password": "testpass"}, http.StatusOK)
 	player.CheckResponse(nil)
 
 	admin.Get("/categories", nil, http.StatusOK)

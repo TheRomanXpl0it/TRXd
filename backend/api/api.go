@@ -81,7 +81,8 @@ var (
 	author = auth.Author
 	admin  = auth.Admin
 
-	team = auth.Team
+	team       = auth.Team
+	teamStrict = auth.TeamStrict
 
 	start = time_window.Start
 	end   = time_window.End
@@ -220,12 +221,12 @@ func SetupApi(ctx context.Context, app *fiber.App) {
 	api.Get("/challenges/:id", author, challenges_get.Route)
 	api.Get("/challenges/:id/solves", player, team, start, challenges_solves.Route)
 
-	api.Post("/instances", player, team, start, instances_create.Route)
+	api.Post("/instances", player, teamStrict, start, instances_create.Route)
 	api.Patch("/instances", player, team, start, instances_update.Route)
 	api.Delete("/instances", player, team, start, instances_delete.Route)
 	api.Get("/instances", author, instances_get.Route)
 
-	api.Post("/submissions", player, team, start, end, submissions_create.Route)
+	api.Post("/submissions", player, teamStrict, start, end, submissions_create.Route)
 	api.Get("/submissions", author, submissions_get.Route)
 	api.Delete("/submissions", admin, submissions_delete.Route)
 

@@ -91,12 +91,6 @@ func createInstance(c *fiber.Ctx, tid int32, chall *db.Chall, role sqlc.UserRole
 // @Failure 500 {object} models.Error "Possible errors: `Error fetching challenge` | `Error fetching instance` | `Error creating instance` | `Error creating instance: {error message}` | `invalid instance: {error message}`"
 // @Router /api/instances [post]
 func Route(c *fiber.Ctx) error {
-	role := c.Locals("role").(sqlc.UserRole)
-	tid := c.Locals("tid").(int32)
-	if tid == -1 {
-		return utils.Error(c, fiber.StatusForbidden, consts.TeamNotFound)
-	}
-
 	var data Data
 	if err := c.BodyParser(&data); err != nil {
 		return utils.Error(c, fiber.StatusBadRequest, consts.InvalidJSON)
@@ -115,6 +109,7 @@ func Route(c *fiber.Ctx) error {
 		return utils.Error(c, fiber.StatusNotFound, consts.ChallengeNotFound)
 	}
 
+	role := c.Locals("role").(sqlc.UserRole)
 	if chall.Hidden && !auth.IsAuthor(role) {
 		return utils.Error(c, fiber.StatusNotFound, consts.ChallengeNotFound)
 	}
@@ -122,6 +117,7 @@ func Route(c *fiber.Ctx) error {
 		return utils.Error(c, fiber.StatusBadRequest, consts.ChallengeNotInstanciable)
 	}
 
+	tid := c.Locals("tid").(int32)
 	instance, err := instancer.GetInstance(c.Context(), *data.ChallID, tid)
 	if err != nil {
 		return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorFetchingInstance, err)

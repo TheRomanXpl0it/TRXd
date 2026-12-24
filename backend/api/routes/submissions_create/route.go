@@ -47,11 +47,6 @@ func Route(c *fiber.Ctx) error {
 		return err
 	}
 
-	tid := c.Locals("tid").(int32)
-	if tid == -1 { // TODO: make a "strict" mode for the "team" middleware
-		return utils.Error(c, fiber.StatusForbidden, consts.Forbidden)
-	}
-
 	challenge, err := db.GetChallengeByID(c.Context(), *data.ChallID)
 	if err != nil {
 		return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorFetchingChallenge, err)
@@ -66,6 +61,7 @@ func Route(c *fiber.Ctx) error {
 		return utils.Error(c, fiber.StatusNotFound, consts.ChallengeNotFound)
 	}
 
+	tid := c.Locals("tid").(int32)
 	data.Flag = strings.TrimSpace(data.Flag)
 	res, err := SubmitFlag(c.Context(), *data.ChallID, tid, uid, data.Flag)
 	if err != nil {

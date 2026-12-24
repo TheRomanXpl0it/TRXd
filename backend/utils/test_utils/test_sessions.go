@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"trxd/utils"
 
@@ -68,7 +69,8 @@ func (s *apiTestSession) SendRequest(req *http.Request, expectedStatus int) *htt
 	}
 
 	if expectedStatus != -1 && resp.StatusCode != expectedStatus {
-		s.t.Errorf("%s %s: Expected status %d, got %d", req.Method, req.URL.Path, expectedStatus, resp.StatusCode)
+		_, file, line, _ := runtime.Caller(3)
+		s.t.Errorf("%s:%d: %s %s: Expected status %d, got %d", file, line, req.Method, req.URL.Path, expectedStatus, resp.StatusCode)
 	}
 
 	s.updateCookies(resp.Cookies())

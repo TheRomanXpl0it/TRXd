@@ -13,8 +13,8 @@ import (
 )
 
 type Data struct {
-	TeamID  *int32 `json:"team_id" validate:"omitnil,id"`
 	ChallID *int32 `json:"chall_id" validate:"required,id"`
+	TeamID  *int32 `json:"team_id" validate:"omitnil,id"`
 }
 
 // @Summary [Player+] Deletes an instance of a challenge
@@ -60,7 +60,7 @@ func Route(c *fiber.Ctx) error {
 	}
 
 	var tid int32
-	if role == sqlc.UserRoleAdmin && data.TeamID != nil {
+	if auth.IsAdmin(role) && data.TeamID != nil {
 		tid = *data.TeamID
 	} else {
 		tid = c.Locals("tid").(int32)

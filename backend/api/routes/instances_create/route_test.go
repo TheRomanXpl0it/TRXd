@@ -47,10 +47,13 @@ func TestRoute(t *testing.T) {
 
 	session := test_utils.NewApiTestSession(t, app)
 	session.Post("/login", JSON{"email": "author@test.test", "password": "authorpass"}, http.StatusOK)
-	session.Post("/teams/register", JSON{"name": "author-team", "password": "authorpass"}, http.StatusOK)
+	session.Post("/instances", nil, http.StatusForbidden)
+	session.CheckResponse(errorf(consts.Forbidden))
 
-	session = test_utils.NewApiTestSession(t, app)
-	session.Post("/login", JSON{"email": "author@test.test", "password": "authorpass"}, http.StatusOK)
+	session.Post("/teams/register", JSON{"name": "author-team", "password": "authorpass"}, http.StatusOK)
+	session.Post("/instances", nil, http.StatusBadRequest)
+	session.CheckResponse(errorf(consts.InvalidJSON))
+
 	session.Get("/challenges", nil, http.StatusOK)
 	body := session.Body()
 
@@ -73,6 +76,7 @@ func TestRoute(t *testing.T) {
 	session = test_utils.NewApiTestSession(t, app)
 	session.Post("/login", JSON{"email": "test@test.test", "password": "testpass"}, http.StatusOK)
 	session.Post("/instances", nil, http.StatusForbidden)
+	session.CheckResponse(errorf(consts.Forbidden))
 
 	session.Post("/teams/register", JSON{"name": "test-team", "password": "testpass"}, http.StatusOK)
 	session.Post("/instances", nil, http.StatusBadRequest)

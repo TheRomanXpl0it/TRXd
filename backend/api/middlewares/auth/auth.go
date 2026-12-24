@@ -83,3 +83,13 @@ func Team(c *fiber.Ctx) error {
 
 	return c.Next()
 }
+
+func TeamStrict(c *fiber.Ctx) error {
+	tid := c.Locals("tid")
+
+	if tid == nil || tid.(int32) == -1 {
+		return utils.Error(c, fiber.StatusForbidden, consts.Forbidden)
+	}
+
+	return c.Next()
+}

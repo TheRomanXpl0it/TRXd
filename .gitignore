@@ -27,15 +27,22 @@ dist-ssr
 # Data
 .secrets
 .env
+.data/
 pgdata/
 .pgdata/
 pg_data/
 .pg_data/
 redis_data/
 .redis_data/
+/backend/attachments/
 .attachments/
-.data/
 tmp/
+tmp.txt
+trxd
+DEV
+_DEV
+DEBUG
+_DEBUG
 
 # Other files
 .serena/
