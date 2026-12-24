@@ -1153,6 +1153,27 @@ func (q *Queries) GetTotalUsers(ctx context.Context, isAdmin bool) (int64, error
 	return count, err
 }
 
+const getUserAuthInfo = `-- name: GetUserAuthInfo :one
+SELECT
+  role,
+  team_id
+FROM users
+WHERE id = $1
+`
+
+type GetUserAuthInfoRow struct {
+	Role   UserRole      `json:"role"`
+	TeamID sql.NullInt32 `json:"team_id"`
+}
+
+// Retrieve a user's role and team ID by their ID
+func (q *Queries) GetUserAuthInfo(ctx context.Context, id int32) (GetUserAuthInfoRow, error) {
+	row := q.queryRow(ctx, q.getUserAuthInfoStmt, getUserAuthInfo, id)
+	var i GetUserAuthInfoRow
+	err := row.Scan(&i.Role, &i.TeamID)
+	return i, err
+}
+
 const getUserByEmail = `-- name: GetUserByEmail :one
 SELECT id, name, email, password_hash, password_salt, created_at, role, team_id, country FROM users WHERE email = $1
 `
@@ -1195,6 +1216,36 @@ func (q *Queries) GetUserByTeamID(ctx context.Context, teamID sql.NullInt32) (Ge
 		&i.Email,
 		&i.Role,
 		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getUserInfo = `-- name: GetUserInfo :one
+SELECT
+  name,
+  role,
+  team_id,
+  country
+FROM users
+WHERE id = $1
+`
+
+type GetUserInfoRow struct {
+	Name    string         `json:"name"`
+	Role    UserRole       `json:"role"`
+	TeamID  sql.NullInt32  `json:"team_id"`
+	Country sql.NullString `json:"country"`
+}
+
+// Retrieve a user's used info by their ID
+func (q *Queries) GetUserInfo(ctx context.Context, id int32) (GetUserInfoRow, error) {
+	row := q.queryRow(ctx, q.getUserInfoStmt, getUserInfo, id)
+	var i GetUserInfoRow
+	err := row.Scan(
+		&i.Name,
+		&i.Role,
+		&i.TeamID,
+		&i.Country,
 	)
 	return i, err
 }
@@ -1305,6 +1356,30 @@ func (q *Queries) GetUsers(ctx context.Context, arg GetUsersParams) ([]GetUsersR
 		return nil, err
 	}
 	return items, nil
+}
+
+const getVUserByID = `-- name: GetVUserByID :one
+SELECT id, name, email, password_hash, password_salt, created_at, role, team_id, country, score, solves FROM v_users WHERE id = $1
+`
+
+// Retrieve a user by their ID
+func (q *Queries) GetVUserByID(ctx context.Context, id int32) (VUser, error) {
+	row := q.queryRow(ctx, q.getVUserByIDStmt, getVUserByID, id)
+	var i VUser
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Email,
+		&i.PasswordHash,
+		&i.PasswordSalt,
+		&i.CreatedAt,
+		&i.Role,
+		&i.TeamID,
+		&i.Country,
+		&i.Score,
+		&i.Solves,
+	)
+	return i, err
 }
 
 const registerTeam = `-- name: RegisterTeam :exec

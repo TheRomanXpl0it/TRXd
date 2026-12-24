@@ -162,23 +162,26 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.getTotalUsersStmt, err = db.PrepareContext(ctx, getTotalUsers); err != nil {
 		return nil, fmt.Errorf("error preparing query GetTotalUsers: %w", err)
 	}
+	if q.getUserAuthInfoStmt, err = db.PrepareContext(ctx, getUserAuthInfo); err != nil {
+		return nil, fmt.Errorf("error preparing query GetUserAuthInfo: %w", err)
+	}
 	if q.getUserByEmailStmt, err = db.PrepareContext(ctx, getUserByEmail); err != nil {
 		return nil, fmt.Errorf("error preparing query GetUserByEmail: %w", err)
 	}
-	if q.getUserByIDStmt, err = db.PrepareContext(ctx, getUserByID); err != nil {
-		return nil, fmt.Errorf("error preparing query GetUserByID: %w", err)
-	}
-	if q.getUserByNameStmt, err = db.PrepareContext(ctx, getUserByName); err != nil {
-		return nil, fmt.Errorf("error preparing query GetUserByName: %w", err)
-	}
 	if q.getUserByTeamIDStmt, err = db.PrepareContext(ctx, getUserByTeamID); err != nil {
 		return nil, fmt.Errorf("error preparing query GetUserByTeamID: %w", err)
+	}
+	if q.getUserInfoStmt, err = db.PrepareContext(ctx, getUserInfo); err != nil {
+		return nil, fmt.Errorf("error preparing query GetUserInfo: %w", err)
 	}
 	if q.getUserSolvesStmt, err = db.PrepareContext(ctx, getUserSolves); err != nil {
 		return nil, fmt.Errorf("error preparing query GetUserSolves: %w", err)
 	}
 	if q.getUsersStmt, err = db.PrepareContext(ctx, getUsers); err != nil {
 		return nil, fmt.Errorf("error preparing query GetUsers: %w", err)
+	}
+	if q.getVUserByIDStmt, err = db.PrepareContext(ctx, getVUserByID); err != nil {
+		return nil, fmt.Errorf("error preparing query GetVUserByID: %w", err)
 	}
 	if q.registerTeamStmt, err = db.PrepareContext(ctx, registerTeam); err != nil {
 		return nil, fmt.Errorf("error preparing query RegisterTeam: %w", err)
@@ -475,24 +478,24 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing getTotalUsersStmt: %w", cerr)
 		}
 	}
+	if q.getUserAuthInfoStmt != nil {
+		if cerr := q.getUserAuthInfoStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing getUserAuthInfoStmt: %w", cerr)
+		}
+	}
 	if q.getUserByEmailStmt != nil {
 		if cerr := q.getUserByEmailStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing getUserByEmailStmt: %w", cerr)
 		}
 	}
-	if q.getUserByIDStmt != nil {
-		if cerr := q.getUserByIDStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing getUserByIDStmt: %w", cerr)
-		}
-	}
-	if q.getUserByNameStmt != nil {
-		if cerr := q.getUserByNameStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing getUserByNameStmt: %w", cerr)
-		}
-	}
 	if q.getUserByTeamIDStmt != nil {
 		if cerr := q.getUserByTeamIDStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing getUserByTeamIDStmt: %w", cerr)
+		}
+	}
+	if q.getUserInfoStmt != nil {
+		if cerr := q.getUserInfoStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing getUserInfoStmt: %w", cerr)
 		}
 	}
 	if q.getUserSolvesStmt != nil {
@@ -503,6 +506,11 @@ func (q *Queries) Close() error {
 	if q.getUsersStmt != nil {
 		if cerr := q.getUsersStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing getUsersStmt: %w", cerr)
+		}
+	}
+	if q.getVUserByIDStmt != nil {
+		if cerr := q.getVUserByIDStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing getVUserByIDStmt: %w", cerr)
 		}
 	}
 	if q.registerTeamStmt != nil {
@@ -690,12 +698,13 @@ type Queries struct {
 	getTotalSubmissionsStmt        *sql.Stmt
 	getTotalTeamsStmt              *sql.Stmt
 	getTotalUsersStmt              *sql.Stmt
+	getUserAuthInfoStmt            *sql.Stmt
 	getUserByEmailStmt             *sql.Stmt
-	getUserByIDStmt                *sql.Stmt
-	getUserByNameStmt              *sql.Stmt
 	getUserByTeamIDStmt            *sql.Stmt
+	getUserInfoStmt                *sql.Stmt
 	getUserSolvesStmt              *sql.Stmt
 	getUsersStmt                   *sql.Stmt
+	getVUserByIDStmt               *sql.Stmt
 	registerTeamStmt               *sql.Stmt
 	registerUserStmt               *sql.Stmt
 	resetTeamPasswordStmt          *sql.Stmt
@@ -768,12 +777,13 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		getTotalSubmissionsStmt:        q.getTotalSubmissionsStmt,
 		getTotalTeamsStmt:              q.getTotalTeamsStmt,
 		getTotalUsersStmt:              q.getTotalUsersStmt,
+		getUserAuthInfoStmt:            q.getUserAuthInfoStmt,
 		getUserByEmailStmt:             q.getUserByEmailStmt,
-		getUserByIDStmt:                q.getUserByIDStmt,
-		getUserByNameStmt:              q.getUserByNameStmt,
 		getUserByTeamIDStmt:            q.getUserByTeamIDStmt,
+		getUserInfoStmt:                q.getUserInfoStmt,
 		getUserSolvesStmt:              q.getUserSolvesStmt,
 		getUsersStmt:                   q.getUsersStmt,
+		getVUserByIDStmt:               q.getVUserByIDStmt,
 		registerTeamStmt:               q.registerTeamStmt,
 		registerUserStmt:               q.registerUserStmt,
 		resetTeamPasswordStmt:          q.resetTeamPasswordStmt,

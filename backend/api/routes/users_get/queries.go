@@ -22,10 +22,34 @@ type UserData struct {
 	TotalCategoryChallenges []sqlc.GetTotalCategoryChallengesRow `json:"total_category_challenges,omitempty"`
 }
 
+func GetVUserByID(ctx context.Context, userID int32) (*sqlc.VUser, error) {
+	user, err := db.Sql.GetVUserByID(ctx, userID)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, nil
+		}
+		return nil, err
+	}
+
+	return &user, nil
+}
+
+func GetUserSolves(ctx context.Context, userID int32) ([]sqlc.GetUserSolvesRow, error) {
+	solves, err := db.Sql.GetUserSolves(ctx, userID)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return []sqlc.GetUserSolvesRow{}, nil
+		}
+		return nil, err
+	}
+
+	return solves, nil
+}
+
 func GetUser(ctx context.Context, id int32, admin bool) (*UserData, error) {
 	data := UserData{}
 
-	user, err := db.GetUserByID(ctx, id)
+	user, err := GetVUserByID(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -54,13 +78,9 @@ func GetUser(ctx context.Context, id int32, admin bool) (*UserData, error) {
 		data.TeamID = &user.TeamID.Int32
 	}
 
-	solves, err := db.Sql.GetUserSolves(ctx, user.ID)
-	if err != nil && err != sql.ErrNoRows {
+	data.Solves, err = GetUserSolves(ctx, user.ID)
+	if err != nil {
 		return nil, err
-	}
-	data.Solves = []sqlc.GetUserSolvesRow{}
-	if solves != nil {
-		data.Solves = solves
 	}
 
 	data.TotalCategoryChallenges, err = db.GetTotalCategoryChallenges(ctx)

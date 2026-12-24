@@ -1,7 +1,7 @@
 package users_info
 
 import (
-	"fmt"
+	"errors"
 	"trxd/db"
 	"trxd/utils"
 	"trxd/utils/consts"
@@ -67,14 +67,15 @@ func Route(c *fiber.Ctx) error {
 	}
 
 	uid := uidLocal.(int32)
-	user, err := db.GetUserByID(c.Context(), uid)
+	user, err := GetUserInfo(c.Context(), uid)
 	if err != nil {
 		return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorFetchingUser, err)
 	}
 	if user == nil {
-		return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorFetchingUser, fmt.Errorf("user not found"))
+		return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorFetchingUser, errors.New(consts.UserNotFound))
 	}
-	info.ID = user.ID
+
+	info.ID = uid
 	info.Name = user.Name
 	info.Role = string(user.Role)
 

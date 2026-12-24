@@ -1,3 +1,7 @@
+-- name: GetVUserByID :one
+-- Retrieve a user by their ID
+SELECT * FROM v_users WHERE id = $1;
+
 -- name: GetUserSolves :many
 -- Retrieve all challenges solved by a user
 SELECT

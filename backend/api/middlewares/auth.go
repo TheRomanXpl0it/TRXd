@@ -35,7 +35,7 @@ func withUser(c *fiber.Ctx, isAllowed func(sqlc.UserRole) bool) error {
 		return utils.Error(c, fiber.StatusUnauthorized, consts.Unauthorized)
 	}
 
-	user, err := db.GetUserByID(c.Context(), uid.(int32))
+	user, err := GetUserAuthInfo(c.Context(), uid.(int32))
 	if err != nil {
 		return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorFetchingUser, err)
 	}
@@ -47,6 +47,7 @@ func withUser(c *fiber.Ctx, isAllowed func(sqlc.UserRole) bool) error {
 	if user.TeamID.Valid {
 		tid = user.TeamID.Int32
 	}
+
 	c.Locals("uid", uid)
 	c.Locals("role", user.Role)
 	c.Locals("tid", tid)

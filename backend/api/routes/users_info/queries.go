@@ -1,13 +1,14 @@
-package db
+package users_info
 
 import (
 	"context"
 	"database/sql"
+	"trxd/db"
 	"trxd/db/sqlc"
 )
 
-func GetUserByID(ctx context.Context, userID int32) (*sqlc.VUser, error) {
-	user, err := Sql.GetUserByID(ctx, userID)
+func GetUserInfo(ctx context.Context, userID int32) (*sqlc.GetUserInfoRow, error) {
+	user, err := db.Sql.GetUserInfo(ctx, userID)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, nil

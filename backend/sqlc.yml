@@ -3,6 +3,7 @@ sql:
   - engine: "postgresql"
     queries:
      - "api/routes/*/queries.sql"
+     - "api/middlewares/queries.sql"
      - "instancer/queries.sql"
      - "sql/queries/"
     schema:
