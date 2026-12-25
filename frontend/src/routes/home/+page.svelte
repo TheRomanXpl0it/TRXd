@@ -6,34 +6,23 @@
 	import { isAdmin } from '$lib/utils/roles';
 	import { ArrowRight, CalendarDays, Clock, Flag, Trophy } from '@lucide/svelte';
 	import { siteContent } from '$lib/site-content';
+	import { homeContent } from '$lib/utils/home-content';
 	import { authState } from '$lib/stores/auth';
 	import CountdownTimer from '$lib/components/CountdownTimer.svelte';
 	import Rome from '$lib/components/home/Rome.svelte';
 
 	const gitHash = __GIT_HASH__;
-	const home = $derived($siteContent.home);
+	const { home, facts, trainingMode } = $derived(homeContent($siteContent));
 	const brand = $derived($siteContent.brand);
 	const title = $derived(home.heroTitle.trim() || brand.shortName);
 	// Give a trailing year its own line without assuming a particular event name.
 	const year = $derived(title.match(/\s+(\d{4})$/)?.[1]);
 	const name = $derived(year ? title.slice(0, -4).trimEnd() : title);
-	const facts = $derived(
-		[
-			{
-				icon: CalendarDays,
-				title: 'Schedule',
-				value: home.eventTimelineValue,
-				detail: home.eventTimelineLabel
-			},
-			{
-				icon: Clock,
-				title: 'Duration',
-				value: home.eventDurationValue,
-				detail: home.eventDurationLabel
-			},
-			{ icon: Flag, title: 'Format', value: home.eventFormatValue, detail: home.eventFormatLabel }
-		].filter((fact) => fact.value)
-	);
+	const factIcons = {
+		Schedule: CalendarDays,
+		Duration: Clock,
+		Format: Flag
+	};
 	const hasDetails = $derived(
 		home.rulesTitle || home.rulesMarkdown || home.prizes.length || home.sponsors.length
 	);
@@ -64,7 +53,7 @@
 			{#if home.template === 'terminal'}
 				<div class="shell" aria-hidden="true">
 					<span></span>
-					<span>~/ctf</span>
+					<span>{trainingMode ? '~/training' : '~/ctf'}</span>
 				</div>
 			{/if}
 			<div class="kicker">
@@ -76,9 +65,9 @@
 							<path d="M1 1h8v2h6v8H8V9H3v6H1z" />
 						{/if}
 					</svg>
-					Capture the flag
+					{trainingMode ? 'Training platform' : 'Capture the flag'}
 				</span>
-				{#if !$siteContent.features.hideCountdown && (authState.startTime || authState.endTime)}
+				{#if !trainingMode && !$siteContent.features.hideCountdown && (authState.startTime || authState.endTime)}
 					<CountdownTimer startTime={authState.startTime} endTime={authState.endTime} />
 				{/if}
 			</div>
@@ -113,8 +102,9 @@
 {#if facts.length}
 	<dl id="details" aria-label="Event details" class="facts">
 		{#each facts as fact}
+			{@const Icon = factIcons[fact.title]}
 			<div>
-				<dt><fact.icon aria-hidden="true" size={18} />{fact.title}</dt>
+				<dt><Icon aria-hidden="true" size={18} />{fact.title}</dt>
 				<dd>
 					<strong>{fact.value}</strong>
 					{#if fact.detail}<span>{fact.detail}</span>{/if}
@@ -126,14 +116,15 @@
 
 {#if hasDetails}
 	{#await import('$lib/components/home/EventDetails.svelte')}
-		<p class="py-8 text-center" role="status">Loading event details…</p>
+		<p class="py-8 text-center" role="status">
+			{trainingMode ? 'Loading details…' : 'Loading event details…'}
+		</p>
 	{:then { default: EventDetails }}
 		<EventDetails {home} />
 	{:catch}
 		<p class="py-8 text-center" role="alert">
-			Couldn’t load event details. <a class="underline" href="/home" data-sveltekit-reload
-				>Reload the page</a
-			>
+			{trainingMode ? 'Couldn’t load details.' : 'Couldn’t load event details.'}
+			<a class="underline" href="/home" data-sveltekit-reload>Reload the page</a>
 		</p>
 	{/await}
 {/if}

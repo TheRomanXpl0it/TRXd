@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/svelte';
+import { cleanup, screen, waitFor } from '@testing-library/svelte';
 import { renderWithProviders } from '../../../render';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -60,7 +60,10 @@ describe('ChallengeModal Component', () => {
 		});
 	});
 
-	afterEach(() => {
+	afterEach(async () => {
+		cleanup();
+		// Bits UI releases the scroll lock asynchronously after the dialog unmounts.
+		await waitFor(() => expect(document.body.style.overflow).not.toBe('hidden'));
 		authState.user = null;
 		authState.userMode = true;
 	});
@@ -78,15 +81,32 @@ describe('ChallengeModal Component', () => {
 			expect(link).toHaveAttribute('href', '/team?redirect=%2Fchallenges%3Fid%3D42');
 			expect(screen.queryByRole('button', { name: 'Start Instance' })).not.toBeInTheDocument();
 			expect(screen.getByRole('button', { name: 'Check flag' })).toHaveAccessibleDescription(
-				'Checking a flag does not record a solve.'
+				'Checks compare exact text without recording a solve.'
 			);
+		}
+	);
+
+	it.each(['Author', 'Admin'])(
+		'keeps flag checks available to a solo %s missing their personal team',
+		async (role) => {
+			authState.user = { role, team_id: null };
+			authState.userMode = true;
+			renderWithProviders(ChallengeModal, {
+				open: true,
+				challenge: createTestChallenge({ instance: true })
+			});
+			expect(await screen.findByText(/contact the organizers to enable instances/i)).toBeVisible();
+			expect(screen.queryByRole('link', { name: 'Join or create a team' })).not.toBeInTheDocument();
+			expect(screen.queryByRole('button', { name: 'Start Instance' })).not.toBeInTheDocument();
+			expect(screen.getByRole('button', { name: 'Check flag' })).toBeVisible();
 		}
 	);
 
 	it.each([
 		{ role: 'Player', team_id: 17, userMode: false, action: 'Submit flag' },
+		{ role: 'Player', team_id: 17, userMode: true, action: 'Submit flag' },
 		{ role: 'Author', team_id: 17, userMode: false, action: 'Check flag' },
-		{ role: 'Admin', team_id: null, userMode: true, action: 'Check flag' }
+		{ role: 'Admin', team_id: 17, userMode: true, action: 'Check flag' }
 	])(
 		'keeps instance controls for $role in user mode $userMode',
 		async ({ role, team_id, userMode, action }) => {
@@ -129,6 +149,37 @@ describe('ChallengeModal Component', () => {
 		await rerender({ open: true, challenge: createTestChallenge({ solves: 1 }) });
 		expect(await screen.findByRole('link', { name: 'First team' })).toBeInTheDocument();
 		expect(getSolves).toHaveBeenCalledTimes(2);
+	});
+
+	it('keeps the selected solve page visible across failed refreshes and retries', async () => {
+		const user = userEvent.setup();
+		const rows = Array.from({ length: 22 }, (_, i) => ({
+			id: i + 1,
+			name: `Team ${i + 1}`,
+			timestamp: new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString()
+		}));
+		vi.mocked(getSolves)
+			.mockResolvedValueOnce(rows.slice(0, 21))
+			.mockRejectedValueOnce(new Error('Solves temporarily hidden'))
+			.mockRejectedValueOnce(new Error('Please wait before retrying'))
+			.mockResolvedValueOnce(rows);
+		const { rerender } = renderWithProviders(ChallengeModal, {
+			open: true,
+			challenge: createTestChallenge({ solves: 21 })
+		});
+		await user.click(await screen.findByRole('tab', { name: 'Solves' }));
+		await user.click(await screen.findByRole('button', { name: 'Next solves' }));
+		expect(await screen.findByRole('link', { name: 'Team 21' })).toBeVisible();
+		await rerender({ open: true, challenge: createTestChallenge({ solves: 22 }) });
+		expect(await screen.findByRole('alert')).toHaveTextContent('Solves temporarily hidden');
+		expect(screen.getByRole('link', { name: 'Team 21' })).toBeVisible();
+		await user.click(screen.getByRole('button', { name: 'Try again' }));
+		expect(await screen.findByText(/Please wait before retrying/)).toBeVisible();
+		expect(screen.getByRole('link', { name: 'Team 21' })).toBeVisible();
+		await user.click(screen.getByRole('button', { name: 'Try again' }));
+		expect(await screen.findByRole('link', { name: 'Team 22' })).toBeVisible();
+		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+		expect(getSolves).toHaveBeenCalledTimes(4);
 	});
 
 	it('renders challenge name and description', async () => {

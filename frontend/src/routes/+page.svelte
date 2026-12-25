@@ -1,21 +1,14 @@
 <script lang="ts">
 	import Markdown from '$lib/components/Markdown.svelte';
 	import { siteContent } from '$lib/site-content';
+	import { homeContent } from '$lib/utils/home-content';
 
-	// Reactive counts for conditional layout adjustment
-	const activeDetailsCount = $derived(
-		[
-			$siteContent.home.eventTimelineValue,
-			$siteContent.home.eventDurationValue,
-			$siteContent.home.eventFormatValue
-		].filter(Boolean).length
-	);
-
-	const prizes = $derived(($siteContent.home.prizes ?? []).filter((p: any) => p?.amount));
+	const { home, facts, trainingMode } = $derived(homeContent($siteContent));
+	const prizes = $derived(home.prizes.filter((prize) => prize.amount));
 	const activePrizesCount = $derived(prizes.length);
-	const hasMainSectionsBeforeSponsors = $derived(activeDetailsCount > 0 || activePrizesCount > 0);
+	const showTrainingRules = $derived(trainingMode && (home.rulesTitle || home.rulesMarkdown));
 	const collapseSponsorsUnderHero = $derived(
-		$siteContent.home.sponsors.length > 0 && !hasMainSectionsBeforeSponsors
+		home.sponsors.length > 0 && !facts.length && !activePrizesCount && !showTrainingRules
 	);
 </script>
 
@@ -23,17 +16,24 @@
 	<div class="container-custom">
 		<!-- Full-Screen Hero -->
 		<header class:hero-shell--compact={collapseSponsorsUnderHero} class="hero-shell">
-			<div class="flex flex-col items-center space-y-8">
+			<div class="flex max-w-full flex-col items-center space-y-8 wrap-anywhere">
 				<img
 					src={$siteContent.brand.logo}
 					alt={$siteContent.brand.logoAlt}
 					class="size-32 object-contain"
 				/>
 				<div>
+					{#if trainingMode}
+						<p
+							class="mb-3 font-mono text-xs font-semibold tracking-widest text-[var(--alive-cell)] uppercase"
+						>
+							Training platform
+						</p>
+					{/if}
 					<h1
 						class="hero-title mb-3 text-center text-5xl font-black tracking-tighter uppercase sm:text-6xl"
 					>
-						{$siteContent.home.heroTitle.trim() || $siteContent.brand.shortName}
+						{home.heroTitle.trim() || $siteContent.brand.shortName}
 					</h1>
 					{#if $siteContent.brand.heroSubtitle}
 						<p
@@ -46,12 +46,12 @@
 			</div>
 
 			<!-- Integrated Actions -->
-			<div class="flex translate-y-4 flex-col items-center gap-8">
+			<div class="flex max-w-full translate-y-4 flex-col items-center gap-8">
 				<a
-					href={$siteContent.home.primaryCtaHref}
-					class="ambient-button rounded-2xl px-14 py-5 font-black tracking-tight uppercase opacity-90 transition-all hover:opacity-100 active:scale-[0.98]"
+					href={home.primaryCtaHref}
+					class="ambient-button max-w-full rounded-2xl px-14 py-5 font-black tracking-tight wrap-anywhere uppercase opacity-90 transition-all hover:opacity-100 active:scale-[0.98]"
 				>
-					{$siteContent.home.primaryCtaLabel}
+					{home.primaryCtaLabel}
 				</a>
 				{#if $siteContent.brand.discordUrl}
 					<p class="text-zinc-muted text-xs font-bold tracking-widest uppercase opacity-60">
@@ -66,49 +66,34 @@
 			</div>
 		</header>
 
-		<!-- Core Event Info -->
 		<div class="space-y-20">
-			{#if activeDetailsCount > 0}
-				<!-- Details Grid -->
+			{#if facts.length}
 				<div
-					class="grid grid-cols-1 {activeDetailsCount === 3
-						? 'md:grid-cols-3'
-						: 'md:grid-cols-2'} gap-8"
+					class="grid grid-cols-1 {facts.length === 3 ? 'md:grid-cols-3' : 'md:grid-cols-2'} gap-8"
 				>
-					{#if $siteContent.home.eventTimelineValue}
-						<div class="card-custom space-y-3 rounded-2xl p-8">
-							<span class="text-zinc-muted text-[10px] font-black tracking-widest uppercase"
-								>Timeline</span
-							>
-							<p class="text-lg font-bold">{$siteContent.home.eventTimelineValue}</p>
-							<p class="text-zinc-muted text-sm font-medium">
-								{$siteContent.home.eventTimelineLabel}
-							</p>
+					{#each facts as fact}
+						<div class="card-custom min-w-0 space-y-3 rounded-2xl p-8 wrap-anywhere">
+							<span class="text-zinc-muted text-[10px] font-black tracking-widest uppercase">
+								{fact.title === 'Schedule' ? 'Timeline' : fact.title}
+							</span>
+							<p class="text-lg font-bold">{fact.value}</p>
+							{#if fact.detail}
+								<p class="text-zinc-muted text-sm font-medium">{fact.detail}</p>
+							{/if}
 						</div>
-					{/if}
-					{#if $siteContent.home.eventDurationValue}
-						<div class="card-custom space-y-3 rounded-2xl p-8">
-							<span class="text-zinc-muted text-[10px] font-black tracking-widest uppercase"
-								>Duration</span
-							>
-							<p class="text-lg font-bold">{$siteContent.home.eventDurationValue}</p>
-							<p class="text-zinc-muted text-sm font-medium">
-								{$siteContent.home.eventDurationLabel}
-							</p>
-						</div>
-					{/if}
-					{#if $siteContent.home.eventFormatValue}
-						<div class="card-custom space-y-3 rounded-2xl p-8">
-							<span class="text-zinc-muted text-[10px] font-black tracking-widest uppercase"
-								>Format</span
-							>
-							<p class="text-lg font-bold">{$siteContent.home.eventFormatValue}</p>
-							<p class="text-zinc-muted text-sm font-medium">
-								{$siteContent.home.eventFormatLabel}
-							</p>
-						</div>
-					{/if}
+					{/each}
 				</div>
+			{/if}
+
+			{#if showTrainingRules}
+				<section id="rules" class="card-custom space-y-4 rounded-2xl p-8 wrap-anywhere">
+					<h2 class="text-2xl font-black tracking-tighter uppercase">
+						{home.rulesTitle || 'Rules'}
+					</h2>
+					{#if home.rulesMarkdown}
+						<Markdown content={home.rulesMarkdown} class="leading-7" />
+					{/if}
+				</section>
 			{/if}
 
 			{#if activePrizesCount > 0}
@@ -148,16 +133,16 @@
 				</section>
 			{/if}
 
-			{#if $siteContent.home.sponsors.length > 0}
+			{#if home.sponsors.length > 0}
 				<!-- Sponsors Section -->
 				<section class="space-y-12">
 					<div class="space-y-2 text-center">
 						<h2 class="text-3xl font-black tracking-tighter uppercase sm:text-4xl">
-							{$siteContent.home.sponsorsTitle || 'Sponsors'}
+							{home.sponsorsTitle || 'Sponsors'}
 						</h2>
 					</div>
 					<div class="mx-auto max-w-5xl space-y-6">
-						{#each $siteContent.home.sponsors as sponsor}
+						{#each home.sponsors as sponsor}
 							<div
 								class="card-custom flex flex-col items-center gap-6 rounded-3xl p-8 text-center sm:flex-row sm:gap-10 sm:p-10 sm:text-left"
 							>

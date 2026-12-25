@@ -566,20 +566,21 @@ test('fixed challenge order survives filtering, opening details, drag and reload
 	page
 }) => {
 	const cards = [
-		{ ...challenges[0], sort_order: 3, points: 50 },
-		{ ...challenges[1], sort_order: 1, category: 'Crypto', tags: ['match'] },
+		{ ...challenges[0], sort_order: 4, points: 50 },
+		{ ...challenges[1], sort_order: 2, category: 'Crypto', tags: ['match'] },
 		{ ...challenges[0], sort_order: 1, id: 3, name: 'First', points: 300, tags: ['match'] },
-		{ ...challenges[0], sort_order: 2, id: 4, name: 'Second' }
+		{ ...challenges[0], sort_order: 3, id: 4, name: 'Second' }
 	];
 	const config = [{ key: 'chall-fixed-order', value: 'true' }];
 	await page.route('**/api/configs', (route) => route.fulfill({ json: config }));
 	await page.route('**/api/challenges', (route) => route.fulfill({ json: cards }));
 	await page.route('**/api/challenges/order', async (route) => {
 		expect(route.request().method()).toBe('PATCH');
-		expect(route.request().postDataJSON()).toEqual({ chall_id: 3, new_order: 3 });
-		cards[2].sort_order = 3;
-		cards[3].sort_order = 1;
-		cards[0].sort_order = 2;
+		expect(route.request().postDataJSON()).toEqual({ chall_id: 3, new_order: 4 });
+		cards[2].sort_order = 4;
+		cards[1].sort_order = 1;
+		cards[3].sort_order = 2;
+		cards[0].sort_order = 3;
 		await route.fulfill({ json: {} });
 	});
 	await page.goto('/challenges');
@@ -599,7 +600,7 @@ test('fixed challenge order survives filtering, opening details, drag and reload
 	await handle.dragTo(page.getByRole('group', { name: 'Challenge card Spare Change' }));
 	await expect(grid).toHaveText(ordered);
 	await handle.dragTo(page.getByRole('group', { name: 'Challenge card Paper Planes' }));
-	const moved = ['Second', 'Paper Planes', 'First', 'Spare Change'];
+	const moved = ['Spare Change', 'Second', 'Paper Planes', 'First'];
 	await expect(page.getByText('Challenge reordered.')).toBeVisible();
 	await expect(grid).toHaveText(moved);
 	await page.reload();

@@ -76,6 +76,26 @@ describe('Admin Categories Page', () => {
 		expect(await screen.findByText('No categories found.')).toBeInTheDocument();
 	});
 
+	it('checks the trimmed name by Unicode code point before creating a category', async () => {
+		const user = userEvent.setup();
+		renderWithProviders(Page);
+		await screen.findByText('Web');
+		const input = screen.getByLabelText('Category name');
+		const submit = screen.getByRole('button', { name: 'Add' });
+		const name = '🧩'.repeat(32);
+		await user.click(input);
+		await user.paste(name + 'X');
+		expect(input).toHaveAccessibleDescription(/32 characters/);
+		expect(submit).toBeDisabled();
+		await user.keyboard('{Enter}');
+		expect(createCategory).not.toHaveBeenCalled();
+		await user.keyboard('{Backspace} ');
+		expect(submit).toBeEnabled();
+		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+		await user.click(submit);
+		expect(createCategory).toHaveBeenCalledWith(name);
+	});
+
 	it('requires an actual change before renaming a category and trims the submitted name', async () => {
 		const user = userEvent.setup();
 		renderWithProviders(Page);
@@ -84,8 +104,18 @@ describe('Admin Categories Page', () => {
 		const submit = screen.getByRole('button', { name: 'Rename' });
 		expect(input).toHaveValue('Web');
 		expect(submit).toBeDisabled();
-		await user.clear(input);
+		await user.type(input, '  {Enter}');
 		expect(submit).toBeDisabled();
+		await user.clear(input);
+		await user.type(input, '  {Enter}');
+		expect(submit).toBeDisabled();
+		await user.clear(input);
+		await user.paste('x'.repeat(33));
+		expect(input).toHaveAccessibleDescription(/32 characters/);
+		expect(submit).toBeDisabled();
+		await user.keyboard('{Enter}');
+		expect(updateCategory).not.toHaveBeenCalled();
+		await user.clear(input);
 		await user.type(input, '  Misc  ');
 		vi.mocked(getCategories).mockResolvedValueOnce(['Misc', 'Crypto']);
 		await user.click(submit);

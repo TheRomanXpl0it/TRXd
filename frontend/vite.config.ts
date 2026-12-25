@@ -7,7 +7,7 @@ import { buildMonaco } from './scripts/build-monaco';
 import { clientChunk } from './scripts/client-chunks';
 import { clientOnlyViews } from './scripts/client-only-views';
 import { optimizeLucideImports } from './scripts/optimize-lucide';
-import { clientData } from './scripts/client-data';
+import { clientData, countryFlagAssets } from './scripts/client-data';
 
 const getGitHash = () => {
 	return process.env.VITE_GIT_HASH ?? 'unknown';
@@ -18,7 +18,14 @@ export default defineConfig(({ command }) => ({
 		__GIT_HASH__: JSON.stringify(getGitHash()),
 		...clientData
 	},
-	plugins: [clientOnlyViews(), buildMonaco(), optimizeLucideImports(), tailwindcss(), sveltekit()],
+	plugins: [
+		clientOnlyViews(),
+		buildMonaco(),
+		countryFlagAssets(),
+		optimizeLucideImports(),
+		tailwindcss(),
+		sveltekit()
+	],
 	// Icon imports are rewritten per component. Discovering them one at a time
 	// during development otherwise triggers repeated reloads on first navigation.
 	optimizeDeps: { exclude: ['@lucide/svelte'] },

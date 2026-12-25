@@ -7,6 +7,7 @@
 	import EmptyState from '$lib/components/ui/empty-state.svelte';
 	import GeneratedAvatar from '$lib/components/ui/avatar/generated-avatar.svelte';
 	import { getCountryByIso3 } from '$lib/utils/countries';
+	import { badgeDescription } from '$lib/utils/profile';
 	import { formatScore } from '$lib/utils/score-history';
 	import type { Ranking } from '$lib/scoreboard';
 	import Rank from './Rank.svelte';
@@ -22,7 +23,7 @@
 	}: {
 		rows: Ranking[];
 		offset: number;
-		userMode: boolean;
+		userMode: boolean | null;
 		ownId?: number;
 		leader?: number;
 		loading: boolean;
@@ -37,7 +38,9 @@
 				class="bg-muted/30 text-[10px] tracking-wider uppercase hover:bg-muted/30 sm:text-[11px] [&>th]:h-11 [&>th]:font-semibold [&>th]:text-muted-foreground"
 			>
 				<Table.Head class="w-12 px-0 text-center min-[390px]:w-15 sm:w-20 lg:w-24">Rank</Table.Head>
-				<Table.Head class="pl-1 sm:pl-3">{userMode ? 'Player' : 'Team'}</Table.Head>
+				<Table.Head class="pl-1 sm:pl-3"
+					>{userMode === null ? 'Name' : userMode ? 'Player' : 'Team'}</Table.Head
+				>
 				<Table.Head class="hidden w-[21%] md:table-cell">Country</Table.Head>
 				<Table.Head class="hidden w-33 text-right sm:table-cell lg:w-44">Gap to first</Table.Head>
 				<Table.Head class="w-23 pr-3 text-right min-[390px]:w-25 sm:w-36 sm:pr-6 lg:w-48"
@@ -108,9 +111,13 @@
 								</div>
 								<div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
 									<a
-										href={userMode ? `/account/${row.id}` : `/team/${row.id}`}
+										href={userMode === null
+											? undefined
+											: userMode
+												? `/account/${row.id}`
+												: `/team/${row.id}`}
 										title={row.name}
-										class="line-clamp-3 min-w-0 text-[13px] leading-snug font-semibold wrap-anywhere underline-offset-4 hover:underline sm:text-sm"
+										class="line-clamp-3 min-w-0 text-[13px] leading-snug font-semibold wrap-anywhere underline-offset-4 sm:text-sm hover:[&[href]]:underline"
 										>{row.name}</a
 									>
 									{#if own}
@@ -125,11 +132,11 @@
 											<Tooltip.Trigger
 												class="max-w-full rounded border bg-muted px-1.5 py-0.5 text-[10px] font-medium wrap-anywhere text-muted-foreground"
 											>
-												{badge.name}
+												{badge}
 											</Tooltip.Trigger>
-											{#if badge.description}
-												<Tooltip.Content role="tooltip"><p>{badge.description}</p></Tooltip.Content>
-											{/if}
+											<Tooltip.Content role="tooltip"
+												><p>{badgeDescription(badge)}</p></Tooltip.Content
+											>
 										</Tooltip.Root>
 									{/each}
 								</div>

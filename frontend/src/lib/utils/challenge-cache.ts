@@ -1,6 +1,23 @@
+import type { QueryClient } from '@tanstack/svelte-query';
 import type { Challenge, PaginatedResponse } from '$lib/types';
 
 type ChallengeCache = Challenge[] | PaginatedResponse<Challenge> | null | undefined;
+
+// Scores and category badges are computed from the current challenges and player solves.
+export function invalidateResults(client: QueryClient) {
+	for (const key of [
+		'challenges',
+		'challenge-solves',
+		'user',
+		'users',
+		'team',
+		'teams',
+		'scoreboard',
+		'scoreboard-graph'
+	]) {
+		void client.invalidateQueries({ queryKey: [key] });
+	}
+}
 
 export function instanceDeadline(timeout?: number | null, receivedAt = Date.now()) {
 	return timeout && timeout > 0 ? receivedAt + timeout * 1000 : undefined;

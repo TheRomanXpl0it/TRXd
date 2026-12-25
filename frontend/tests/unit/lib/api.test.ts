@@ -89,9 +89,7 @@ describe('api transport client', () => {
 	it('attaches X-CSRF-Token header from document cookie if present', async () => {
 		document.cookie = 'csrf_=secret-csrf-token-123; path=/';
 
-		mockFetch.mockResolvedValueOnce(
-			new Response(null, { status: 204 })
-		);
+		mockFetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
 
 		await api('/logout', { method: 'POST' });
 
@@ -100,9 +98,7 @@ describe('api transport client', () => {
 	});
 
 	it('returns undefined for 204 No Content responses', async () => {
-		mockFetch.mockResolvedValueOnce(
-			new Response(null, { status: 204 })
-		);
+		mockFetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
 
 		const res = await api('/delete-item', { method: 'DELETE' });
 		expect(res).toBeUndefined();
@@ -132,7 +128,7 @@ describe('api transport client', () => {
 		await expect(api('/validation')).rejects.toThrow('First validation error');
 	});
 
-	it('handles 502/503/504 gateway errors with user-friendly connection message', async () => {
+	it('distinguishes a server outage from a lost connection', async () => {
 		mockFetch.mockResolvedValueOnce(
 			new Response('Bad Gateway', {
 				status: 502,
@@ -141,9 +137,7 @@ describe('api transport client', () => {
 			})
 		);
 
-		await expect(api('/down')).rejects.toThrow(
-			'Cannot connect to server. Please check your connection.'
-		);
+		await expect(api('/down')).rejects.toThrow('The server could not reach the application.');
 	});
 
 	it('handles network failure gracefully', async () => {
@@ -169,7 +163,10 @@ describe('api transport client', () => {
 
 		let thrownErr: any;
 		try {
-			await api('/challenges/order', { method: 'PATCH', body: JSON.stringify({ chall_id: 1, new_order: 2 }) });
+			await api('/challenges/order', {
+				method: 'PATCH',
+				body: JSON.stringify({ chall_id: 1, new_order: 2 })
+			});
 		} catch (err) {
 			thrownErr = err;
 		}
@@ -204,5 +201,53 @@ describe('api transport client', () => {
 
 		window.history.pushState({}, '', originalPath);
 		alertSpy.mockRestore();
+	});
+
+	it.each([
+		[403, 'The team is suspended', 'The team is suspended'],
+		[403, '{"error":"Forbidden","message":"Registration is closed"}', 'Registration is closed'],
+		[503, '{"detail":"Scoreboard maintenance"}', 'Scoreboard maintenance'],
+		[404, '{"error":"Team not found"}', 'Team not found'],
+		[500, '{"error":"Error fetching user"}', 'Error fetching user'],
+		[403, '<html><body>Proxy</body></html>', 'do not have permission'],
+		[403, '{"error":', 'do not have permission'],
+		[403, '403', 'do not have permission']
+	] as const)('uses the best available error detail for %s %s', async (status, body, expected) => {
+		mockFetch.mockResolvedValueOnce(new Response(body, { status }));
+		await expect(api('/info')).rejects.toMatchObject({
+			name: 'ApiError',
+			status,
+			message: expect.stringContaining(expected)
+		});
+	});
+
+	it('keeps parsed error data and the HTTP status for conflict handling', async () => {
+		const data = { error: 'Maximum number of instances reached' };
+		mockFetch.mockResolvedValueOnce(Response.json(data, { status: 409 }));
+		await expect(api('/instances', { method: 'POST' })).rejects.toMatchObject({
+			status: 409,
+			data,
+			message: data.error
+		});
+	});
+
+	it('fails fast offline without queueing or sending a write', async () => {
+		const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+		try {
+			await expect(api('/submissions', { method: 'POST' })).rejects.toThrow("You're offline");
+			expect(mockFetch).not.toHaveBeenCalled();
+		} finally {
+			online.mockRestore();
+		}
+	});
+
+	it('distinguishes a timeout from an intentional cancellation', async () => {
+		for (const name of ['TimeoutError', 'AbortError']) {
+			const reason = new DOMException('Aborted', name);
+			mockFetch.mockRejectedValueOnce(reason);
+			const request = api('/info', { signal: AbortSignal.abort(reason) });
+			if (name === 'TimeoutError') await expect(request).rejects.toThrow('timed out');
+			else await expect(request).rejects.toBe(reason);
+		}
 	});
 });

@@ -34,7 +34,8 @@ function showSection(section: Section) {
 	if (['rules', 'details', 'prizes', 'sponsors'].includes(section)) {
 		const target = document.getElementById(section);
 		if (!target) return;
-		target.scrollIntoView({ block: 'center' });
+		// Keep the hero in view when the details already fit below it.
+		target.scrollIntoView({ block: section === 'details' ? 'nearest' : 'center' });
 	}
 	focused = section;
 }

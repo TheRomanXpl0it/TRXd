@@ -9,6 +9,7 @@
 	import { authState, loadUser } from '$lib/stores/auth';
 	import { siteContent } from '$lib/site-content';
 	import { accountLinks } from '$lib/utils/account-links';
+	import { userError } from '$lib/utils/errors';
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import { Label } from '$lib/components/ui/label';
 	import EntryPanel from '$lib/components/entry/EntryPanel.svelte';
@@ -76,10 +77,8 @@
 			);
 		} catch (cause) {
 			error = signedIn
-				? 'Sign-in succeeded, but your account could not be loaded. Please retry.'
-				: cause instanceof Error && cause.message
-					? cause.message
-					: fallback;
+				? `Sign-in succeeded, but your account could not be loaded. ${userError(cause, 'Please retry.')}`
+				: userError(cause, fallback);
 		} finally {
 			busy = false;
 		}

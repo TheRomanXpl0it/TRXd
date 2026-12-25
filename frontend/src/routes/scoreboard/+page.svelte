@@ -18,8 +18,11 @@
 	const currentPage = $derived(pageFromUrl($page.url));
 	let legendHidden = $state(false);
 	let now = $state(Date.now());
-	const start = $derived(milliseconds(authState.startTime));
-	const end = $derived(milliseconds(authState.endTime));
+	// Public rankings can arrive before the event mode and schedule.
+	const info = $derived(authState.ready === false ? null : authState);
+	const userMode = $derived(info?.userMode ?? null);
+	const start = $derived(milliseconds(info?.startTime));
+	const end = $derived(milliseconds(info?.endTime));
 	const upcoming = $derived(start > now);
 	const ended = $derived(end <= now);
 	const live = $derived(!upcoming && !ended && (Number.isFinite(start) || Number.isFinite(end)));
@@ -68,17 +71,17 @@
 	const history = $derived(
 		buildHistory(
 			graph.data ?? [],
-			authState.startTime,
-			authState.endTime,
+			info?.startTime,
+			info?.endTime,
 			graph.dataUpdatedAt || Date.now()
 		)
 	);
 	const refreshing = $derived(rankings.isFetching || graph.isFetching || leaders.isFetching);
-	const hasLegend = $derived(graph.isLoading || history.series.length > 0);
+	const hasLegend = $derived(graph.isPending || history.series.length > 0);
 	const showLegend = $derived(hasLegend && !legendHidden);
 	const legendLabel = $derived(showLegend ? 'Hide legend' : 'Show legend');
 	const updated = $derived(rankings.dataUpdatedAt ? new Date(rankings.dataUpdatedAt) : null);
-	const entity = $derived(authState.userMode ? 'player' : 'team');
+	const entity = $derived(userMode === null ? 'participant' : userMode ? 'player' : 'team');
 
 	function refresh() {
 		// A scheduled tick can coincide with the start or end of the event.
@@ -96,7 +99,8 @@
 				now = Date.now();
 				if (now >= next) refresh();
 			},
-			Math.min(next - now, 2_147_483_647)
+			// The initial schedule may have arrived after the page mounted.
+			Math.min(Math.max(0, next - Date.now()), 2_147_483_647)
 		);
 		return () => clearTimeout(timer);
 	});
@@ -114,13 +118,13 @@
 			>
 				Scoreboard
 			</h1>
-			{#if live && !rankings.error}
+			{#if !$siteContent.features.trainingMode && live && !rankings.error}
 				<span
 					class="hidden items-center gap-1.5 rounded-full bg-teal-500/10 px-2.5 py-1 text-xs font-semibold text-teal-700 ring-1 ring-teal-500/20 ring-inset min-[360px]:inline-flex dark:text-teal-300"
 				>
 					<span class="size-1.5 rounded-full bg-teal-500 dark:bg-teal-400"></span>Live
 				</span>
-			{:else if upcoming || ended}
+			{:else if !$siteContent.features.trainingMode && (upcoming || ended)}
 				<span class="hidden text-xs font-medium text-muted-foreground min-[375px]:block sm:text-sm"
 					>{upcoming ? 'Upcoming' : 'Final'}</span
 				>
@@ -130,7 +134,7 @@
 			<div
 				class="mr-2 hidden h-5 w-28 items-center justify-end gap-3 text-sm whitespace-nowrap text-muted-foreground tabular-nums sm:flex lg:w-68"
 			>
-				{#if rankings.isLoading}
+				{#if rankings.isPending}
 					<Skeleton class="h-3 w-16" />
 					<Skeleton class="hidden h-3 w-28 lg:block" />
 				{:else if !rankings.error || rows.length}
@@ -183,14 +187,11 @@
 		<ScoreHistory
 			{history}
 			{showLegend}
-			userMode={authState.userMode}
-			loading={graph.isLoading}
+			{entity}
+			loading={graph.isPending}
 			error={graph.error?.message}
 			retry={() => graph.refetch()}
 		/>
-		<p class="mt-2 text-xs text-muted-foreground">
-			History uses current challenge values. See the standings for official ranks and ties.
-		</p>
 	</div>
 
 	{#if rankings.error}
@@ -205,9 +206,9 @@
 			{rows}
 			{leader}
 			offset={(displayedPage - 1) * perPage}
-			userMode={authState.userMode}
-			ownId={authState.user?.team_id}
-			loading={rankings.isLoading}
+			{userMode}
+			ownId={info?.user?.team_id}
+			loading={rankings.isPending}
 			refreshing={rankings.isFetching}
 		/>
 		<TablePagination {count} {perPage} {currentPage} tableId="scoreboard-table" />

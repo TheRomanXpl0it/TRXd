@@ -1,42 +1,59 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { useQueryClient } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
 	import { Spinner } from '$lib/components/ui/spinner/index.js';
 	import { loadUser, authState } from '$lib/stores/auth';
 	import { joinTeamWithToken } from '$lib/team';
+	import { invalidateResults } from '$lib/utils/challenge-cache';
+	import { userError } from '$lib/utils/errors';
 	import { siteContent } from '$lib/site-content';
 	import ErrorMessage from '$lib/components/ui/error-message.svelte';
+	import type { PageProps } from './$types';
 
-	let { data } = $props();
-	let retry = $state(false);
+	let { data }: PageProps = $props();
+	const queryClient = useQueryClient();
+	let accountError = $state('');
 
 	async function loadTeam() {
-		retry = false;
+		accountError = '';
 		try {
 			await loadUser();
 			await goto('/team', { replaceState: true });
-		} catch {
-			retry = true;
+		} catch (cause) {
+			accountError = `Your account could not be loaded. ${userError(cause, 'Please retry.')}`;
 		}
 	}
 
 	onMount(async () => {
+		const { token } = data;
+		if (authState.userMode) {
+			toast.info('Team invites are unavailable in individual mode.');
+			await goto(authState.user ? '/challenges' : '/home', { replaceState: true });
+			return;
+		}
+		if (!token || authState.user?.team_id) {
+			if (token) toast.info('You already belong to a team.');
+			await goto('/team', { replaceState: true });
+			return;
+		}
 		if (!authState.user) {
 			toast.info('Please sign in to accept the team invite.');
-			goto(
-				`/signIn?redirect=${encodeURIComponent('/join?token=' + encodeURIComponent(data.token))}`
+			await goto(
+				`/signIn?redirect=${encodeURIComponent('/join?token=' + encodeURIComponent(token))}`,
+				{ replaceState: true }
 			);
 			return;
 		}
 		try {
-			await joinTeamWithToken(data.token);
+			await joinTeamWithToken(token);
+			invalidateResults(queryClient);
 			toast.success('Joined team successfully!');
 			await loadTeam();
-		} catch (err: any) {
-			console.error('Failed to join team:', err);
-			toast.error(err?.message ?? 'Failed to join team. The link might be invalid or expired.');
-			goto('/team');
+		} catch (cause) {
+			toast.error(userError(cause, 'Failed to join team. The link might be invalid or expired.'));
+			await goto('/team', { replaceState: true });
 		}
 	});
 </script>
@@ -46,12 +63,8 @@
 </svelte:head>
 
 <div class="flex min-h-[60vh] flex-col items-center justify-center p-8 text-center">
-	{#if retry}
-		<ErrorMessage
-			title="You joined the team"
-			message="Your account could not be loaded."
-			onRetry={loadTeam}
-		/>
+	{#if accountError}
+		<ErrorMessage title="You joined the team" message={accountError} onRetry={loadTeam} />
 	{:else}
 		<Spinner class="mb-4 h-12 w-12 text-primary" />
 		<h1 class="text-3xl font-black tracking-tight">Processing Invite...</h1>

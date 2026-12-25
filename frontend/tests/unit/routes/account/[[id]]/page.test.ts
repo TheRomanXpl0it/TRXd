@@ -4,6 +4,8 @@ import { renderWithProviders } from '../../../render';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import Page from '../../../../../src/routes/account/[[id]]/+page.svelte';
 import { authState } from '$lib/stores/auth';
+import { get } from 'svelte/store';
+import { siteContent } from '$lib/site-content';
 import { createQuery } from '@tanstack/svelte-query';
 import { page } from '$app/stores';
 
@@ -118,6 +120,17 @@ describe('Account Profile Page', () => {
 
 		// Player name should still be there
 		expect(screen.getByText('Test User')).toBeInTheDocument();
+	});
+
+	it('explains when training stats become available without mentioning a competition', ({
+		onTestFinished
+	}) => {
+		const original = get(siteContent);
+		onTestFinished(() => siteContent.set(original));
+		siteContent.set({ ...original, features: { ...original.features, trainingMode: true } });
+		authState.startTime = new Date(Date.now() + 60_000).toISOString();
+		renderWithProviders(Page);
+		expect(screen.getByText('Category stats will appear when challenges open.')).toBeVisible();
 	});
 
 	it('shows statistics cards when competition has started', () => {

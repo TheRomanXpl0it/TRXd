@@ -1,4 +1,5 @@
-import { submitFlag } from '$lib/challenges';
+import { getChallenge, submitFlag } from '$lib/challenges';
+import { ApiError } from '$lib/api';
 import { toast } from 'svelte-sonner';
 
 import { get } from 'svelte/store';
@@ -9,8 +10,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import FlagSubmission from '$lib/components/challenges/FlagSubmission.svelte';
 import { siteContent } from '$lib/site-content';
 
-// Mock the submitFlag API
 vi.mock('$lib/challenges', () => ({
+	getChallenge: vi.fn(),
 	submitFlag: vi.fn()
 }));
 
@@ -25,7 +26,7 @@ vi.mock('svelte-sonner', () => ({
 describe('FlagSubmission Component - User Workflow', () => {
 	const initialSiteContent = get(siteContent);
 	const challengeId = 42;
-	const testFlag = 'TRX{deterministic_test_flag_123}';
+	const testFlag = crypto.randomUUID();
 
 	beforeEach(() => {
 		vi.clearAllMocks();
@@ -51,7 +52,7 @@ describe('FlagSubmission Component - User Workflow', () => {
 		const user = userEvent.setup();
 		const submit = vi.mocked(submitFlag);
 		submit.mockRejectedValueOnce(new Error('Connection interrupted'));
-		submit.mockResolvedValueOnce({ status: 'Correct' });
+		submit.mockResolvedValueOnce({ status: 'Correct', first_blood: false });
 		renderWithProviders(FlagSubmission, { challenge: { id: challengeId } });
 		const input = screen.getByLabelText('Enter flag');
 		await user.click(input);
@@ -67,7 +68,7 @@ describe('FlagSubmission Component - User Workflow', () => {
 
 	it('attributes a delayed success to the submitted challenge only', async () => {
 		const user = userEvent.setup();
-		let resolve!: (response: { status: string }) => void;
+		let resolve!: (response: Awaited<ReturnType<typeof submitFlag>>) => void;
 		vi.mocked(submitFlag).mockReturnValueOnce(new Promise((done) => (resolve = done)));
 		const onSolved = vi.fn();
 		const { rerender } = renderWithProviders(FlagSubmission, {
@@ -78,7 +79,7 @@ describe('FlagSubmission Component - User Workflow', () => {
 		await user.paste(testFlag);
 		await user.click(screen.getByRole('button', { name: 'Submit flag' }));
 		await rerender({ challenge: { id: challengeId + 1 }, onSolved });
-		resolve({ status: 'Correct' });
+		resolve({ status: 'Correct', first_blood: false });
 		await waitFor(() => expect(onSolved).toHaveBeenCalledWith(challengeId));
 		expect(screen.getByLabelText('Enter flag')).toHaveValue('');
 		expect(screen.queryByText('Challenge solved!')).not.toBeInTheDocument();
@@ -90,10 +91,9 @@ describe('FlagSubmission Component - User Workflow', () => {
 			const user = userEvent.setup();
 			const onSolved = vi.fn();
 			const onRepeated = vi.fn();
-			const submit = vi.mocked(submitFlag);
-			submit
-				.mockResolvedValueOnce({ status: 'Correct' })
-				.mockResolvedValueOnce({ status: 'Wrong' });
+			const read = vi.mocked(getChallenge, { partial: true });
+			read.mockResolvedValueOnce({ flags: [{ flag: testFlag, regex: solved }] });
+			read.mockResolvedValueOnce({ flags: [{ flag: crypto.randomUUID(), regex: false }] });
 			renderWithProviders(FlagSubmission, {
 				challenge: { id: challengeId, solved },
 				validationOnly: true,
@@ -103,22 +103,67 @@ describe('FlagSubmission Component - User Workflow', () => {
 			const input = screen.getByLabelText('Enter flag');
 			const check = screen.getByRole('button', { name: 'Check flag' });
 			await user.click(input);
-			await user.paste(testFlag);
+			expect(read).not.toHaveBeenCalled();
+			await user.paste(`  ${testFlag}  `);
 			await user.click(check);
-			expect(submit).toHaveBeenCalledWith(challengeId, testFlag);
+			expect(read).toHaveBeenCalledWith(challengeId);
 			expect(toast.success).toHaveBeenCalledWith('Valid flag.');
-			expect(input).toHaveValue(testFlag);
+			expect(input).toHaveValue(`  ${testFlag}  `);
 			expect(screen.queryByText('Challenge solved!')).not.toBeInTheDocument();
 
-			await user.clear(input);
-			await user.paste(crypto.randomUUID());
 			await user.click(check);
 			expect(input).toHaveAccessibleDescription('Incorrect flag');
-			expect(submit).toHaveBeenCalledTimes(2);
+			expect(read).toHaveBeenCalledTimes(2);
+			expect(submitFlag).not.toHaveBeenCalled();
 			expect(onSolved).not.toHaveBeenCalled();
 			expect(onRepeated).not.toHaveBeenCalled();
 		}
 	);
+
+	it('offers regex review without claiming a nonliteral flag is valid or incorrect', async () => {
+		const user = userEvent.setup();
+		vi.mocked(getChallenge, { partial: true }).mockResolvedValueOnce({
+			flags: [{ flag: '^.+$', regex: true }]
+		});
+		renderWithProviders(FlagSubmission, {
+			challenge: { id: challengeId },
+			validationOnly: true
+		});
+		const input = screen.getByLabelText('Enter flag');
+		await user.click(input);
+		await user.paste(testFlag);
+		await user.click(screen.getByRole('button', { name: 'Check flag' }));
+		expect(screen.getByRole('status')).toHaveTextContent(/cannot evaluate regular expressions/);
+		expect(screen.getByRole('link', { name: 'Review flags' })).toHaveAttribute(
+			'href',
+			`/admin/challenges/${challengeId}/edit#flags`
+		);
+		expect(input).toHaveAttribute('aria-invalid', 'false');
+		expect(toast.success).not.toHaveBeenCalled();
+		expect(toast.error).not.toHaveBeenCalled();
+		expect(submitFlag).not.toHaveBeenCalled();
+		await user.clear(input);
+		expect(screen.queryByRole('link', { name: 'Review flags' })).not.toBeInTheDocument();
+	});
+
+	it('keeps staff checks read-only if challenge details cannot be loaded', async () => {
+		const user = userEvent.setup();
+		const onRepeated = vi.fn();
+		vi.mocked(getChallenge).mockRejectedValueOnce(new ApiError('Unable to load flags', 409));
+		renderWithProviders(FlagSubmission, {
+			challenge: { id: challengeId },
+			validationOnly: true,
+			onRepeated
+		});
+		const input = screen.getByLabelText('Enter flag');
+		await user.click(input);
+		await user.paste(testFlag);
+		await user.click(screen.getByRole('button', { name: 'Check flag' }));
+		expect(input).toHaveAccessibleDescription('Unable to load flags');
+		expect(input).toHaveValue(testFlag);
+		expect(submitFlag).not.toHaveBeenCalled();
+		expect(onRepeated).not.toHaveBeenCalled();
+	});
 
 	it('allows user to submit a correct flag and shows success', async () => {
 		const user = userEvent.setup();
@@ -160,7 +205,7 @@ describe('FlagSubmission Component - User Workflow', () => {
 		const user = userEvent.setup();
 		const onSolved = vi.fn();
 		const onRepeated = vi.fn();
-		vi.mocked(submitFlag).mockResolvedValueOnce({ status: 'Repeated' });
+		vi.mocked(submitFlag).mockRejectedValueOnce(new ApiError('Challenge already solved', 409));
 		renderWithProviders(FlagSubmission, { challenge: { id: challengeId }, onSolved, onRepeated });
 		await user.click(screen.getByLabelText('Enter flag'));
 		await user.paste(testFlag);
@@ -169,12 +214,14 @@ describe('FlagSubmission Component - User Workflow', () => {
 		expect(onRepeated).toHaveBeenCalledOnce();
 		expect(onSolved).not.toHaveBeenCalled();
 		expect(toast.success).not.toHaveBeenCalled();
+		expect(toast.error).not.toHaveBeenCalled();
 	});
 
-	it.each(['Invalid', 'Unknown'])('keeps the flag available for retry on %s', async (status) => {
+	it('keeps the flag available for retry on an unexpected status', async () => {
 		const user = userEvent.setup();
 		const onSolved = vi.fn();
-		vi.mocked(submitFlag).mockResolvedValueOnce({ status, first_blood: true });
+		// @ts-expect-error Exercise a malformed response outside the API contract.
+		vi.mocked(submitFlag).mockResolvedValueOnce({ status: 'Unknown', first_blood: true });
 		renderWithProviders(FlagSubmission, { challenge: { id: challengeId }, onSolved });
 		const input = screen.getByLabelText('Enter flag');
 		await user.click(input);
@@ -217,7 +264,7 @@ describe('FlagSubmission Component - User Workflow', () => {
 		const user = userEvent.setup();
 		const mockSubmit = vi.mocked(submitFlag);
 		const mockToast = vi.mocked(toast);
-		mockSubmit.mockResolvedValueOnce({ status: 'Wrong' });
+		mockSubmit.mockResolvedValueOnce({ status: 'Wrong', first_blood: false });
 
 		renderWithProviders(FlagSubmission, {
 			props: {
@@ -228,7 +275,7 @@ describe('FlagSubmission Component - User Workflow', () => {
 
 		const input = screen.getByLabelText(/enter flag/i) as HTMLInputElement;
 		await user.click(input);
-		await user.paste('TRX{wrong_flag}');
+		await user.paste(testFlag);
 		await user.click(screen.getByRole('button', { name: /submit/i }));
 
 		await waitFor(() => {

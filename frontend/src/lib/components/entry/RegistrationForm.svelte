@@ -13,11 +13,15 @@
 	import { authState, loadUser } from '$lib/stores/auth';
 	import { siteContent } from '$lib/site-content';
 	import { accountLinks } from '$lib/utils/account-links';
+	import { userError } from '$lib/utils/errors';
 	import {
+		announceRegistration,
 		clearPendingSignup,
 		clearVerificationTokenFromUrl,
 		readPendingSignup,
-		savePendingSignup
+		registrationChannel,
+		savePendingSignup,
+		type PendingSignup
 	} from '$lib/registration';
 	import EntryPanel from './EntryPanel.svelte';
 	import EntryField from './EntryField.svelte';
@@ -27,7 +31,11 @@
 	let { verify = false }: { verify?: boolean } = $props();
 
 	const queryClient = useQueryClient();
-	const links = $derived(accountLinks($page.url));
+	let pending = $state<PendingSignup | null>(null);
+	const links = $derived(accountLinks($page.url, pending?.redirect));
+	let channel: BroadcastChannel | null = null;
+	let otherTabWaiting = false;
+	let resumed = $state(false);
 	const needsVerification = $derived(verify || authState.emailVerification);
 	let requested = $state(false);
 	let fromLink = $state(false);
@@ -56,20 +64,83 @@
 		if (!needsVerification) return;
 		token = new URL(window.location.href).searchParams.get('token')?.trim() ?? '';
 		fromLink = !!token;
-		const pending = readPendingSignup();
+		pending = readPendingSignup();
 		requested = !!pending || fromLink;
 		email = pending?.email ?? '';
 		// Support links from older registration forms that collected the details first.
 		name = pending?.name ?? '';
 		password = confirm = pending?.password ?? '';
+
+		channel = registrationChannel();
+		if (channel) {
+			channel.onmessage = ({ data }) => {
+				if (data === 'lookup' && pending?.redirect && !registered) {
+					channel?.postMessage('waiting');
+				} else if (data === 'waiting') {
+					otherTabWaiting = true;
+				} else if (Number.isSafeInteger(data?.registered)) {
+					void resumeSignup(data.registered);
+				}
+			};
+			if ((verify || fromLink) && !links.redirect) channel.postMessage('lookup');
+		}
 		if (fromLink && name && password.length >= 8) void submit();
+		return () => {
+			channel?.close();
+			channel = null;
+		};
 	});
 
+	$effect(() => {
+		if (!pending?.expiresAt) return;
+		const timeout = setTimeout(() => {
+			clearPendingSignup();
+			pending = null;
+		}, pending.expiresAt - Date.now());
+		return () => clearTimeout(timeout);
+	});
+
+	async function matchesSignup(saved: PendingSignup) {
+		const id = authState.userMode ? authState.user?.team_id : authState.user?.id;
+		if (!id) return false;
+		const { getUserData } = await import('$lib/user');
+		const profile = await getUserData(id, authState.userMode);
+		return (
+			profile.id === id &&
+			profile.email?.toLowerCase() === saved.email.toLowerCase() &&
+			pending === saved &&
+			!!saved.expiresAt &&
+			saved.expiresAt > Date.now()
+		);
+	}
+
+	async function resumeSignup(id: number) {
+		const saved = pending;
+		if (!saved?.redirect || registered || busy) return;
+		busy = true;
+		try {
+			await loadUser();
+			if (authState.user?.id !== id || !(await matchesSignup(saved)) || !channel) return;
+			registered = true;
+			token = password = confirm = '';
+			clearPendingSignup();
+			queryClient.clear();
+			channel.postMessage({ resumed: id });
+			await goto(saved.redirect, { replaceState: true });
+		} catch (cause) {
+			error = userError(cause, 'Could not resume your signup.');
+		} finally {
+			busy = false;
+		}
+	}
+
 	async function changeEmail() {
+		const signUp = links.signUp;
 		clearPendingSignup();
+		pending = null;
 		clearVerificationTokenFromUrl();
 		if (verify) {
-			await goto(links.signUp);
+			await goto(signUp);
 			return;
 		}
 		error = token = '';
@@ -86,7 +157,7 @@
 		try {
 			if (!registered && requesting) {
 				await requestRegistrationVerification(address);
-				savePendingSignup({ email: address });
+				pending = savePendingSignup(address, links.redirect);
 				email = address;
 				requested = true;
 				return;
@@ -111,16 +182,29 @@
 				await goto(links.signIn);
 				return;
 			}
+			if (
+				finishing &&
+				!links.redirect &&
+				!resumed &&
+				otherTabWaiting &&
+				channel &&
+				(await announceRegistration(channel, authState.user.id))
+			) {
+				resumed = true;
+				return;
+			}
+			const target =
+				pending?.redirect && pending.redirect === links.redirect && !(await matchesSignup(pending))
+					? null
+					: links.redirect;
 			toast.success(finishing ? 'Email verified. Welcome aboard!' : 'Welcome aboard!');
 			await goto(
-				links.redirect ?? (authState.userMode || authState.user?.team_id ? '/challenges' : '/team')
+				target ?? (authState.userMode || authState.user?.team_id ? '/challenges' : '/team')
 			);
 		} catch (cause) {
 			error = registered
-				? 'Account created, but your profile could not be loaded. Please retry.'
-				: cause instanceof Error && cause.message
-					? cause.message
-					: 'Could not sign up. Please try again.';
+				? 'Account created. ' + userError(cause, 'Your profile could not be loaded. Please retry.')
+				: userError(cause, 'Could not sign up. Please try again.');
 			if (fromLink) fromLink = false;
 		} finally {
 			busy = false;
@@ -139,12 +223,14 @@
 </script>
 
 <EntryPanel
-	title={finishing ? 'Finish signing up' : 'Create an account'}
+	title={resumed ? 'Account created' : finishing ? 'Finish signing up' : 'Create an account'}
 	{description}
 	dense={!requesting}
 >
 	{#snippet intro()}
-		{#if finishing && !registered}
+		{#if resumed}
+			<p role="status">Return to the tab where you signed up to continue.</p>
+		{:else if finishing && !registered}
 			<div class="text-sm leading-5 wrap-anywhere text-muted-foreground" role="status">
 				{#if fromLink}
 					<p class="flex items-center gap-1.5">
@@ -153,6 +239,9 @@
 				{:else if email}
 					<span>Verification email sent to</span>
 					<strong class="font-medium text-foreground">{email}</strong>
+					{#if pending?.redirect}
+						<p>Keep this tab open to return to your link after verification.</p>
+					{/if}
 				{:else}
 					<p>Use the token from your email.</p>
 				{/if}
@@ -170,7 +259,12 @@
 	<form onsubmit={onSubmit} oninput={() => (error = '')} aria-busy={busy}>
 		<fieldset disabled={busy} class="min-w-0 {requesting ? 'space-y-5' : 'space-y-3'}">
 			{#if registered}
-				<EntrySubmit label="Retry loading account" busyLabel="Loading account..." {busy} {error} />
+				<EntrySubmit
+					label={resumed ? 'Continue here' : 'Retry loading account'}
+					busyLabel="Loading account..."
+					{busy}
+					{error}
+				/>
 			{:else}
 				{#if finishing && !fromLink}
 					<EntryField
@@ -228,9 +322,11 @@
 	</form>
 
 	{#snippet footer()}
-		Already have an account?
-		<a href={links.signIn} class="font-semibold text-teal-700 hover:underline dark:text-teal-300"
-			>Sign in</a
-		>
+		{#if !resumed}
+			Already have an account?
+			<a href={links.signIn} class="font-semibold text-teal-700 hover:underline dark:text-teal-300"
+				>Sign in</a
+			>
+		{/if}
 	{/snippet}
 </EntryPanel>

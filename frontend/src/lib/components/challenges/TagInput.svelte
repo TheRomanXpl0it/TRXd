@@ -1,14 +1,17 @@
 <script lang="ts">
 	import { X } from '@lucide/svelte';
+	import { uniqueEntries } from '$lib/utils/challenge-draft';
 
 	let {
 		placeholder = 'Add tags...',
 		value = $bindable<string[]>([]),
-		id
+		id,
+		error
 	}: {
 		placeholder?: string;
 		value?: string[];
 		id?: string;
+		error?: string;
 	} = $props();
 
 	let inputVal = $state('');
@@ -23,17 +26,7 @@
 	function addTag() {
 		const raw = inputVal.trim();
 		if (!raw) return;
-		const newTags = raw
-			.split(',')
-			.map((t) => t.trim())
-			.filter((t) => t.length > 0);
-		const current = [...tags];
-		for (const tag of newTags) {
-			if (!current.includes(tag)) {
-				current.push(tag);
-			}
-		}
-		value = current;
+		value = uniqueEntries([...tags, ...raw.split(',')]);
 		inputVal = '';
 	}
 
@@ -85,6 +78,8 @@
 		{id}
 		bind:this={inputEl}
 		bind:value={inputVal}
+		aria-invalid={!!error}
+		aria-describedby={error ? id + '-error' : undefined}
 		placeholder={tags.length === 0 ? placeholder : ''}
 		autocomplete="off"
 		onkeydown={onKeydown}
@@ -92,3 +87,6 @@
 		class="min-w-[120px] flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
 	/>
 </div>
+{#if error}
+	<p id={id + '-error'} class="text-sm text-destructive">{error}</p>
+{/if}

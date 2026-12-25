@@ -1,4 +1,10 @@
+<script module lang="ts">
+	type Renderer = typeof import('$lib/utils/markdown').renderMarkdown;
+	let cachedRenderer: Renderer | undefined;
+</script>
+
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 
 	interface Props {
@@ -8,21 +14,38 @@
 
 	let { content, class: className, ...rest }: Props = $props();
 
-	// Most visits to the home page and challenge grid need no Markdown at all.
-	const renderer = import('$lib/utils/markdown');
+	// Keep the lazy renderer, but avoid an await block retaining the loading
+	// skeletons and their parent dialog after the promise resolves.
+	let render = $state.raw<Renderer | null | undefined>(cachedRenderer);
+	onMount(() => {
+		if (render) return;
+		let mounted = true;
+		void import('$lib/utils/markdown').then(
+			(module) => {
+				cachedRenderer = module.renderMarkdown;
+				if (mounted) render = cachedRenderer;
+			},
+			() => {
+				if (mounted) render = null;
+			}
+		);
+		return () => {
+			mounted = false;
+		};
+	});
 </script>
 
 <div class="markdown-content min-w-0 wrap-anywhere {className || ''}" {...rest}>
-	{#await renderer}
+	{#if render}
+		<div class="content-reveal">{@html render(content)}</div>
+	{:else if render === null}
+		<div class="whitespace-pre-wrap">{content}</div>
+	{:else}
 		<div role="status" aria-label="Loading description" class="space-y-3 py-3">
 			<Skeleton class="h-3.5 w-11/12" />
 			<Skeleton class="h-3.5 w-2/3" />
 		</div>
-	{:then module}
-		<div class="content-reveal">{@html module.renderMarkdown(content)}</div>
-	{:catch}
-		<div class="whitespace-pre-wrap">{content}</div>
-	{/await}
+	{/if}
 </div>
 
 <style>

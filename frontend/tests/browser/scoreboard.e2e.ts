@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const hour = 3_600_000;
 const start = Date.UTC(2024, 10, 23, 8);
@@ -10,7 +10,7 @@ const teams = [
 		name: 'Paper Lantern Society',
 		score: 900,
 		country: 'DEU',
-		badges: [{ name: 'Student', description: 'Student division' }]
+		badges: ['Forensics']
 	},
 	{ id: 23, name: 'Chronos', score: 900, country: 'FRA' }
 ];
@@ -74,6 +74,38 @@ async function setup(
 test.afterEach(async ({ page }) => {
 	expect(await page.pageErrors()).toEqual([]);
 });
+
+for (const colorScheme of ['dark', 'light'] as const) {
+	test(`page numbers keep their contrast on hover and selection in ${colorScheme} mode`, async ({
+		page
+	}) => {
+		await page.emulateMedia({ colorScheme, reducedMotion: 'no-preference' });
+		await setup(page);
+		await page.goto('/scoreboard');
+		const pager = page.getByRole('navigation', { name: 'pagination' });
+		const first = pager.getByRole('button', { name: 'Page 1', exact: true });
+		const second = pager.getByRole('button', { name: 'Page 2', exact: true });
+		const palette = await page.locator('body').evaluate((body) => {
+			const { color, backgroundColor } = getComputedStyle(body);
+			return { color, backgroundColor };
+		});
+		async function expectSelected(current: Locator) {
+			await expect(current).toHaveAttribute('aria-current', 'page');
+			await current.hover();
+			await expect(current).toHaveCSS('background-color', palette.color);
+			await expect(current).toHaveCSS('color', palette.backgroundColor);
+			// Inverting both colors through a fade makes the numeral disappear halfway.
+			await expect(current).not.toHaveCSS('transition-property', /\b(all|color)\b/);
+		}
+		await expectSelected(first);
+		await second.click();
+		await expect(page).toHaveURL(/\?page=2$/);
+		await expectSelected(second);
+		await expect(first).toHaveCSS('color', palette.color);
+		await expect(first).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+		await expect(first).not.toHaveCSS('transition-property', /\b(all|color)\b/);
+	});
+}
 
 test('the replay and time cursor only change the chart, including during a focused comparison', async ({
 	page
@@ -152,17 +184,22 @@ test('solo rankings show the right account, country, badge and official gap even
 	await page.goto('/scoreboard');
 	const table = page.getByRole('table');
 	await expect(table.getByRole('columnheader', { name: 'Player' })).toBeVisible();
+	await expect(table.locator('[data-medal]')).toHaveCount(3);
+	for (const place of [1, 2, 3]) {
+		const cell = table.getByRole('cell', { name: '#' + place, exact: true });
+		await expect(cell.locator(`[data-medal="${place}"]`)).toBeVisible();
+	}
 	const row = table.getByRole('row').filter({ hasText: teams[1].name });
 	await expect(row.getByRole('link')).toHaveAttribute('href', '/account/13');
 	await expect(row.getByText('You', { exact: true })).toBeVisible();
 	await expect(row.getByText('Germany')).toBeVisible();
 	await expect(row.getByText('−300', { exact: true })).toBeVisible();
 	// Scrolling dismisses open tooltips. Bring the row into view before hovering.
-	const badge = row.getByRole('button', { name: 'Student' });
+	const badge = row.getByRole('button', { name: 'Forensics' });
 	await badge.scrollIntoViewIfNeeded();
 	await expect(badge).toBeInViewport({ ratio: 1 });
 	await badge.hover();
-	await expect(page.getByRole('tooltip')).toContainText('Student division');
+	await expect(page.getByRole('tooltip')).toContainText('Completed all Forensics challenges');
 	await page.goto('/scoreboard?page=2');
 	await expect(table.getByRole('link', { name: 'Astra' })).toHaveAttribute('href', '/account/25');
 	await expect(table.getByText('−1,125', { exact: true })).toBeVisible();
@@ -263,6 +300,40 @@ const topTen = Array.from({ length: 10 }, (_, i) => ({
 	team_id: i + 1,
 	team_name: 'Contender ' + (i + 1)
 }));
+
+test('scrubbing keeps the plot stationary and every marker aligned with the time cursor', async ({
+	page
+}) => {
+	await setup(page, { graph: topTen });
+	await page.goto('/scoreboard');
+	const slider = page.getByRole('slider', { name: 'Explore score history' });
+	const chart = page.getByRole('img', { name: 'Score history' });
+	const entries = page.getByRole('button', { name: /^Contender / });
+	await expect(entries).toHaveCount(topTen.length);
+	const markers = page.getByRole('region', { name: 'Score progression' }).locator('circle[cy]');
+	const box = (await slider.boundingBox())!;
+	const bounds = (await chart.boundingBox())!;
+
+	for (const fraction of [0.5, 0, 1]) {
+		if (fraction === 0.5) await slider.click({ position: { x: box.width / 2, y: box.height / 2 } });
+		else await slider.press(fraction === 0 ? 'Home' : 'End');
+		const expectedX = box.x + box.width * fraction;
+		const xs = await markers.evaluateAll((items) =>
+			items.map((item) => {
+				const { x, width } = item.getBoundingClientRect();
+				return x + width / 2;
+			})
+		);
+		expect(xs).toHaveLength(topTen.length);
+		for (const x of xs) expect(Math.abs(x - expectedX)).toBeLessThan(2);
+		expect(Math.abs((await chart.boundingBox())!.x - bounds.x)).toBeLessThan(1);
+		const instant = (await slider.getAttribute('aria-valuetext'))!.split(', Contender')[0];
+		const score = fraction === 1 ? '1,200' : fraction === 0 ? '0' : '600';
+		await expect(entries.first()).toHaveAccessibleDescription(
+			`${score} points at ${instant}. Select to highlight solves and first bloods.`
+		);
+	}
+});
 
 test('all ten leaders are visible at once on narrow phones, tablets and desktops', async ({
 	page

@@ -45,8 +45,9 @@ export function rename(event: SiteContent, name: string) {
 	event.brand.shortName = name;
 }
 
-export function newEvent(name: string) {
+export function newProfile(name: string, trainingMode: boolean) {
 	const event = structuredClone(defaults);
+	event.features.trainingMode = trainingMode;
 	Object.assign(event.brand, {
 		shortName: name,
 		browserTitle: name,
@@ -72,6 +73,13 @@ export function newEvent(name: string) {
 	});
 	event.settings.appearanceDescription = 'Choose how the platform looks for you.';
 	event.auth.supportEmail = '';
+	if (trainingMode) {
+		event.home.eventFormatValue = '';
+		event.home.eventFormatLabel = '';
+		event.home.primaryCtaHref = '/challenges';
+		event.home.primaryCtaLabel = 'Play';
+		event.auth.signUpDescription = 'Create an account to track your progress.';
+	}
 	event.challenges.flagPlaceholder = 'CTF{...}';
 	return event;
 }

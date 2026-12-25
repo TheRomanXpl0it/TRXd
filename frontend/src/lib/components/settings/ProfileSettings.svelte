@@ -4,6 +4,7 @@
 	import { authState } from '$lib/stores/auth';
 	import { getTeam, updateTeam } from '$lib/team';
 	import { getUserData, updateUser } from '$lib/user';
+	import { userError } from '$lib/utils/errors';
 	import { profileId } from '$lib/utils/profile';
 	import { refreshProfile } from '$lib/utils/profile-cache';
 	import { Button } from '$lib/components/ui/button';
@@ -29,7 +30,7 @@
 		staleTime: 10_000
 	}));
 	const profile = $derived(id && profileId(query.data?.id) === id ? query.data : undefined);
-	const loading = $derived(!profile && query.isLoading);
+	const loading = $derived(id !== null && !profile && query.isPending);
 
 	// Edits take precedence over a background profile refresh until saved or discarded.
 	let draftName = $state<string>();
@@ -64,10 +65,7 @@
 			await refreshProfile(client, team);
 			discard();
 		} catch (cause) {
-			error =
-				cause instanceof Error && cause.message
-					? cause.message
-					: 'Could not save your changes. Try again.';
+			error = userError(cause, 'Could not save your changes. Try again.');
 		} finally {
 			saving = false;
 		}
@@ -135,8 +133,8 @@
 					</div>
 				{:else}
 					<div class="flex min-h-40 flex-col items-center justify-center gap-3 text-center">
-						<p role="alert" class="text-sm text-muted-foreground">
-							Could not load your {title.toLowerCase()}.
+						<p role="alert" class="text-sm wrap-anywhere text-muted-foreground">
+							{userError(query.error, `Could not load your ${title.toLowerCase()}.`)}
 						</p>
 						{#if id}
 							<Button onclick={() => query.refetch()} variant="outline" size="sm"

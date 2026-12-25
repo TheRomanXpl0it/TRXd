@@ -89,7 +89,7 @@ describe('Sign in', () => {
 		await user.type(screen.getByLabelText('Email'), email);
 		await user.type(screen.getByLabelText('Password'), crypto.randomUUID());
 		await user.click(screen.getByRole('button', { name: 'Sign in' }));
-		expect(await screen.findByRole('alert')).toHaveTextContent('Sign-in succeeded');
+		expect(await screen.findByRole('alert')).toHaveTextContent(/Sign-in succeeded.*Offline/);
 		expect(goto).not.toHaveBeenCalled();
 		await user.click(screen.getByRole('button', { name: 'Retry loading account' }));
 		expect(login).toHaveBeenCalledOnce();

@@ -157,7 +157,7 @@
 				{#if mounted}
 					{#key version}
 						<iframe
-							title="TRXd event preview"
+							title={content.features.trainingMode ? 'TRXd training preview' : 'TRXd event preview'}
 							width={device.width}
 							height={device.height}
 							style:transform={'scale(' + scale + ')'}

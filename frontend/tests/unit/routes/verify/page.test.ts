@@ -5,6 +5,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const password = crypto.randomUUID();
 const verificationToken = crypto.randomUUID();
 
+const getUserData = vi.hoisted(() => vi.fn());
+vi.mock('$lib/user', () => ({ getUserData }));
+
 const { completeVerifiedRegistration, loadUser, goto, toast, authState } = vi.hoisted(() => ({
 	completeVerifiedRegistration: vi.fn(),
 	loadUser: vi.fn(),
@@ -14,7 +17,7 @@ const { completeVerifiedRegistration, loadUser, goto, toast, authState } = vi.ho
 		error: vi.fn()
 	},
 	authState: {
-		user: { team_id: null as number | null },
+		user: { id: 8, team_id: null as number | null },
 		ready: true,
 		userMode: false,
 		emailVerification: true,
@@ -43,6 +46,7 @@ vi.mock('svelte-sonner', () => ({
 
 import { renderWithProviders } from '../../render';
 import Page from '../../../../src/routes/verify/+page.svelte';
+import { savePendingSignup } from '$lib/registration';
 
 describe('Verify Page', () => {
 	beforeEach(() => {
@@ -50,11 +54,29 @@ describe('Verify Page', () => {
 		sessionStorage.clear();
 		window.history.replaceState({}, '', '/verify');
 
-		authState.user = { team_id: null };
+		authState.user = { id: 8, team_id: null };
 		authState.userMode = false;
 
 		vi.mocked(completeVerifiedRegistration).mockResolvedValue(undefined);
 		vi.mocked(loadUser).mockResolvedValue(undefined);
+	});
+
+	it.each([
+		['tester@example.org', '/challenges?id=42'],
+		['someone.else@example.org', '/team']
+	])('only resumes a saved challenge for the matching account (%s)', async (email, target) => {
+		savePendingSignup('tester@example.org', '/challenges?id=42');
+		window.history.replaceState({}, '', `/verify?token=${verificationToken}`);
+		getUserData.mockResolvedValueOnce({ id: 8, email });
+		const user = userEvent.setup();
+		renderWithProviders(Page);
+		await user.type(screen.getByLabelText(/username/i), 'tester');
+		await user.type(screen.getByLabelText(/^password$/i), password);
+		await user.type(screen.getByLabelText(/confirm password/i), password);
+		await user.click(screen.getByRole('button', { name: /complete sign up/i }));
+		await waitFor(() => expect(goto).toHaveBeenCalledWith(target));
+		expect(getUserData).toHaveBeenCalledWith(8, false);
+		expect(sessionStorage.getItem('pending-signup')).toBeNull();
 	});
 
 	it('auto-completes verification from the email link when pending signup data exists', async () => {

@@ -1,3 +1,5 @@
+import { connectionMessage, httpErrorMessage, offlineMessage, userError } from './utils/errors';
+
 const BASE = '/api';
 
 function urlOf(path: string): string {
@@ -12,9 +14,9 @@ async function parse<T>(res: Response): Promise<T> {
 	if (contentType.includes('application/json')) {
 		try {
 			return (await res.json()) as T;
-		} catch (e) {
-			// If we expected JSON but it failed to parse, that's a hard error
-			throw new Error('Expected JSON response, but parsing failed.');
+		} catch (error) {
+			if (!(error instanceof SyntaxError)) throw error;
+			throw new Error('The server returned an unreadable response. Please try again.');
 		}
 	}
 	return (await res.text()) as unknown as T;
@@ -27,7 +29,15 @@ function getCookie(name: string): string | null {
 	return match ? decodeURIComponent(match[1]) : null;
 }
 
-import type { BaseResponse } from './types';
+async function errorBody(response: Response): Promise<unknown> {
+	const text = await response.text();
+	// Some endpoints and proxies send JSON without a JSON content type.
+	try {
+		return JSON.parse(text);
+	} catch {
+		return text;
+	}
+}
 
 export class ApiError extends Error {
 	status: number;
@@ -75,63 +85,42 @@ export async function api<T>(
 		headers.set('X-CSRF-Token', csrf);
 	}
 
+	if (typeof navigator !== 'undefined' && navigator.onLine === false)
+		throw new Error(offlineMessage);
+
+	const method = (init.method || 'GET').toUpperCase();
+	const signal = init.signal ?? (method === 'GET' ? AbortSignal.timeout?.(15_000) : undefined);
 	let res: Response;
+	let parsedData: unknown;
 	try {
 		res = await fetcher(urlOf(path), {
 			credentials: 'include',
 			mode: 'cors',
 			...init,
+			signal,
 			headers,
 			body
 		});
-	} catch (err: any) {
-		throw new Error(
-			err?.message && !err.message.toLowerCase().includes('fetch')
-				? err.message
-				: 'Cannot connect to server. Please check your connection.'
-		);
+		if (res.ok) return await parse<T>(res);
+		parsedData = await errorBody(res);
+	} catch (error) {
+		if (signal?.aborted) {
+			if (signal.reason?.name === 'TimeoutError') {
+				throw new Error('The request timed out. Please try again.');
+			}
+			throw error;
+		}
+		throw new Error(userError(error, connectionMessage));
 	}
 
-	const method = (init.method || 'GET').toUpperCase();
-
-	if (!res.ok) {
-		let errorMessage = res.statusText;
-		let parsedData: any = undefined;
-		try {
-			const errorBody = await parse<BaseResponse>(res);
-			parsedData = errorBody;
-			if (typeof errorBody === 'object' && errorBody?.error) {
-				errorMessage = errorBody.error;
-			} else if (typeof errorBody === 'object' && errorBody?.message) {
-				errorMessage = errorBody.message;
-			} else if (typeof errorBody === 'object' && errorBody?.errors && errorBody.errors.length > 0) {
-				errorMessage = errorBody.errors[0];
-			}
-		} catch {
-			// use default statusText if parsing fails
-		}
-		if (res.status === 502 || res.status === 503 || res.status === 504) {
-			if (!errorMessage || errorMessage === res.statusText) {
-				errorMessage = 'Cannot connect to server. Please check your connection.';
-			}
-		}
-
-		if (res.status >= 500 && method !== 'GET') {
-			if (
-				typeof window !== 'undefined' &&
-				(window.location.pathname.startsWith('/admin') || path.startsWith('/admin'))
-			) {
-				const alertText = `Server Error (${res.status}): ${errorMessage || 'Internal Server Error'}\n\nAn unexpected server error occurred while performing this action.`;
-				try {
-					window.alert(alertText);
-				} catch {
-					// safe fallback in environments where alert is not supported
-				}
-			}
-		}
-
-		throw new ApiError(errorMessage, res.status, res, parsedData);
+	const errorMessage = httpErrorMessage(res.status, parsedData, path, res.statusText);
+	if (
+		res.status >= 500 &&
+		method !== 'GET' &&
+		typeof window !== 'undefined' &&
+		(window.location.pathname.startsWith('/admin') || path.startsWith('/admin'))
+	) {
+		window.alert(`Server Error (${res.status}): ${errorMessage}`);
 	}
-
-	return parse<T>(res);
+	throw new ApiError(errorMessage, res.status, res, parsedData);
 }

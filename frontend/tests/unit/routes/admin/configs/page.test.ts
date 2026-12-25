@@ -87,6 +87,53 @@ describe('Admin configs page', () => {
 		});
 	});
 
+	it('blocks blank scoring rules and refreshes scores after a valid change', async () => {
+		const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+		const decay = { key: 'chall-points-decay', name: 'Points decay', type: 'int' };
+		getConfigsMock
+			.mockResolvedValueOnce([{ ...decay, value: '15' }])
+			.mockResolvedValueOnce([{ ...decay, value: '0' }]);
+		render(Page);
+		const input = await screen.findByLabelText('Points decay');
+		const save = screen.getByRole('button', { name: 'Save changes' });
+		await fireEvent.input(input, { target: { value: '' } });
+		expect(save).toBeDisabled();
+		await fireEvent.submit(screen.getByRole('form', { name: 'Configuration' }));
+		expect(updateConfigsMock).not.toHaveBeenCalled();
+		await fireEvent.input(input, { target: { value: '0' } });
+		await fireEvent.click(save);
+		await waitFor(() => expect(showSuccessMock).toHaveBeenCalledOnce());
+		expect(updateConfigsMock).toHaveBeenCalledExactlyOnceWith({ key: decay.key, value: '0' });
+		for (const key of [
+			'challenges',
+			'user',
+			'users',
+			'team',
+			'teams',
+			'scoreboard',
+			'scoreboard-graph'
+		]) {
+			expect(invalidate).toHaveBeenCalledWith({ queryKey: [key] });
+		}
+	});
+
+	it('refreshes only the graph if the scoreboard size saves but the scoring rule fails', async () => {
+		const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+		getConfigsMock.mockResolvedValue([
+			{ key: 'chall-min-points', name: 'Minimum points', type: 'int', value: '50' },
+			{ key: 'scoreboard-top', name: 'Scoreboard size', type: 'int', value: '10' }
+		]);
+		updateConfigsMock.mockRejectedValueOnce(new Error('Try later'));
+		render(Page);
+		await fireEvent.input(await screen.findByLabelText('Minimum points'), {
+			target: { value: '20' }
+		});
+		await fireEvent.input(screen.getByLabelText('Scoreboard size'), { target: { value: '5' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+		expect(await screen.findByRole('alert')).toHaveTextContent('Try later');
+		expect(invalidate).toHaveBeenCalledExactlyOnceWith({ queryKey: ['scoreboard-graph'] });
+	});
+
 	it('keeps configuration data out of the page until admin access is available', async () => {
 		authState.ready = false;
 		getConfigsMock.mockResolvedValue([]);

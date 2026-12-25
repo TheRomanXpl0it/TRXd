@@ -4,6 +4,7 @@ import {
 	hour,
 	milliseconds,
 	snapshotAt,
+	snapshotReader,
 	scoreTicks,
 	stepPath,
 	timeTicks
@@ -64,6 +65,21 @@ describe('score history', () => {
 		const y = (score: number) => 400 - score;
 		expect(stepPath(points, start + 2 * hour, end, x, y)).toBe('M2 200.00H8.00V0.00H8');
 		expect(stepPath(points, start + 2 * hour, end - hour, x, y)).toBe('M2 200.00H7');
+	});
+
+	it('reuses unchanged snapshots and handles exact boundaries, ties and reverse seeks', () => {
+		const { points } = buildHistory(data, start, end, end).series[1];
+		const read = snapshotReader(points);
+		const empty = read(start);
+		expect(read(start + hour - 1)).toBe(empty);
+		const both = read(start + hour);
+		expect(both).toEqual({ score: 200, solves: 2, firstBloods: 1 });
+		expect(read(end - 1)).toBe(both);
+		expect(read(end)).toEqual({ score: 400, solves: 3, firstBloods: 1 });
+		for (const time of [end - 1, start + hour, start + hour - 1, end, start]) {
+			expect(read(time)).toEqual(snapshotAt(points, time));
+		}
+		expect(snapshotReader([])(end)).toEqual(empty);
 	});
 
 	it('supports older solve tuples and keeps a nonempty axis for one solve', () => {

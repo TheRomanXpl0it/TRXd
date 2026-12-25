@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, onDestroy } from 'svelte';
+	import { onMount } from 'svelte';
 	import type { PixelBackgroundTheme } from '$lib/stores/pixel-background';
 
 	let {
@@ -19,26 +19,22 @@
 	} = $props();
 
 	let canvas: HTMLCanvasElement;
-	let ctx: CanvasRenderingContext2D | null;
+	let ctx = $state.raw<CanvasRenderingContext2D | null>(null);
 
 	// Game of Life Logic constants
 	const TARGET_CELL_SIZE = 16;
+	// Only the soft edges need more than one sample per cell, even on high-DPI screens.
+	const TILE_SIZE = 8;
 	const FPS = 8;
 	const MAX_AGE = 14;
 
 	let COLS = 0;
 	let ROWS = 0;
-	let viewportW = 0;
-	let viewportH = 0;
-	let isDarkTheme = false;
-	let prefersReducedMotion = false;
-	let grid: any[] = [];
-	let nextGrid: any[] = [];
+	type Cell = ReturnType<typeof createCell>;
+	let grid: Cell[][] = [];
+	let nextGrid: Cell[][] = [];
 	let recentActivity: number[] = [];
-	let lastTime = 0;
-	let animationFrame: number | null = null;
-	let themeObserver: MutationObserver | null = null;
-	let motionMedia: MediaQueryList | null = null;
+	let isDarkTheme = $state(false);
 
 	const PATTERNS = [
 		{
@@ -202,40 +198,26 @@
 	}
 
 	function resizeCanvas() {
-		if (!canvas) return;
-		const dpr = Math.min(window.devicePixelRatio || 1, 2);
-		viewportW = window.innerWidth;
-		viewportH = window.innerHeight;
+		const cols = Math.max(1, Math.ceil(window.innerWidth / TARGET_CELL_SIZE));
+		const rows = Math.max(1, Math.ceil(window.innerHeight / TARGET_CELL_SIZE));
+		if (cols === COLS && rows === ROWS) return;
 
-		canvas.style.width = viewportW + 'px';
-		canvas.style.height = viewportH + 'px';
-		canvas.width = Math.floor(viewportW * dpr);
-		canvas.height = Math.floor(viewportH * dpr);
+		// Keep the pattern in place when the phone address bar changes the viewport.
+		const previous = grid;
+		COLS = cols;
+		ROWS = rows;
+		grid = Array.from({ length: rows }, (_, y) =>
+			Array.from({ length: cols }, (_, x) => previous[y]?.[x] ?? randomCell(0.03))
+		);
+		nextGrid = Array.from({ length: rows }, () => Array.from({ length: cols }, () => createCell()));
+		if (!previous.length) seedInitialPatterns();
+		recentActivity = [];
 
-		if (!ctx) ctx = canvas.getContext('2d', { alpha: true });
-		if (!ctx) return;
-
-		ctx.setTransform(1, 0, 0, 1, 0, 0);
-		ctx.scale(dpr, dpr);
-
-		const newCols = Math.ceil(viewportW / TARGET_CELL_SIZE);
-		const newRows = Math.ceil(viewportH / TARGET_CELL_SIZE);
-
-		if (newCols !== COLS || newRows !== ROWS || !grid.length) {
-			COLS = newCols;
-			ROWS = newRows;
-			grid = Array.from({ length: ROWS }, () =>
-				Array.from({ length: COLS }, () => randomCell(0.03))
-			);
-			nextGrid = Array.from({ length: ROWS }, () =>
-				Array.from({ length: COLS }, () => createCell(0, 0, 0))
-			);
-			seedInitialPatterns();
-			recentActivity = [];
-		}
-
-		// Resizing clears the canvas, including when reduced motion stops the animation.
-		drawGrid();
+		canvas.width = cols * TILE_SIZE;
+		canvas.height = rows * TILE_SIZE;
+		canvas.style.width = cols * TARGET_CELL_SIZE + 'px';
+		canvas.style.height = rows * TARGET_CELL_SIZE + 'px';
+		if (previous.length) drawGrid();
 	}
 
 	function seedInitialPatterns() {
@@ -255,53 +237,34 @@
 		}
 	}
 
-	function countNeighbors(x: number, y: number) {
-		let sum = 0;
-		for (let dy = -1; dy <= 1; dy++) {
-			for (let dx = -1; dx <= 1; dx++) {
-				if (dx === 0 && dy === 0) continue;
-				const nx = (x + dx + COLS) % COLS;
-				const ny = (y + dy + ROWS) % ROWS;
-				sum += grid[ny][nx].s;
-			}
-		}
-		return sum;
-	}
-
 	function nextGeneration() {
-		if (!grid.length || !nextGrid.length) return;
-
-		for (let y = 0; y < ROWS; y++) {
-			for (let x = 0; x < COLS; x++) {
-				const cell = grid[y][x];
-				const nCell = nextGrid[y][x];
-				nCell.s = cell.s;
-				nCell.a = cell.a;
-				nCell.g = Math.max(0, cell.g * 0.94);
-				nCell.t = cell.t;
-			}
-		}
-
 		let flips = 0;
-
 		for (let y = 0; y < ROWS; y++) {
+			const above = grid[y === 0 ? ROWS - 1 : y - 1];
+			const row = grid[y];
+			const below = grid[y === ROWS - 1 ? 0 : y + 1];
 			for (let x = 0; x < COLS; x++) {
-				const cell = grid[y][x];
-				const neighbors = countNeighbors(x, y);
-
-				if (cell.s === 0 && neighbors === 3) {
-					nextGrid[y][x].s = 1;
-					nextGrid[y][x].a = 0;
-					nextGrid[y][x].g = 1;
+				const left = x === 0 ? COLS - 1 : x - 1;
+				const right = x === COLS - 1 ? 0 : x + 1;
+				const neighbors =
+					above[left].s +
+					above[x].s +
+					above[right].s +
+					row[left].s +
+					row[right].s +
+					below[left].s +
+					below[x].s +
+					below[right].s;
+				const cell = row[x];
+				const next = nextGrid[y][x];
+				next.t = cell.t;
+				next.s = neighbors === 3 || (cell.s && neighbors === 2) ? 1 : 0;
+				next.a = next.s && cell.s ? Math.min(MAX_AGE, cell.a + 1) : 0;
+				if (cell.s !== next.s) {
+					next.g = next.s ? 1 : 0.35;
 					flips++;
-				} else if (cell.s === 1 && (neighbors < 2 || neighbors > 3)) {
-					nextGrid[y][x].s = 0;
-					nextGrid[y][x].a = 0;
-					nextGrid[y][x].g = 0.35;
-					flips++;
-				} else if (cell.s === 1) {
-					nextGrid[y][x].a = Math.min(MAX_AGE, cell.a + 1);
-					nextGrid[y][x].g = Math.max(nextGrid[y][x].g, 0.18);
+				} else {
+					next.g = Math.max(next.s ? 0.18 : 0, cell.g * 0.94);
 				}
 			}
 		}
@@ -332,17 +295,21 @@
 		nextGrid = temp;
 	}
 
-	function injectWeightedPattern(targetGrid: any[][], gentle = false) {
+	function injectWeightedPattern(targetGrid: Cell[][], gentle = false) {
 		const chosen = pickPattern();
 		injectPatternObject(targetGrid, chosen, gentle);
 	}
 
-	function injectSpecificPattern(targetGrid: any[][], name: string, gentle = false) {
+	function injectSpecificPattern(targetGrid: Cell[][], name: string, gentle = false) {
 		const chosen = PATTERNS.find((p) => p.name === name);
 		if (chosen) injectPatternObject(targetGrid, chosen, gentle);
 	}
 
-	function injectPatternObject(targetGrid: any[][], patternObj: any, gentle = false) {
+	function injectPatternObject(
+		targetGrid: Cell[][],
+		patternObj: (typeof PATTERNS)[number],
+		gentle = false
+	) {
 		const pattern = transformPattern(patternObj.cells);
 		const ph = pattern.length;
 		const pw = pattern[0].length;
@@ -363,162 +330,105 @@
 		}
 	}
 
+	// Blur a small square once per color. A CSS blur on a fixed, viewport-sized
+	// canvas makes the browser filter the entire background during scrolling.
+	function createTile(color: string, radius: number, padding: number) {
+		const tile = document.createElement('canvas');
+		tile.width = tile.height = TILE_SIZE + 2 * padding;
+		const brush = tile.getContext('2d')!;
+		brush.fillStyle = color;
+		if (radius > 0 && typeof brush.filter !== 'string') {
+			// Older canvas implementations can draw the soft square as a shadow.
+			brush.shadowColor = color;
+			brush.shadowBlur = 2 * radius;
+			brush.shadowOffsetX = tile.width;
+			brush.fillRect(padding - tile.width, padding, TILE_SIZE, TILE_SIZE);
+		} else {
+			brush.filter = 'blur(' + radius + 'px) saturate(0.9)';
+			brush.fillRect(padding, padding, TILE_SIZE, TILE_SIZE);
+		}
+		return tile;
+	}
+
+	function createPalette(name: PixelBackgroundTheme) {
+		const colors = getThemeColorsByTheme(name);
+		const radius = (blurAmount * TILE_SIZE) / TARGET_CELL_SIZE;
+		const padding = Math.ceil(3 * radius);
+		return {
+			padding,
+			alive: createTile(colors.alive, radius, padding),
+			aliveLight: createTile(colors.aliveLight, radius, padding),
+			aliveDark: createTile(colors.aliveDark, radius, padding)
+		};
+	}
+
+	const teal = $derived(createPalette('default'));
+	const gray = $derived(createPalette('finished'));
+
 	function drawGrid() {
 		if (!ctx || !COLS || !ROWS) return;
-
-		const tealColors = getThemeColorsByTheme('default');
-		const grayColors = getThemeColorsByTheme('finished');
-
-		const cellW = Math.ceil(viewportW / COLS);
-		const cellH = Math.ceil(viewportH / ROWS);
-
-		ctx.clearRect(0, 0, viewportW, viewportH);
-
+		const primary = theme === 'finished' ? gray : teal;
+		const secondary = theme === 'mixed' ? gray : primary;
+		const padding = primary.padding;
+		ctx.clearRect(0, 0, canvas.width, canvas.height);
+		// Adjacent squares contribute to the same softened edge.
+		ctx.globalCompositeOperation = 'lighter';
 		for (let y = 0; y < ROWS; y++) {
 			for (let x = 0; x < COLS; x++) {
 				const cell = grid[y][x];
 				if (!cell.s && cell.g < 0.04) continue;
-
-				let alpha = 0;
-
-				// Decide color palette
-				let palette;
-				if (theme === 'mixed') {
-					palette = cell.t === 0 ? tealColors : grayColors;
-				} else if (theme === 'finished') {
-					palette = grayColors;
-				} else {
-					palette = tealColors;
-				}
-
-				let fill = palette.alive;
-
-				if (cell.s) {
-					if (cell.a < 2) fill = palette.aliveLight;
-					else if (cell.a > 8) fill = palette.aliveDark;
-					else fill = palette.alive;
-
-					alpha = 0.11 + Math.min(cell.g * 0.22, 0.22);
-				} else {
-					fill = palette.alive;
-					alpha = cell.g * 0.06;
-				}
-
-				const px = x * cellW;
-				const py = y * cellH;
-
-				ctx.fillStyle = hexToRgba(fill, alpha);
-				ctx.fillRect(px, py, cellW, cellH);
+				const palette = cell.t ? secondary : primary;
+				let tile = palette.alive;
+				if (cell.s && cell.a < 2) tile = palette.aliveLight;
+				else if (cell.s && cell.a > 8) tile = palette.aliveDark;
+				ctx.globalAlpha = cell.s ? 0.11 + cell.g * 0.22 : cell.g * 0.06;
+				ctx.drawImage(tile, x * TILE_SIZE - padding, y * TILE_SIZE - padding);
 			}
 		}
 	}
 
-	const rgbCache = new Map<string, string>();
-	function hexToRgba(hex: string, alpha: number) {
-		let prefix = rgbCache.get(hex);
-		if (!prefix) {
-			const clean = hex.replace('#', '');
-			const full =
-				clean.length === 3
-					? clean
-							.split('')
-							.map((c) => c + c)
-							.join('')
-					: clean;
-			const bigint = parseInt(full, 16);
-			const r = (bigint >> 16) & 255;
-			const g = (bigint >> 8) & 255;
-			const b = bigint & 255;
-			prefix = `${r}, ${g}, ${b}`;
-			rgbCache.set(hex, prefix);
-		}
-		return `rgba(${prefix}, ${alpha})`;
-	}
-
-	function animate(time: number) {
-		if (document.hidden || prefersReducedMotion) {
-			animationFrame = null;
-			return;
-		}
-		const interval = 1000 / FPS;
-		const delta = time - lastTime;
-		if (delta >= interval) {
-			drawGrid();
-			nextGeneration();
-			lastTime = time - (delta % interval);
-		}
-		animationFrame = requestAnimationFrame(animate);
-	}
-
-	function startAnimation() {
-		if (document.hidden || prefersReducedMotion || animationFrame !== null) return;
-		lastTime = performance.now();
-		animationFrame = requestAnimationFrame(animate);
-	}
-
-	function stopAnimation() {
-		if (animationFrame !== null) {
-			cancelAnimationFrame(animationFrame);
-			animationFrame = null;
-		}
-	}
-
-	function handleVisibilityChange() {
-		if (document.hidden) {
-			stopAnimation();
-		} else {
-			startAnimation();
-		}
-	}
-
-	function handleMotionChange(e: MediaQueryListEvent) {
-		prefersReducedMotion = e.matches;
-		if (prefersReducedMotion) {
-			stopAnimation();
-			drawGrid();
-		} else {
-			startAnimation();
-		}
-	}
-
-	onMount(() => {
-		isDarkTheme = document.documentElement.classList.contains('dark');
-		themeObserver = new MutationObserver(() => {
-			isDarkTheme = document.documentElement.classList.contains('dark');
-			drawGrid();
-		});
-		themeObserver.observe(document.documentElement, {
-			attributes: true,
-			attributeFilter: ['class']
-		});
-
-		motionMedia = window.matchMedia?.('(prefers-reduced-motion: reduce)') ?? null;
-		prefersReducedMotion = motionMedia?.matches ?? false;
-		motionMedia?.addEventListener?.('change', handleMotionChange);
-
-		resizeCanvas();
-		startAnimation();
-		window.addEventListener('resize', resizeCanvas);
-		document.addEventListener('visibilitychange', handleVisibilityChange);
+	// Update the palette on route and theme changes even with motion disabled.
+	$effect(() => {
+		drawGrid();
 	});
 
-	onDestroy(() => {
-		if (typeof window !== 'undefined') {
-			window.removeEventListener('resize', resizeCanvas);
-			document.removeEventListener('visibilitychange', handleVisibilityChange);
-			motionMedia?.removeEventListener?.('change', handleMotionChange);
-			themeObserver?.disconnect();
-			stopAnimation();
+	onMount(() => {
+		ctx = canvas.getContext('2d');
+		if (!ctx) return;
+		const media = window.matchMedia('(prefers-reduced-motion: reduce)');
+		let timer: ReturnType<typeof setInterval> | undefined;
+		function syncPlayback() {
+			clearInterval(timer);
+			if (document.hidden || media.matches) return;
+			timer = setInterval(() => {
+				nextGeneration();
+				drawGrid();
+			}, 1000 / FPS);
 		}
+
+		function syncTheme() {
+			isDarkTheme = document.documentElement.classList.contains('dark');
+		}
+		const observer = new MutationObserver(syncTheme);
+		observer.observe(document.documentElement, { attributeFilter: ['class'] });
+		syncTheme();
+		resizeCanvas();
+		syncPlayback();
+		media.addEventListener('change', syncPlayback);
+		window.addEventListener('resize', resizeCanvas);
+		document.addEventListener('visibilitychange', syncPlayback);
+
+		return () => {
+			clearInterval(timer);
+			observer.disconnect();
+			media.removeEventListener('change', syncPlayback);
+			window.removeEventListener('resize', resizeCanvas);
+			document.removeEventListener('visibilitychange', syncPlayback);
+		};
 	});
 </script>
 
-<canvas
-	bind:this={canvas}
-	id="pixel-bg"
-	aria-hidden="true"
-	style="opacity: {opacity}; --bg-blur: {blurAmount}px"
-></canvas>
+<canvas bind:this={canvas} id="pixel-bg" aria-hidden="true" style:opacity></canvas>
 <div
 	id="bg-overlay"
 	style="--overlay-opacity: {overlayOpacity}; --edge-overlay-opacity: {edgeOverlayOpacity}; --dark-edge-overlay-opacity: {darkEdgeOverlayOpacity}"
@@ -531,10 +441,8 @@
 		width: 100%;
 		height: 100%;
 		z-index: 1;
-		image-rendering: pixelated;
 		pointer-events: none;
 		transform: scale(1.03);
-		filter: blur(var(--bg-blur, 4px)) saturate(0.9);
 		background: transparent;
 	}
 

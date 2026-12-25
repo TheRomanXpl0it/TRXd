@@ -5,10 +5,12 @@
 	import { getConfigs, updateConfigs } from '$lib/config';
 	import { siteContent } from '$lib/site-content';
 	import { loadUser } from '$lib/stores/auth';
+	import { invalidateResults } from '$lib/utils/challenge-cache';
 	import {
 		configUpdate,
 		groupConfigs,
 		hasChanged,
+		isScoringRule,
 		validationMessage,
 		type ConfigGroup,
 		type ConfigField as Field
@@ -113,12 +115,17 @@
 			await Promise.all(pending.filter((field) => field !== restart).map(saveField));
 			if (restart) await saveField(restart);
 
-			const saved = pending.some((field) => !field.saveError);
-			if (saved) void loadUser(true).catch(() => {});
+			const saved = pending.filter((field) => !field.saveError).map((field) => field.key);
+			if (saved.some(isScoringRule)) {
+				invalidateResults(client);
+			} else if (saved.includes('scoreboard-top')) {
+				void client.invalidateQueries({ queryKey: ['scoreboard-graph'] });
+			}
+			if (saved.length) void loadUser(true).catch(() => {});
 			if (pending.some((field) => field.saveError)) {
 				showError(
 					null,
-					saved ? 'Some changes could not be saved.' : 'Failed to save configuration.'
+					saved.length ? 'Some changes could not be saved.' : 'Failed to save configuration.'
 				);
 				return;
 			}

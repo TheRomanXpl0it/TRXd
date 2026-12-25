@@ -40,14 +40,22 @@ describe('Admin Challenges Page', () => {
 	const mockChallenges = [
 		{ id: 1, name: 'Web Chall 1', category: 'Web', points: 100, solves: 5, hidden: false },
 		{ id: 2, name: 'Crypto Chall 1', category: 'Crypto', points: 200, solves: 2, hidden: true }
-	];
+	].map((item, index) => ({
+		...item,
+		sort_order: index + 1,
+		description: '',
+		score_type: 'Dynamic' as const,
+		tags: [],
+		authors: [],
+		instance: false
+	}));
 
 	beforeEach(() => {
 		vi.clearAllMocks();
 		localStorage.clear();
 		uiStore.collapsedAdminCategories = [];
 		authState.user = { role: 'Admin' } as any;
-		vi.mocked(getChallenges).mockResolvedValue(mockChallenges as any);
+		vi.mocked(getChallenges).mockResolvedValue(mockChallenges);
 		vi.mocked(getConfigs).mockResolvedValue([]);
 		vi.mocked(updateConfigs).mockResolvedValue({});
 	});
@@ -129,6 +137,43 @@ describe('Admin Challenges Page', () => {
 		const handle = await screen.findByRole('button', { name: 'Drag to reorder Web Chall 1' });
 		expect(handle).toBeInTheDocument();
 		expect(handle).toHaveAttribute('draggable', 'true');
+	});
+
+	it('lets authors retry a global position change across single-challenge categories', async () => {
+		const user = userEvent.setup();
+		authState.user = { role: 'Author' };
+		vi.mocked(updateChallengeOrder).mockRejectedValueOnce(new Error('Unavailable'));
+		renderWithProviders(Page);
+		await user.click(await screen.findByRole('button', { name: 'Drag to reorder Web Chall 1' }));
+		const input = await screen.findByRole('spinbutton', { name: 'Global position (1 to 2)' });
+		const move = screen.getByRole('button', { name: 'Move challenge' });
+		expect(input).toHaveValue(1);
+		expect(move).toBeDisabled();
+		await user.clear(input);
+		expect(move).toBeDisabled();
+		await user.type(input, '3');
+		expect(move).toBeDisabled();
+		await user.clear(input);
+		await user.type(input, '2');
+		expect(screen.getByText('After Crypto Chall 1 (Crypto)')).toBeVisible();
+		expect(updateChallengeOrder).not.toHaveBeenCalled();
+
+		await user.click(move);
+		expect(updateChallengeOrder).toHaveBeenCalledWith(1, 2);
+		expect(input).toHaveValue(2);
+		expect(move).toBeEnabled();
+		expect(screen.getByText('After Crypto Chall 1 (Crypto)')).toBeVisible();
+		vi.mocked(getChallenges).mockResolvedValueOnce(
+			mockChallenges.map((item, index) => ({ ...item, sort_order: 2 - index }))
+		);
+		await user.click(move);
+		expect(updateChallengeOrder).toHaveBeenCalledTimes(2);
+		await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+		expect(screen.getAllByRole('button', { name: /^Toggle .* category$/ })[0]).toHaveAccessibleName(
+			'Toggle Crypto category'
+		);
+		expect(getConfigs).not.toHaveBeenCalled();
+		await waitFor(() => expect(document.body.style.overflow).not.toBe('hidden'));
 	});
 
 	it('shows disable automatic sorting checkbox and bolds label when enabled', async () => {

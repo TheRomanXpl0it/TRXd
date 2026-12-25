@@ -56,4 +56,29 @@ describe('configuration values', () => {
 		expect(validationMessage('float', '', true)).toBeTruthy();
 		expect(validationMessage('float', '')).toBe('');
 	});
+
+	it.each([
+		['chall-min-points', 'int'],
+		['chall-points-decay', 'int'],
+		['scoreboard-top', 'int'],
+		['instance-lifetime', 'duration'],
+		['instance-max-memory', 'int']
+	])('requires a non-negative 32-bit integer for %s', (key, type) => {
+		for (const value of ['', ' ', '-1', '1.5', '2147483648']) {
+			expect(validationMessage(type, value, false, key)).toBeTruthy();
+		}
+		for (const value of ['0', '2147483647']) {
+			expect(validationMessage(type, value, false, key)).toBe('');
+		}
+		expect(validationMessage(type, '1', true, key)).toBeTruthy();
+	});
+
+	it('requires the instance CPU default and accepts fractional allocations', () => {
+		for (const value of ['', ' ', '-1', '1000001']) {
+			expect(validationMessage('float', value, false, 'instance-max-cpu')).toBeTruthy();
+		}
+		for (const value of ['0', '0.5', '1000000']) {
+			expect(validationMessage('float', value, false, 'instance-max-cpu')).toBe('');
+		}
+	});
 });

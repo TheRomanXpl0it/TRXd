@@ -3,6 +3,7 @@
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { useQueryClient } from '@tanstack/svelte-query';
 	import { Cpu, Eye, EyeOff, Flag, Info, Joystick, Paperclip } from '@lucide/svelte';
+	import { userError } from '$lib/utils/errors';
 	import { getCategories } from '$lib/categories';
 	import {
 		createChallenge,
@@ -13,10 +14,13 @@
 	import { createFlags, deleteFlags, updateFlag } from '$lib/flags';
 	import { siteContent } from '$lib/site-content';
 	import type { Challenge } from '$lib/types';
+	import { invalidateResults } from '$lib/utils/challenge-cache';
 	import {
 		challengePayload,
 		createChallengeDraft,
+		deploymentError,
 		flagChanges,
+		metadataErrors,
 		snapshotFlags
 	} from '$lib/utils/challenge-draft';
 	import { showError, showSuccess } from '$lib/utils/toast';
@@ -46,9 +50,14 @@
 	let savedFlags = untrack(() => snapshotFlags(draft.flags));
 	let created = $state<{ name: string; category: string; id?: number }>();
 	let savedMetadata: { serialized: string; hasPort: boolean } | undefined;
+	let savedLimits: Pick<Challenge, 'lifetime' | 'max_memory' | 'max_cpu'> | undefined = untrack(
+		() => challenge
+	);
 	let finished = $state(false);
 	const minPoints = $derived(challenge || created ? 0 : 1);
-	let categories = $state.raw<string[] | null>();
+	const errors = $derived(metadataErrors(draft, minPoints));
+	let categories = $state.raw<string[]>();
+	let categoryError = $state('');
 	let saving = $state(false);
 	let showErrors = $state(false);
 
@@ -68,28 +77,26 @@
 
 	async function loadCategories() {
 		categories = undefined;
+		categoryError = '';
 		try {
 			categories = await getCategories();
-		} catch {
-			categories = null;
+		} catch (cause) {
+			categories = [];
+			categoryError = userError(cause, 'Could not load categories. Please try again.');
 		}
 	}
-	onMount(() => void loadCategories());
+	onMount(() => {
+		if (challenge && window.location.hash === '#flags') active = sections[1];
+		void loadCategories();
+	});
 
 	async function create(payload: ReturnType<typeof challengePayload>) {
 		if (!created) {
-			const result = await createChallenge(
-				payload.name,
-				payload.category,
-				payload.description,
-				payload.instance_type,
-				payload.max_points,
-				payload.score_type
-			);
+			const result = await createChallenge(payload.name, payload.category, payload.max_points);
 			created = { name: payload.name, category: payload.category, id: Number(result?.id) };
 		}
 		if (created.id) return created.id;
-		// Older servers return a success response without the new ID.
+		// A successful POST can return just "OK". Resolve the ID before patching details.
 		const { name, category } = created;
 		const rows = await getChallenges();
 		const match = rows.find(
@@ -140,11 +147,8 @@
 	async function save(event: SubmitEvent) {
 		event.preventDefault();
 		if (saving) return;
-		if (!draft.name.trim()) return showFieldError('name', 'Name is required');
-		if (!draft.category) return showFieldError('category', 'Category is required');
-		if (!Number.isInteger(draft.points) || draft.points < minPoints) {
-			return showFieldError('points', 'Points must be a whole number of at least ' + minPoints);
-		}
+		const firstError = Object.keys(errors)[0];
+		if (firstError) return showFieldError(firstError, errors[firstError]);
 		const seen = new Set<string>();
 		for (const [index, entry] of draft.flags.entries()) {
 			const flag = entry.flag.trim();
@@ -153,6 +157,8 @@
 			}
 			seen.add(flag);
 		}
+		const problem = deploymentError(draft);
+		if (problem) return showFieldError(problem.id, problem.message, sections[2]);
 
 		saving = true;
 		try {
@@ -162,7 +168,15 @@
 			if (!id || !Number.isInteger(id)) throw new Error('Invalid challenge ID.');
 			const metadata = JSON.stringify(payload);
 			if (savedMetadata?.serialized !== metadata) {
-				await updateChallenge({ chall_id: id, ...payload });
+				// GET returns effective limits. Resending them would pin inherited event defaults.
+				const update = { chall_id: id, ...payload };
+				if ('envs' in update && savedLimits) {
+					for (const key of ['lifetime', 'max_memory', 'max_cpu'] as const) {
+						if (update[key] === savedLimits[key]) delete update[key];
+					}
+				}
+				await updateChallenge(update);
+				if ('envs' in payload) savedLimits = payload;
 				savedMetadata = { serialized: metadata, hasPort: payload.port != null };
 			}
 			await saveFlags(id);
@@ -183,7 +197,7 @@
 			showError(error, challenge ? 'Failed to update challenge' : 'Failed to create challenge');
 		} finally {
 			if (challenge || created) {
-				void client.invalidateQueries({ queryKey: ['challenges'] });
+				invalidateResults(client);
 				void client.invalidateQueries({ queryKey: ['categories'] });
 			}
 			saving = false;
@@ -239,7 +253,14 @@
 				class="min-w-0 disabled:opacity-70 [&_:is(input,textarea,button)]:scroll-mb-28"
 			>
 				{#if active.label === 'Metadata'}
-					<Metadata bind:draft {categories} retry={loadCategories} {minPoints} {showErrors} />
+					<Metadata
+						bind:draft
+						{categories}
+						{categoryError}
+						retry={loadCategories}
+						{minPoints}
+						errors={showErrors ? errors : {}}
+					/>
 				{:else if active.label === 'Flags'}
 					<Flags bind:draft />
 				{:else if active.label === 'Deployment'}

@@ -7,7 +7,9 @@ it('retains the label, codes and SVG for every selectable country', () => {
 	expect(getCountryItems()).toHaveLength(selectable.length);
 	for (const { iso3, iso2, name } of selectable) {
 		expect(getCountryByIso3(iso3.toLowerCase())).toEqual({ value: iso3, iso2, label: name });
-		expect(getCountryFlag(iso2)).toMatch(/^<svg\b/);
+		const image = getCountryFlag(iso2);
+		expect(image).toMatch(/^data:image\/svg\+xml,/);
+		expect(decodeURIComponent(image!.split(',')[1])).toMatch(/^<svg\b/);
 	}
 	expect(getCountryFlag('')).toBeUndefined();
 });

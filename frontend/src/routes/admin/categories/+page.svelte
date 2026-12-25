@@ -4,6 +4,7 @@
 	import { getCategories, createCategory, deleteCategory, updateCategory } from '$lib/categories';
 	import { showSuccess, showError } from '$lib/utils/toast';
 	import { AdminListState } from '$lib/utils/admin-list.svelte';
+	import { invalidateResults } from '$lib/utils/challenge-cache';
 	import AdminList from '$lib/components/admin/AdminList.svelte';
 	import AdminDialog from '$lib/components/admin/AdminDialog.svelte';
 	import CategoryIcon from '$lib/components/challenges/CategoryIcon.svelte';
@@ -25,16 +26,26 @@
 	let renameValue = $state('');
 	let selected = $state<{ action: 'rename' | 'delete'; name: string } | null>(null);
 	const busy = $derived(creating || list.loading);
+	const maxNameLength = 32;
+	const newCategory = $derived(validateName(categoryName));
+	const renamedCategory = $derived(validateName(renameValue, selected?.name));
+
+	function validateName(value: string, current?: string) {
+		const name = value.trim();
+		// The API counts Unicode code points. HTML maxlength counts UTF-16 code units.
+		const tooLong = [...name].length > maxNameLength;
+		return { name, tooLong, valid: !!name && name !== current && !tooLong };
+	}
 
 	function invalidate() {
 		void client.invalidateQueries({ queryKey: ['categories'] });
-		void client.invalidateQueries({ queryKey: ['challenges'] });
+		invalidateResults(client);
 	}
 
 	async function create(event: SubmitEvent) {
 		event.preventDefault();
-		const name = categoryName.trim();
-		if (!name || busy) return;
+		if (!newCategory.valid || busy) return;
+		const { name } = newCategory;
 		creating = true;
 		try {
 			await createCategory(name);
@@ -52,7 +63,8 @@
 	}
 
 	async function rename(name: string) {
-		const next = renameValue.trim();
+		if (!renamedCategory.valid) return;
+		const next = renamedCategory.name;
 		await updateCategory(name, next);
 		selected = null;
 		list.rows = list.rows.map((item) => (item === name ? next : item)).sort(compareNames);
@@ -82,26 +94,33 @@
 	columns={[{ label: 'Name' }, { label: 'Actions', width: 'w-24', skeleton: 'actions' }]}
 >
 	{#snippet controls()}
-		<form onsubmit={create} class="flex items-end gap-2 sm:gap-3">
+		<form onsubmit={create} class="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2 sm:gap-x-3">
 			<div class="min-w-0 flex-1 space-y-2">
 				<Label for="name" class="font-semibold">Category name</Label>
 				<Input
 					id="name"
 					placeholder="e.g. Crypto"
 					bind:value={categoryName}
+					aria-invalid={newCategory.tooLong}
+					aria-describedby={newCategory.tooLong ? 'name-limit' : undefined}
 					disabled={creating}
 					class={settingsInput}
 					autocomplete="off"
 					required
 				/>
 			</div>
-			<Button type="submit" disabled={busy || !categoryName.trim()} class="h-11 rounded-lg">
+			<Button type="submit" disabled={busy || !newCategory.valid} class="h-11 rounded-lg">
 				{#if creating}
 					<Spinner />Adding...
 				{:else}
 					<Plus aria-hidden="true" />Add
 				{/if}
 			</Button>
+			{#if newCategory.tooLong}
+				<p id="name-limit" role="alert" class="col-span-full text-sm text-destructive">
+					Use at most {maxNameLength} characters for the category name.
+				</p>
+			{/if}
 		</form>
 	{/snippet}
 	{#snippet children(name)}
@@ -149,7 +168,7 @@
 		icon={editing ? Pencil : Trash2}
 		action={editing ? 'Rename' : 'Delete category'}
 		destructive={!editing}
-		disabled={editing && (!renameValue.trim() || renameValue.trim() === name)}
+		disabled={editing && !renamedCategory.valid}
 		onconfirm={() => (editing ? rename(name) : remove(name))}
 		onclose={() => (selected = null)}
 	>
@@ -166,9 +185,16 @@
 				<Input
 					id="rename-category-input"
 					bind:value={renameValue}
+					aria-invalid={renamedCategory.tooLong}
+					aria-describedby={renamedCategory.tooLong ? 'rename-limit' : undefined}
 					class={settingsInput}
 					autocomplete="off"
 				/>
+				{#if renamedCategory.tooLong}
+					<p id="rename-limit" role="alert" class="text-sm text-destructive">
+						Use at most {maxNameLength} characters for the category name.
+					</p>
+				{/if}
 			</div>
 		{/if}
 	</AdminDialog>

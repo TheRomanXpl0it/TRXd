@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor } from '@testing-library/svelte';
+import { onlineManager } from '@tanstack/svelte-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '../../../render';
 import AccountSettings from '../../../../../src/routes/settings/profile/+page.svelte';
@@ -22,6 +23,28 @@ describe('Account settings', () => {
 		vi.resetAllMocks();
 		authState.userMode = false;
 		getUserData.mockResolvedValue(player);
+	});
+
+	it('keeps an offline lookup pending and loads the profile after reconnecting', async () => {
+		onlineManager.setOnline(false);
+		try {
+			renderWithProviders(AccountSettings);
+			expect(screen.getByRole('status', { name: 'Loading profile details' })).toBeVisible();
+			expect(screen.queryByRole('alert')).toBeNull();
+			expect(getUserData).not.toHaveBeenCalled();
+		} finally {
+			onlineManager.setOnline(true);
+		}
+		expect(await screen.findByLabelText('Display name')).toHaveValue(player.name);
+	});
+
+	it('shows the server reason for a failed lookup and clears it after retrying', async () => {
+		getUserData.mockRejectedValueOnce(new Error('Your session expired.'));
+		renderWithProviders(AccountSettings);
+		expect(await screen.findByRole('alert')).toHaveTextContent('Your session expired.');
+		await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+		expect(await screen.findByLabelText('Display name')).toHaveValue(player.name);
+		expect(screen.queryByRole('alert')).toBeNull();
 	});
 
 	it('previews the name, rejects empty names and restores the original on discard', async () => {
@@ -50,7 +73,7 @@ describe('Account settings', () => {
 		getUserData.mockResolvedValue({ ...player, name: 'Aurora' });
 		await fireEvent.submit(screen.getByRole('form', { name: 'Profile details' }));
 		await waitFor(() =>
-			expect(showWarning).toHaveBeenCalledWith(expect.stringMatching(/Changes saved/))
+			expect(showWarning).toHaveBeenCalledWith(expect.stringMatching(/Changes saved.*Offline/))
 		);
 		expect(input).toHaveValue('Aurora');
 		expect(updateUser).toHaveBeenCalledOnce();

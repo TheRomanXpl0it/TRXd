@@ -19,7 +19,7 @@ async function setup(
 					json: {
 						email_verification: verification,
 						user_mode: solo,
-						...(signedIn ? { ...player, team_id: member ? team.id : null } : {})
+						...(signedIn ? { ...player, team_id: solo || member ? team.id : null } : {})
 					}
 				});
 			case '/login':
@@ -185,7 +185,8 @@ test('direct registration works with no email verification or teams', async ({ p
 	await expect(page.getByText('No challenges found.')).toBeVisible();
 	for (const url of ['/team/create', '/team/join']) {
 		await page.goto(url);
-		await expect(page.getByRole('heading', { name: '404' })).toBeVisible();
+		await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible();
+		await expect(page.getByText('404', { exact: true })).toBeVisible();
 		await expect(page.getByLabel('Team name')).toHaveCount(0);
 	}
 });
@@ -234,6 +235,54 @@ test('a challenge link survives both sign-in and team setup', async ({ page }) =
 		page.getByRole('dialog').getByRole('heading', { name: 'Paper Planes' })
 	).toBeVisible();
 });
+
+test('a guest can sign in to accept an invite, then revisiting it skips the join', async ({
+	page
+}) => {
+	await setup(page);
+	const token = randomUUID() + '+/=';
+	const invitation = '/join?token=' + encodeURIComponent(token);
+	const attempts: string[] = [];
+	await page.route('**/api/teams/join?**', (route) => {
+		attempts.push(new URL(route.request().url()).searchParams.get('token') ?? '');
+		return route.fallback();
+	});
+	await page.goto(invitation);
+	await expect(page).toHaveURL(
+		(url) => url.pathname === '/signIn' && url.searchParams.get('redirect') === invitation
+	);
+	expect(attempts).toEqual([]);
+	await page.getByLabel('Email', { exact: true }).fill(email);
+	await page.getByLabel('Password', { exact: true }).fill(randomUUID());
+	await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+	await expect(page).toHaveURL(/\/team$/);
+	await expect(page.getByRole('heading', { name: team.name })).toBeVisible();
+	await page.goto(invitation);
+	await expect(page).toHaveURL(/\/team$/);
+	await expect(page.getByText('You already belong to a team.')).toBeVisible();
+	expect(attempts).toEqual([token]);
+});
+
+for (const signedIn of [false, true]) {
+	test(`solo events skip invites and team setup for ${signedIn ? 'players' : 'guests'}`, async ({
+		page
+	}) => {
+		await setup(page, { solo: true, signedIn });
+		let attempts = 0;
+		await page.route('**/api/teams/join?**', (route) => {
+			attempts++;
+			return route.fallback();
+		});
+		for (const url of ['/join?token=' + randomUUID(), '/join']) {
+			await page.goto(url);
+			await expect(page).toHaveURL(signedIn ? /\/challenges$/ : /\/home$/);
+			await expect(
+				page.getByText('Team invites are unavailable in individual mode.')
+			).toBeVisible();
+		}
+		expect(attempts).toBe(0);
+	});
+}
 
 test('retrying a profile lookup after an invite does not use the invite twice', async ({
 	page

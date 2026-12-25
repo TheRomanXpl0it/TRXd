@@ -16,6 +16,19 @@ const profile = normalizeSiteContent({
 const encode = (value: string) => new TextEncoder().encode(value);
 
 describe('Studio deployment', () => {
+	it('keeps training mode and hidden event settings in both parts of the branding ZIP', () => {
+		const training = normalizeSiteContent({
+			features: { trainingMode: true },
+			training: { topics: 'Forensics', format: 'Guided labs' },
+			home: { eventDurationValue: '72 hours' }
+		});
+		const files = createBrandingFiles(training, html, '');
+		expect(files['theme.js']).toContain('"trainingMode":true');
+		expect(files['theme.js']).not.toContain('Guided labs');
+		expect(files['site-content.json']).not.toContain('"training":');
+		expect(importBranding(createZip(files))).toEqual(training);
+	});
+
 	it('escapes the title, preserves build references and delivers colors in the existing script', () => {
 		const output = createBrandingFiles(profile, html, '// saved mode');
 		expect(output['index.html']).toContain('<title>A &amp; B &lt;$&amp;&gt;</title>');

@@ -1,11 +1,12 @@
 import { toast } from 'svelte-sonner';
+import { userError } from './errors';
 
 export function showSuccess(message: string) {
 	toast.success(message);
 }
 
-export function showError(error: any, fallbackMessage: string = 'An error occurred') {
-	const message = error?.message ?? fallbackMessage;
+export function showError(error: unknown, fallbackMessage: string = 'An error occurred') {
+	const message = userError(error, fallbackMessage);
 	toast.error(message);
 }
 

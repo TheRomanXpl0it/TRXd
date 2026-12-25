@@ -107,7 +107,8 @@ describe('Sign Up Page', () => {
 		await user.click(submit);
 		await waitFor(() => expect(screen.getByLabelText('Verification token')).toHaveFocus());
 		expect(JSON.parse(sessionStorage.getItem('pending-signup')!)).toEqual({
-			email: 'tester@example.org'
+			email: 'tester@example.org',
+			expiresAt: expect.any(Number)
 		});
 		await user.click(screen.getByRole('button', { name: 'Change email' }));
 		await waitFor(() => expect(screen.getByLabelText('Email')).toHaveFocus());
@@ -200,7 +201,7 @@ describe('Sign Up Page', () => {
 		await user.type(screen.getByLabelText(/^password$/i), password);
 		await user.type(screen.getByLabelText(/confirm password/i), password);
 		await user.click(screen.getByRole('button', { name: /^sign up$/i }));
-		expect(await screen.findByRole('alert')).toHaveTextContent('Account created');
+		expect(await screen.findByRole('alert')).toHaveTextContent('Account created. Offline');
 		expect(goto).not.toHaveBeenCalled();
 		await user.click(screen.getByRole('button', { name: 'Retry loading account' }));
 		expect(register).toHaveBeenCalledOnce();

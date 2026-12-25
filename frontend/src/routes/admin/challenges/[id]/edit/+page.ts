@@ -12,7 +12,7 @@ export async function load({ params, fetch, parent }) {
 	} catch (err: any) {
 		const status = typeof err?.status === 'number' && err.status >= 400 ? err.status : 500;
 		const message =
-			status === 404 ? 'Challenge not found' : err?.message || 'Failed to load challenge';
+			err?.message || (status === 404 ? 'Challenge not found' : 'Failed to load challenge');
 		throw error(status, message);
 	}
 }

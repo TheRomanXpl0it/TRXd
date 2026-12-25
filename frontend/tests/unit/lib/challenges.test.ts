@@ -5,6 +5,7 @@ const api = vi.hoisted(() => vi.fn());
 vi.mock('$lib/api', () => ({ api }));
 
 import {
+	createChallenge,
 	deleteChallenge,
 	getChallenge,
 	getChallenges,
@@ -21,32 +22,69 @@ describe('frontend challenge requests', () => {
 		api.mockResolvedValue(undefined);
 	});
 
-	it('keeps API category and item order, including numeric category names', () => {
+	it('posts only the fields accepted on create and handles a plain OK response', async () => {
+		api.mockResolvedValueOnce('OK');
+		await expect(createChallenge('Paper Planes', 'Web', 500)).resolves.toBeUndefined();
+		expect(api).toHaveBeenCalledWith('/challenges', {
+			headers: { 'content-type': 'application/json' },
+			method: 'POST',
+			body: JSON.stringify({ name: 'Paper Planes', category: 'Web', max_points: 500 })
+		});
+	});
+
+	it('encodes deployment variables as a nested object in the update request', async () => {
+		const envs = { PORT: '8080', MODE: 'preview', EMPTY: '' };
+		await updateChallenge({ chall_id: 42, envs, max_cpu: '0' });
+		expect(JSON.parse(api.mock.calls[0][1].body)).toEqual({ chall_id: 42, envs, max_cpu: '0' });
+	});
+
+	it('uses API order for automatic sorting and global positions for fixed order', () => {
 		const rows = [
-			{ id: 8, category: 'Web', sort_order: 2 },
+			{ id: 8, category: 'Web', sort_order: 4 },
 			{ id: 9, category: '2', sort_order: 1 },
-			{ id: 1, category: 'Web', sort_order: 1 },
-			{ id: 2, category: 'Crypto', sort_order: 1 }
+			{ id: 1, category: 'Web', sort_order: 2 },
+			{ id: 2, category: 'Crypto', sort_order: 3 }
 		];
 		const groups = groupByCategory(rows);
 		expect(groups.map(([category]) => category)).toEqual(['Web', '2', 'Crypto']);
 		expect(groups[0][1].map((row) => row.id)).toEqual([8, 1]);
-		expect(groupByCategory(rows, true)[0][1].map((row) => row.id)).toEqual([1, 8]);
+		const fixed = groupByCategory(rows, true);
+		expect(fixed.map(([category]) => category)).toEqual(['2', 'Web', 'Crypto']);
+		expect(fixed[1][1].map((row) => row.id)).toEqual([1, 8]);
+		expect(rows.map((item) => item.id)).toEqual([8, 9, 1, 2]);
 	});
 
-	it('moves in both directions without changing other categories or duplicating positions', () => {
-		const items = [1, 2, 3].map((id) => ({ id, category: 'Web', sort_order: id }));
-		const other = { id: 4, category: 'Logic', sort_order: 1 };
-		const rows = [items[0], other, items[1], items[2]];
-		const down = moveChallenge(rows, items, 1, 3)!;
-		expect(down.order).toBe(3);
-		expect(down.updated.map((item) => item.id)).toEqual([2, 4, 3, 1]);
-		expect(down.updated[1]).toBe(other);
-		const ordered = groupByCategory(down.updated, true)[0][1];
-		expect(ordered.map((item) => item.sort_order)).toEqual([1, 2, 3]);
-		expect(moveChallenge(down.updated, ordered, 1, 2)?.updated).toEqual(rows);
-		expect(moveChallenge(rows, items, 1, other.id)).toBeNull();
-		expect(rows.map((item) => item.id)).toEqual([1, 4, 2, 3]);
+	it('shifts interleaved categories and uses the updated global rank for the next move', () => {
+		const rows = [
+			{ id: 3, category: 'Web', sort_order: 4 },
+			{ id: 4, category: 'Logic', sort_order: 2 },
+			{ id: 1, category: 'Web', sort_order: 1 },
+			{ id: 2, category: 'Web', sort_order: 3 },
+			{ id: 5, category: 'Logic', sort_order: 5 }
+		];
+		const web = groupByCategory(rows, true)[0][1];
+		const down = moveChallenge(rows, web, 1, 3)!;
+		expect(down.order).toBe(4);
+		expect(down.updated.map((item) => item.id)).toEqual([4, 2, 3, 1, 5]);
+		expect(down.updated.map((item) => item.sort_order)).toEqual([1, 2, 3, 4, 5]);
+		expect(down.updated[4]).toBe(rows[4]);
+		const groups = groupByCategory(down.updated, true);
+		expect(groups.map(([category]) => category)).toEqual(['Logic', 'Web']);
+		const up = moveChallenge(down.updated, groups[1][1], 1, 2)!;
+		expect(up.order).toBe(2);
+		expect(up.updated.map((item) => item.id)).toEqual([4, 1, 2, 3, 5]);
+		expect(up.updated.map((item) => item.sort_order)).toEqual([1, 2, 3, 4, 5]);
+		expect(moveChallenge(rows, web, 1, 4)).toBeNull();
+		expect(rows.map((item) => item.sort_order)).toEqual([4, 2, 1, 3, 5]);
+	});
+
+	it('keeps unranked player entries in API order without guessing global positions', () => {
+		const rows = [
+			{ id: 8, category: 'Web' },
+			{ id: 2, category: 'Web' }
+		];
+		expect(groupByCategory(rows, true)).toEqual([['Web', rows]]);
+		expect(moveChallenge(rows, rows, 8, 2)).toBeNull();
 	});
 
 	it('sends a numeric challenge ID when deleting a challenge', async () => {

@@ -3,7 +3,7 @@
 	import { onMount } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { useQueryClient } from '@tanstack/svelte-query';
-	import { CirclePlus, Eye, EyeOff, Joystick, Trash2, X } from '@lucide/svelte';
+	import { CirclePlus, Eye, EyeOff, Joystick, ListOrdered, Trash2, X } from '@lucide/svelte';
 	import {
 		getChallenges,
 		deleteChallenge,
@@ -17,14 +17,17 @@
 	import { siteContent } from '$lib/site-content';
 	import type { Challenge } from '$lib/types';
 	import { AdminListState } from '$lib/utils/admin-list.svelte';
+	import { invalidateResults } from '$lib/utils/challenge-cache';
 	import { ChallengeReorder, getFixedChallengeOrder } from '$lib/utils/challenge-order.svelte';
 	import { showSuccess, showError } from '$lib/utils/toast';
 	import { Button } from '$lib/components/ui/button';
+	import { Input } from '$lib/components/ui/input';
+	import { Label } from '$lib/components/ui/label';
 	import ErrorMessage from '$lib/components/ui/error-message.svelte';
 	import SettingsHeader from '$lib/components/settings/SettingsHeader.svelte';
 	import SettingsPreview from '$lib/components/settings/SettingsPreview.svelte';
 	import SettingsToggle from '$lib/components/settings/SettingsToggle.svelte';
-	import { settingsSurface } from '$lib/components/settings/styles';
+	import { settingsInput, settingsSurface } from '$lib/components/settings/styles';
 	import AdminDialog from '$lib/components/admin/AdminDialog.svelte';
 	import ChallengeGroup from '$lib/components/admin/ChallengeGroup.svelte';
 
@@ -35,7 +38,11 @@
 	let fixed = $state<boolean | null>(null);
 	let loadingOrder = $state(false);
 	let saving = $state(false);
-	let dialog = $state.raw<{ action: 'visibility' | 'delete'; challenge: Challenge } | null>(null);
+	let dialog = $state.raw<{
+		action: 'visibility' | 'delete' | 'position';
+		challenge: Challenge;
+	} | null>(null);
+	let position = $state<number>();
 	const busy = $derived(list.loading || saving);
 	const pending = $derived(list.loading && !list.rows.length);
 	const hidden = $derived(list.rows.filter((item) => item.hidden).length);
@@ -90,6 +97,7 @@
 		saving = true;
 		try {
 			await updateChallengeOrder(sourceId, move.order);
+			dialog = null;
 			if (fixed) queryClient.setQueryData(['challenges'], move.updated);
 			void queryClient.invalidateQueries({ queryKey: ['challenges'] });
 			showSuccess(
@@ -123,7 +131,7 @@
 				ids.has(item.id) ? { ...item, hidden: !item.hidden } : item
 			);
 			selected.clear();
-			void queryClient.invalidateQueries({ queryKey: ['challenges'] });
+			invalidateResults(queryClient);
 			showSuccess(
 				challenge
 					? `Challenge "${challenge.name}" is now ${challenge.hidden ? 'visible' : 'hidden'}.`
@@ -144,7 +152,7 @@
 			await deleteChallenge(challenge.id);
 			dialog = null;
 			selected.delete(challenge.id);
-			void queryClient.invalidateQueries({ queryKey: ['challenges'] });
+			invalidateResults(queryClient);
 			void queryClient.invalidateQueries({ queryKey: ['categories'] });
 			showSuccess('Challenge deleted successfully.');
 			await list.refreshAfterRemoval(challenge);
@@ -231,7 +239,10 @@
 			{selected}
 			{reorder}
 			onselect={toggleSelect}
-			onaction={(action, challenge) => (dialog = { action, challenge })}
+			onaction={(action, challenge) => {
+				position = challenge.sort_order;
+				dialog = { action, challenge };
+			}}
 		/>
 	{:else}
 		{#if !list.error}
@@ -269,7 +280,44 @@
 	{/if}
 </div>
 
-{#if dialog}
+{#if dialog?.action === 'position'}
+	{@const challenge = dialog.challenge}
+	{@const target = list.rows.find((row) => row.sort_order === position && row.id !== challenge.id)}
+	<AdminDialog
+		title="Set challenge position"
+		icon={ListOrdered}
+		action="Move challenge"
+		disabled={!position || !target || busy}
+		onclose={() => (dialog = null)}
+		onconfirm={async () => {
+			if (target) await saveMove(challenge.id, target.id, list.rows);
+		}}
+	>
+		{#snippet description()}
+			Move <strong>{challenge.name}</strong> in the custom order across all categories. It will stay
+			in <strong>{challenge.category}</strong>.
+		{/snippet}
+		<div class="space-y-2">
+			<Label for="position">Global position (1 to {list.rows.length})</Label>
+			<Input
+				id="position"
+				class={settingsInput}
+				type="number"
+				min={1}
+				max={list.rows.length}
+				required
+				bind:value={position}
+			/>
+			<p role="status" class="text-sm wrap-anywhere text-muted-foreground">
+				{#if target && position && challenge.sort_order}
+					{position < challenge.sort_order ? 'Before' : 'After'} {target.name} ({target.category})
+				{:else}
+					Current position: {challenge.sort_order}
+				{/if}
+			</p>
+		</div>
+	</AdminDialog>
+{:else if dialog}
 	{@const challenge = dialog.challenge}
 	{@const deleting = dialog.action === 'delete'}
 	{@const action = deleting ? 'Delete' : challenge.hidden ? 'Show' : 'Hide'}

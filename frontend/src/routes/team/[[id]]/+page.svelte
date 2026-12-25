@@ -34,7 +34,7 @@
 	{/if}
 </svelte:head>
 
-{#if !authState.ready || (id && teamQuery.isLoading && !team)}
+{#if !authState.ready || (id && !authState.userMode && teamQuery.isPending && !team)}
 	<ProfileDetails
 		profile={null}
 		members={[]}

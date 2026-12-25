@@ -23,7 +23,7 @@ const team = {
 	members,
 	solves,
 	created_at: '2026-03-19T15:15:00Z',
-	badges: [{ name: 'Early bird', description: 'First solve in the opening hour.' }],
+	badges: ['Web'],
 	total_category_challenges: [
 		{ category: 'Web', count: 2 },
 		{ category: 'Crypto', count: 4 },
@@ -100,6 +100,44 @@ test('team contributions and categories lead to matching, sortable solves on a p
 	await fits(page);
 });
 
+test('mobile team history pages all solves and restarts when a member is selected', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 320, height: 640 });
+	const history = Array.from({ length: 43 }, (_, i) => ({
+		id: i + 1,
+		name: `Challenge ${i + 1}`,
+		category: 'Web',
+		user_id: i % 2 ? 5 : 6,
+		points: 100,
+		timestamp: new Date(Date.UTC(2026, 2, 20, 10, i)).toISOString()
+	}));
+	await page.route('**/api/teams/17', (route) =>
+		route.fulfill({ json: { ...team, solves: history, total_category_challenges: [] } })
+	);
+	await page.goto('/team');
+	await page.getByRole('tab', { name: 'Solves' }).click();
+	const rows = page.locator('tbody tr');
+	await expect(rows).toHaveCount(20);
+	await expect(rows.first()).toContainText('Challenge 43');
+	await page.getByLabel('Solve range').selectOption('3');
+	await expect(rows).toHaveCount(3);
+	await fits(page);
+
+	await page.getByLabel('Filter by member').selectOption('5');
+	await expect(rows).toHaveCount(20);
+	await expect(rows.first()).toContainText('Challenge 42');
+	await expect(page.getByRole('button', { name: 'Previous solves' })).toBeDisabled();
+	await page.getByRole('button', { name: 'Next solves' }).press('Enter');
+	await expect(rows).toHaveCount(1);
+	await expect(rows.getByRole('link', { name: 'Challenge 2' })).toHaveAttribute(
+		'href',
+		'/challenges?id=2'
+	);
+	await expect(rows.getByRole('link', { name: 'Luna' })).toHaveAttribute('href', '/account/5');
+	await fits(page);
+});
+
 test('a player sees only their own history, can inspect steps and share the public link', async ({
 	page
 }) => {
@@ -129,7 +167,7 @@ test('a player sees only their own history, can inspect steps and share the publ
 		new URL('/account/5', page.url()).href
 	);
 	await page.getByRole('button', { name: 'Team badges (1)' }).click();
-	await expect(page.getByText('First solve in the opening hour.')).toBeVisible();
+	await expect(page.getByText('Completed all Web challenges')).toBeVisible();
 	await page.keyboard.press('Escape');
 	await page.getByRole('button', { name: 'View all' }).click();
 	await expect(page.locator('tbody tr')).toHaveCount(2);

@@ -83,6 +83,24 @@ describe('Team Profile Page', () => {
 		expect(screen.getByText('Category Breakdown')).toBeInTheDocument();
 	});
 
+	it('shows completed categories and explains each badge', async () => {
+		const user = userEvent.setup();
+		(createQuery as any).mockReturnValue({
+			data: { id: 10, name: 'Test Team', solves: [], badges: ['Web', 'Digital Forensics'] },
+			isLoading: false,
+			error: null
+		});
+
+		renderWithProviders(Page);
+
+		const badges = screen.getByRole('button', { name: 'Badges (2)' });
+		expect(badges).toHaveTextContent('Web');
+		expect(badges).toHaveTextContent('Digital Forensics');
+		await user.click(badges);
+		expect(await screen.findByText('Completed all Web challenges')).toBeInTheDocument();
+		expect(screen.getByText('Completed all Digital Forensics challenges')).toBeInTheDocument();
+	});
+
 	it('renders pencil button and opens edit team dialog for own team', async () => {
 		const user = userEvent.setup();
 		authState.ready = true;

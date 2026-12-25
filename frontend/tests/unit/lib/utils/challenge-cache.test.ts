@@ -1,5 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { updateChallengeCache } from '$lib/utils/challenge-cache';
+import { QueryClient } from '@tanstack/svelte-query';
+import { invalidateResults, updateChallengeCache } from '$lib/utils/challenge-cache';
+
+it('marks cached results stale across profiles and pages without touching unrelated data', () => {
+	const client = new QueryClient();
+	const results = [
+		['challenges'],
+		['challenge-solves', 12],
+		['user', 42, false],
+		['users', 2, 20],
+		['team', 17],
+		['teams', 3, 10],
+		['scoreboard', 1, 50],
+		['scoreboard-graph']
+	];
+	for (const key of [...results, ['categories']]) client.setQueryData(key, []);
+	invalidateResults(client);
+	for (const key of results) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+	expect(client.getQueryState(['categories'])?.isInvalidated).toBe(false);
+	client.clear();
+});
 
 describe('updateChallengeCache', () => {
 	it('updates a challenge inside a raw challenge array', () => {

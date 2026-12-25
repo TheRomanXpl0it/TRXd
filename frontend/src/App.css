@@ -204,7 +204,12 @@
 	html {
 		font-family: var(--brand-font, var(--font-sans));
 		scroll-padding-top: calc(var(--navbar-height) + 1rem);
-		scrollbar-gutter: stable;
+	}
+	/* Keep desktop tables steady without reserving an empty strip on narrow screens. */
+	@media (width >= 48rem) {
+		html {
+			scrollbar-gutter: stable;
+		}
 	}
 	body {
 		@apply bg-background text-foreground;

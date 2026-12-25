@@ -13,6 +13,7 @@
 		Copy,
 		Trash2,
 		Plus,
+		GraduationCap,
 		X,
 		Pencil,
 		Eye,
@@ -24,7 +25,7 @@
 	import Canvas from './Canvas.svelte';
 	import type { SiteContent } from '../src/lib/site-content';
 	import { type Draft, listDrafts, saveDraft, deleteDraft, validateProfile } from './profiles';
-	import { assets, defaults, newEvent, rename, download, type Page } from './model';
+	import { assets, defaults, newProfile, rename, download, type Page } from './model';
 	import { createBrandingFiles, importBranding } from './packaging';
 	import { createZip } from './zip';
 
@@ -42,15 +43,19 @@
 	let timer: ReturnType<typeof setTimeout>;
 	let input: HTMLInputElement;
 	let dialog: HTMLDialogElement;
-	const names = {
-		profiles: 'Event profiles',
+	const training = $derived(content.features.trainingMode);
+	const eventSections = ['details', 'prizes'];
+	const kind = $derived(training ? 'platform' : 'event');
+	const names = $derived({
+		profiles: training ? 'Platform profiles' : 'Event profiles',
 		new: 'New event',
-		duplicate: 'Duplicate event',
-		remove: 'Delete event?',
+		newTraining: 'New training platform',
+		duplicate: 'Duplicate ' + kind,
+		remove: 'Delete ' + kind + '?',
 		reset: 'Reset section?',
-		export: 'Export event',
+		export: 'Export ' + kind,
 		help: 'Using Studio'
-	};
+	});
 	let modal = $state<keyof typeof names>('profiles');
 	let name = $state('');
 	let before = $state.raw<SiteContent[]>([]),
@@ -107,7 +112,7 @@
 		past = current;
 		pending = {
 			id: active,
-			name: current.brand.shortName.trim() || 'Untitled event',
+			name: current.brand.shortName.trim() || 'Untitled ' + kind,
 			content: current,
 			updated: Date.now()
 		};
@@ -164,6 +169,7 @@
 		ignore = true;
 		lastEdit = 0;
 		content = structuredClone(next);
+		if (next.features.trainingMode && eventSections.includes(section)) switchSection('brand');
 	}
 	function keyboard(e: KeyboardEvent) {
 		if (e.key === 'Escape' && !dialog.open) expanded = false;
@@ -188,7 +194,10 @@
 	}
 	function create() {
 		if (!name.trim()) return;
-		const source = modal === 'duplicate' ? $state.snapshot(content) : newEvent(name.trim());
+		const source =
+			modal === 'duplicate'
+				? $state.snapshot(content)
+				: newProfile(name.trim(), modal === 'newTraining');
 		rename(source, name.trim());
 		activate(source);
 	}
@@ -233,7 +242,8 @@
 				] as const)
 					a[k] = b[k];
 				a.template = b.template;
-				content.features = base.features;
+				content.features.noLandingPage = base.features.noLandingPage;
+				if (!training) content.features.hideCountdown = base.features.hideCountdown;
 				break;
 			case 'details':
 				for (const k of [
@@ -328,9 +338,9 @@
 			class="project"
 			disabled={!loaded}
 			onclick={() => open('profiles')}
-			aria-label="Event profiles"
+			aria-label={names.profiles}
 		>
-			<span>{content.brand.shortName || 'Untitled event'}</span><ChevronDown size={16} />
+			<span>{content.brand.shortName || 'Untitled ' + kind}</span><ChevronDown size={16} />
 		</button>
 		<div class="spacer"></div>
 		<span class="saved" class:unavailable={status === 'Storage unavailable'}
@@ -389,13 +399,15 @@
 		<aside class="editor">
 			<nav class="rail" aria-label="Editor sections">
 				{#each Object.entries(sections) as [key, item]}
-					<button
-						class:chosen={key === section}
-						aria-current={key === section ? 'page' : undefined}
-						onclick={() => switchSection(key as Section)}
-					>
-						<item.icon size={20} strokeWidth={1.8} />{item.label}
-					</button>
+					{#if !training || !eventSections.includes(key)}
+						<button
+							class:chosen={key === section}
+							aria-current={key === section ? 'page' : undefined}
+							onclick={() => switchSection(key as Section)}
+						>
+							<item.icon size={20} strokeWidth={1.8} />{item.label}
+						</button>
+					{/if}
 				{/each}
 				<button class="help" onclick={() => open('help')}><CircleHelp size={19} />Help</button>
 			</nav>
@@ -426,20 +438,29 @@
 			{#each drafts as draft}
 				<button class="draft" onclick={() => activate(draft.content, draft.id)}
 					><span class="dot" style:background={draft.content.theme.primary}></span><span
-						class="grow">{draft.name}<small>{new Date(draft.updated).toLocaleString()}</small></span
+						class="grow"
+						>{draft.name}<small
+							>{draft.content.features.trainingMode ? 'Training' : 'CTF'} · {new Date(
+								draft.updated
+							).toLocaleString()}</small
+						></span
 					>{#if draft.id === active}<Check size={17} />{/if}</button
 				>
 			{/each}
 		</div>
 		<div class="options">
 			<button onclick={() => open('new')}><Plus size={16} />New event</button>
-			<button onclick={() => open('duplicate')}><Copy size={16} />Duplicate current event</button>
+			<button onclick={() => open('newTraining')}
+				><GraduationCap size={16} />New training platform</button
+			>
+			<button onclick={() => open('duplicate')}><Copy size={16} />Duplicate current {kind}</button>
 			<button onclick={() => input.click()}><FolderOpen size={16} />Import profile</button>
 			<button class="danger" onclick={() => open('remove')}
-				><Trash2 size={16} />Delete current event</button
+				><Trash2 size={16} />Delete current {kind}</button
 			>
 		</div>
-	{:else if modal === 'new' || modal === 'duplicate'}
+	{:else if modal === 'new' || modal === 'newTraining' || modal === 'duplicate'}
+		{@const isPlatform = modal === 'newTraining' || (modal === 'duplicate' && training)}
 		<form
 			onsubmit={(e) => {
 				e.preventDefault();
@@ -447,22 +468,32 @@
 			}}
 		>
 			<label
-				>Event name<input
+				>{isPlatform ? 'Platform name' : 'Event name'}<input
 					required
 					maxlength="128"
 					bind:value={name}
-					placeholder="Your CTF"
+					placeholder={isPlatform ? 'Your training platform' : 'Your CTF'}
 				/></label
 			>
 			<div class="dialog-actions">
 				<button onclick={() => open('profiles')} type="button"><ArrowLeft size={15} />Back</button
 				><button class="primary-btn" disabled={!name.trim()}
-					>{modal === 'new' ? 'Create event' : 'Duplicate'}</button
+					>{modal === 'duplicate'
+						? 'Duplicate'
+						: isPlatform
+							? 'Create platform'
+							: 'Create event'}</button
 				>
 			</div>
 		</form>
 	{:else if modal === 'export'}
 		<p>All exported content is public. Uploaded images are included in both formats.</p>
+		{#if training}
+			<p>
+				The player site hides event details and prizes. Both exports retain those settings so you
+				can switch back.
+			</p>
+		{/if}
 		<button class="file-option" disabled={!!error} onclick={() => exportFile('zip')}
 			><Archive size={23} /><span
 				>Branding ZIP<small>Extract over a copy of the matching TRXd build.</small></span
@@ -483,7 +514,7 @@
 					sections[section].heading +
 					' to the original build defaults? You can undo this reset.'
 				: 'Remove “' +
-					(content.brand.shortName || 'Untitled event') +
+					(content.brand.shortName || 'Untitled ' + kind) +
 					'” from this browser? This cannot be undone.'}
 		</p>
 		<div class="dialog-actions">
@@ -491,21 +522,22 @@
 				class="primary-btn"
 				class:destructive={modal === 'remove'}
 				onclick={() => (modal === 'remove' ? remove() : reset())}
-				>{modal === 'remove' ? 'Delete event' : 'Reset section'}</button
+				>{modal === 'remove' ? 'Delete ' + kind : 'Reset section'}</button
 			>
 		</div>
 	{:else}
 		<p>
-			<strong>Design an event</strong><br />Open the event menu at the top to create, duplicate or
-			switch profiles. Changes save locally.
+			<strong>Choose a platform type</strong><br />Open the profile menu to create a CTF event or
+			training platform. Switch types in Brand at any time. Changes save locally.
 		</p>
 		<p>
 			<strong>Preview the site</strong><br />Try different pages, devices and color modes. The
-			preview uses example players and a simulated clock. Competition settings stay in TRXd.
+			preview uses example players. Studio controls the public layout. TRXd Admin controls when
+			challenges open and submissions close.
 		</p>
 		<p>
 			<strong>Deploy</strong><br />Export a branding ZIP for the matching player build. Keep a JSON
-			copy for future events. Studio never publishes to your server.
+			copy for future edits. Studio never publishes to your server.
 		</p>
 	{/if}
 </dialog>

@@ -4,7 +4,7 @@
 	import { Input } from '$lib/components/ui/input/index.js';
 	import { Spinner } from '$lib/components/ui/spinner/index.js';
 	import { toast } from 'svelte-sonner';
-	import { submitFlag } from '$lib/challenges';
+	import { getChallenge, submitFlag } from '$lib/challenges';
 	import { siteContent } from '$lib/site-content';
 	import type { Challenge } from '$lib/types';
 
@@ -29,16 +29,33 @@
 	let flag = $state('');
 	let submittingFlag = $state(false);
 	let flagError = $state('');
+	let needsRegexReview = $state(false);
 	const challengeId = $derived(challenge?.id);
 
 	$effect(() => {
 		if (challengeId) {
 			flag = '';
 			flagError = '';
+			needsRegexReview = false;
 			locallySolved = false;
 			repeated = false;
 		}
 	});
+
+	async function checkFlag(id: number, value: string) {
+		// Staff submissions are recorded too. Read the current rules without posting an attempt.
+		const { flags } = await getChallenge(id);
+		if (id !== challengeId) return;
+		if (flags?.some((entry) => entry.flag === value)) {
+			toast.success('Valid flag.');
+		} else if (flags?.some((entry) => entry.regex)) {
+			// A browser regular expression cannot reliably reproduce the server's regex rules.
+			needsRegexReview = true;
+		} else {
+			flagError = flags?.length ? 'Incorrect flag' : 'No flags configured.';
+			toast.error(flagError);
+		}
+	}
 
 	async function onSubmitFlag(ev: SubmitEvent) {
 		ev.preventDefault();
@@ -57,16 +74,13 @@
 
 		submittingFlag = true;
 		flagError = '';
+		needsRegexReview = false;
 		try {
-			const res = await submitFlag(id, value);
-			if (res.status === 'Repeated' && !validationOnly) {
-				if (id === challengeId) {
-					flag = '';
-					repeated = true;
-				}
-				onRepeated?.();
+			if (validationOnly) {
+				await checkFlag(id, value);
 				return;
 			}
+			const res = await submitFlag(id, value);
 			if (res.status !== 'Correct') {
 				if (id !== challengeId) return;
 				flagError =
@@ -74,10 +88,6 @@
 						? 'Incorrect flag'
 						: 'Submission was not accepted. Please try again.';
 				toast.error(flagError);
-				return;
-			}
-			if (validationOnly) {
-				if (id === challengeId) toast.success('Valid flag.');
 				return;
 			}
 			if (res.first_blood) {
@@ -91,8 +101,16 @@
 			}
 			onSolved?.(id);
 		} catch (e: any) {
+			if (!validationOnly && e?.status === 409) {
+				if (id === challengeId) {
+					flag = '';
+					repeated = true;
+				}
+				onRepeated?.();
+				return;
+			}
 			if (id !== challengeId) return;
-			flagError = e?.message || 'Flag submission failed';
+			flagError = e?.message || (validationOnly ? 'Flag check failed' : 'Flag submission failed');
 			toast.error(flagError);
 		} finally {
 			submittingFlag = false;
@@ -101,8 +119,7 @@
 </script>
 
 <form
-	class="flex w-full items-center gap-2 sm:gap-3"
-	class:flex-wrap={validationOnly}
+	class="flex w-full flex-wrap items-center gap-2 sm:gap-3"
 	class:justify-center={solved || repeated || submissionsClosed}
 	onsubmit={onSubmitFlag}
 >
@@ -145,15 +162,15 @@
 				class={`h-11 pl-10 text-base ${flagError ? 'border-red-500 focus-visible:ring-red-500' : ''}`}
 				placeholder={$siteContent.challenges.flagPlaceholder || 'TRX{...}'}
 				bind:value={flag}
-				oninput={() => (flagError = '')}
+				oninput={() => {
+					flagError = '';
+					needsRegexReview = false;
+				}}
 				aria-invalid={!!flagError}
 				readonly={submittingFlag}
 				aria-label="Enter flag"
 				aria-describedby={flagError ? 'flag-error' : undefined}
 			/>
-			{#if flagError}
-				<p id="flag-error" class="sr-only">{flagError}</p>
-			{/if}
 		</div>
 
 		<Button
@@ -172,9 +189,20 @@
 				{validationOnly ? 'Check flag' : 'Submit'}
 			{/if}
 		</Button>
+		{#if flagError}
+			<p id="flag-error" class="basis-full text-sm wrap-anywhere text-destructive">{flagError}</p>
+		{/if}
 		{#if validationOnly}
-			<p id="flag-check-note" class="basis-full text-sm text-muted-foreground">
-				Checking a flag does not record a solve.
+			<p id="flag-check-note" role="status" class="basis-full text-sm text-muted-foreground">
+				{#if needsRegexReview}
+					No exact match. This preview cannot evaluate regular expressions.
+					<a
+						class="font-medium text-primary underline-offset-4 hover:underline"
+						href={`/admin/challenges/${challengeId}/edit#flags`}>Review flags</a
+					>
+				{:else}
+					Checks compare exact text without recording a solve.
+				{/if}
 			</p>
 		{/if}
 	{/if}

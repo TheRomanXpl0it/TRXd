@@ -11,10 +11,7 @@ export interface PaginatedResponse<T> {
 	};
 }
 
-export interface Badge {
-	name: string;
-	description: string;
-}
+export type Badge = string;
 
 export interface User {
 	id: number;
@@ -71,7 +68,7 @@ export interface Submission extends ChallengeActivity {
 	user_id?: number;
 	user_name?: string;
 	flag: string;
-	status: 'Correct' | 'Wrong' | 'Repeated' | 'Invalid';
+	status: 'Correct' | 'Wrong';
 	first_blood: boolean;
 	timestamp: string;
 }
@@ -129,7 +126,7 @@ export interface Challenge {
 	lifetime?: number;
 	renewable?: boolean;
 	hash_domain?: boolean;
-	envs?: string;
+	envs?: Record<string, string> | string;
 	max_memory?: number;
 	max_cpu?: string;
 

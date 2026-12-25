@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, screen, waitFor } from '@testing-library/svelte';
+import { QueryClient } from '@tanstack/svelte-query';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { renderWithProviders as render } from '../../../render';
 import { deleteSubmission, getSubmissions } from '$lib/challenges';
 import { authState } from '$lib/stores/auth';
 import { showError } from '$lib/utils/toast';
@@ -18,7 +20,7 @@ vi.mock('$lib/utils/toast', () => ({
 	showError: vi.fn()
 }));
 
-const submissions = (['Correct', 'Wrong', 'Invalid', 'Repeated'] as const).map((status, index) => ({
+const submissions = (['Correct', 'Wrong'] as const).map((status, index) => ({
 	id: index + 10,
 	user_id: 3,
 	user_name: 'Luna',
@@ -40,11 +42,15 @@ describe('Admin submissions page', () => {
 		vi.mocked(getSubmissions).mockResolvedValue({ total: submissions.length, submissions });
 	});
 
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
 	it('shows distinct outcomes and expands each flag independently', async () => {
 		render(Page);
 		expect(await screen.findByText('First blood')).toBeInTheDocument();
 		expect(getSubmissions).toHaveBeenCalledExactlyOnceWith(1, 50);
-		for (const label of ['Correct', 'Incorrect', 'Invalid', 'Repeated']) {
+		for (const label of ['Correct', 'Incorrect']) {
 			expect(screen.getByText(label)).toBeInTheDocument();
 		}
 		expect(screen.getAllByRole('link', { name: 'Luna' })[0]).toHaveAttribute('href', '/account/3');
@@ -86,6 +92,7 @@ describe('Admin submissions page', () => {
 	});
 
 	it('keeps the confirmation open after failure and reloads after successful deletion', async () => {
+		const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
 		vi.mocked(deleteSubmission).mockRejectedValueOnce(new Error('Unable to delete'));
 		render(Page);
 		await fireEvent.click(await screen.findByRole('button', { name: 'Delete submission 10' }));
@@ -94,15 +101,18 @@ describe('Admin submissions page', () => {
 		const confirm = screen.getByRole('button', { name: 'Delete submission' });
 		await fireEvent.click(confirm);
 		await waitFor(() => expect(showError).toHaveBeenCalledOnce());
+		expect(invalidate).not.toHaveBeenCalled();
 		expect(confirm).toBeEnabled();
 		expect(getSubmissions).toHaveBeenCalledOnce();
 		vi.mocked(getSubmissions).mockResolvedValueOnce({
-			total: 3,
+			total: submissions.length - 1,
 			submissions: submissions.slice(1)
 		});
 		await fireEvent.click(confirm);
 		await waitFor(() => expect(screen.queryByText(submissions[0].flag)).not.toBeInTheDocument());
 		expect(deleteSubmission).toHaveBeenLastCalledWith(10);
+		expect(invalidate).toHaveBeenCalledWith({ queryKey: ['challenges'] });
+		expect(invalidate).toHaveBeenCalledWith({ queryKey: ['scoreboard'] });
 		expect(getSubmissions).toHaveBeenCalledTimes(2);
 		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 		await waitFor(() => expect(document.body.style.overflow).not.toBe('hidden'));

@@ -29,7 +29,7 @@
 		staleTime: 10_000
 	}));
 	const team = $derived(teamId ? (teamQuery.data ?? null) : null);
-	const loadingTeam = $derived(!!teamId && teamQuery.isLoading && !team);
+	const loadingTeam = $derived(!!teamId && teamQuery.isPending && !team);
 	const teamError = $derived(teamId && !team ? teamQuery.error?.message : undefined);
 	const solves = $derived(playerSolves(player, team, authState.userMode));
 
@@ -43,7 +43,7 @@
 	<title>{player?.name ?? 'Account'} - {$siteContent.brand.browserTitle}</title>
 </svelte:head>
 
-{#if !authState.ready || (id && userQuery.isLoading && !player)}
+{#if !authState.ready || (id && userQuery.isPending && !player)}
 	<ProfileDetails profile={null} solves={[]} onSave={id && id === ownId ? save : undefined} />
 {:else if $page.params.id && !id}
 	<NotFound status={404} />

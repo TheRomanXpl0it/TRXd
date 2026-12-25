@@ -5,6 +5,7 @@
 	import { tick } from 'svelte';
 	import type { Solve, Team, User } from '$lib/types';
 	import { authState } from '$lib/stores/auth';
+	import { siteContent } from '$lib/site-content';
 	import { categoryProgress, solveHistory } from '$lib/utils/profile';
 	import ErrorMessage from './ui/error-message.svelte';
 	import ProfileBadges from './ProfileBadges.svelte';
@@ -156,7 +157,9 @@
 								class:col-span-full={!members}
 							>
 								<CalendarDays class="size-4 shrink-0" />
-								Category stats will appear when the competition starts.
+								{$siteContent.features.trainingMode
+									? 'Category stats will appear when challenges open.'
+									: 'Category stats will appear when the competition starts.'}
 							</div>
 						{:else}
 							<CategoryBreakdown
@@ -179,7 +182,7 @@
 			</Tabs.Content>
 			<Tabs.Content value="solves" class="min-w-0">
 				{#if active === 'solves'}
-					<div class="content-reveal overflow-hidden rounded-xl border bg-card shadow-sm">
+					<div class="content-reveal overflow-clip rounded-xl border bg-card shadow-sm">
 						{#if noTeam && !solves.length}
 							<div class="p-8 text-center text-sm text-muted-foreground">
 								This user has not joined a team yet.

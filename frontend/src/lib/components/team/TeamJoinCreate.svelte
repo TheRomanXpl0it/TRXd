@@ -6,6 +6,8 @@
 	import { toast } from 'svelte-sonner';
 	import { authState, loadUser } from '$lib/stores/auth';
 	import { createTeam, joinTeam } from '$lib/team';
+	import { invalidateResults } from '$lib/utils/challenge-cache';
+	import { userError } from '$lib/utils/errors';
 	import EntryPanel from '$lib/components/entry/EntryPanel.svelte';
 	import EntryField from '$lib/components/entry/EntryField.svelte';
 	import EntrySubmit from '$lib/components/entry/EntrySubmit.svelte';
@@ -55,21 +57,20 @@
 				await action(name.trim(), password);
 				joined = true;
 				password = confirm = '';
+				invalidateResults(queryClient);
 			}
 			await loadUser(true);
-			for (const key of ['team', 'teams', 'users', 'challenges']) {
-				void queryClient.invalidateQueries({ queryKey: [key] });
-			}
 			toast.success(creating ? 'Team created.' : 'You joined the team.');
 			await goto(destination, { replaceState: true });
 		} catch (cause) {
 			error = joined
-				? 'Team setup succeeded, but your account could not be loaded. Please retry.'
-				: cause instanceof Error && cause.message
-					? cause.message
-					: creating
-						? 'Could not create your team. Please try again.'
-						: 'Could not join this team. Please try again.';
+				? `Team setup succeeded, but your account could not be loaded. ${userError(cause, 'Please retry.')}`
+				: userError(
+						cause,
+						creating
+							? 'Could not create your team. Please try again.'
+							: 'Could not join this team. Please try again.'
+					);
 		} finally {
 			busy = false;
 		}

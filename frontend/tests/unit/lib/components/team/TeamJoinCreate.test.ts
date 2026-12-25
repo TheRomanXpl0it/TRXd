@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor } from '@testing-library/svelte';
+import { QueryClient } from '@tanstack/svelte-query';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { renderWithProviders } from '../../../render';
@@ -36,15 +37,24 @@ describe('Team setup', () => {
 		expect(screen.queryByLabelText('Confirm password')).not.toBeInTheDocument();
 	});
 
-	it('only retries loading the account after joining a team', async () => {
+	it('refreshes profiles after joining and only retries loading the account', async ({
+		onTestFinished
+	}) => {
+		const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+		onTestFinished(() => invalidate.mockRestore());
 		const user = userEvent.setup();
 		loadUser.mockRejectedValueOnce(new Error('Offline'));
 		renderWithProviders(TeamJoinCreate);
 		await user.type(screen.getByLabelText('Team name'), 'Byte Club');
 		await user.type(screen.getByLabelText('Team password'), crypto.randomUUID());
 		await user.click(screen.getByRole('button', { name: 'Join team' }));
-		expect(await screen.findByRole('alert')).toHaveTextContent('Team setup succeeded');
+		expect(await screen.findByRole('alert')).toHaveTextContent(/Team setup succeeded.*Offline/);
+		for (const key of ['user', 'team', 'challenges']) {
+			expect(invalidate).toHaveBeenCalledWith({ queryKey: [key] });
+		}
+		invalidate.mockClear();
 		await user.click(screen.getByRole('button', { name: 'Retry loading account' }));
+		expect(invalidate).not.toHaveBeenCalled();
 		expect(joinTeam).toHaveBeenCalledOnce();
 		expect(loadUser).toHaveBeenCalledTimes(2);
 		expect(goto).toHaveBeenCalledWith('/team', { replaceState: true });

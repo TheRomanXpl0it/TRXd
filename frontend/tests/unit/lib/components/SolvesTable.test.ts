@@ -10,6 +10,37 @@ const solves = [
 ];
 
 describe('Player solves', () => {
+	it('sorts and filters the whole history and returns to the first page after each change', async () => {
+		const history = Array.from({ length: 41 }, (_, i) => ({
+			id: i + 1,
+			name: `Challenge ${i + 1}`,
+			category: i % 2 ? 'Crypto' : 'Web',
+			points: 100 + i,
+			timestamp: new Date(Date.UTC(2026, 2, 20, 10, i)).toISOString()
+		}));
+		renderWithProviders(SolvesTable, { solves: history });
+		const links = () => screen.getAllByRole('link');
+		const next = () => fireEvent.click(screen.getByRole('button', { name: 'Next solves' }));
+		expect(links()).toHaveLength(20);
+		expect(links()[0]).toHaveTextContent('Challenge 41');
+		await next();
+		expect(links()[0]).toHaveTextContent('Challenge 21');
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Points' }));
+		expect(links()[0]).toHaveAttribute('href', '/challenges?id=1');
+		await next();
+		await fireEvent.change(screen.getByLabelText('Filter by category'), {
+			target: { value: 'Web' }
+		});
+		expect(links()).toHaveLength(20);
+		expect(links()[0]).toHaveAttribute('href', '/challenges?id=1');
+		await next();
+		expect(links()).toHaveLength(1);
+		expect(links()[0]).toHaveTextContent('Challenge 41');
+		await fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+		expect(links()[0]).toHaveAttribute('href', '/challenges?id=1');
+	});
+
 	it('sorts by clicking headers', async () => {
 		renderWithProviders(SolvesTable, { props: { solves } });
 
@@ -68,6 +99,7 @@ describe('Team solves', () => {
 		expect(screen.queryByText(/pts total/)).not.toBeInTheDocument();
 		expect(screen.getByRole('link', { name: 'Alice' })).toBeInTheDocument();
 		expect(screen.getByRole('link', { name: 'Bob' })).toBeInTheDocument();
+		expect(screen.queryByLabelText('Solve range')).not.toBeInTheDocument();
 	});
 
 	it('sorts by clicking table headers', async () => {

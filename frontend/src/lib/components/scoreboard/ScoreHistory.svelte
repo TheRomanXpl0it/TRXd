@@ -4,19 +4,19 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import ErrorMessage from '$lib/components/ui/error-message.svelte';
-	import { formatScore, hour, snapshotAt, type History } from '$lib/utils/score-history';
+	import { formatScore, hour, snapshotReader, type History } from '$lib/utils/score-history';
 	import Graph from './Graph.svelte';
 
 	let {
 		history,
-		userMode,
+		entity,
 		showLegend,
 		loading,
 		error,
 		retry
 	}: {
 		history: History;
-		userMode: boolean;
+		entity: 'team' | 'player' | 'participant';
 		showLegend: boolean;
 		loading: boolean;
 		error?: string;
@@ -29,15 +29,25 @@
 	let position = $state<number | null>(null);
 	let playing = $state(false);
 	let range = $state(0);
-	const series = $derived(history.series);
 	const end = $derived(history.end);
 	const start = $derived(range ? Math.max(history.start, end - range * hour) : history.start);
+	const time = $derived(Math.min(end, Math.max(start, position ?? preview ?? end)));
+	// Each row tracks its own solves independently of the moving cursor.
+	const series = $derived(
+		history.series.map((item) => {
+			const read = snapshotReader(item.points);
+			const current = $derived(read(time));
+			return {
+				...item,
+				get current() {
+					return current;
+				}
+			};
+		})
+	);
 	const focus = $derived(
 		showLegend && series.some((item) => item.id === selected) ? selected : null
 	);
-	const time = $derived(Math.min(end, Math.max(start, position ?? preview ?? end)));
-	const snapshots = $derived(series.map((item) => snapshotAt(item.points, time)));
-	const scores = $derived(snapshots.map((current) => current.score));
 	const selectedIndex = $derived(series.findIndex((item) => item.id === focus));
 	const inspecting = $derived(position !== null || preview !== null);
 	const clock = new Intl.DateTimeFormat(undefined, {
@@ -48,7 +58,9 @@
 	});
 	const date = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
 	const multiDay = $derived(new Date(start).toDateString() !== new Date(end).toDateString());
-	const label = $derived((multiDay ? date.format(time) + ' ' : '') + clock.format(time));
+	const second = $derived(Math.floor(time / 1000) * 1000);
+	const clockLabel = $derived(clock.format(second));
+	const label = $derived((multiDay ? date.format(second) + ' ' : '') + clockLabel);
 	const ranges = $derived([1, 6, 0].filter((hours) => hours * hour < end - history.start));
 	const playLabel = $derived(playing ? 'Pause' : position === null ? 'Replay' : 'Play');
 
@@ -108,7 +120,7 @@
 			<div class="flex h-8 shrink-0 items-center gap-1 sm:gap-3">
 				{#if selectedIndex !== -1}
 					{@const item = series[selectedIndex]}
-					{@const current = snapshots[selectedIndex]}
+					{@const current = item.current}
 					<div class="mr-auto min-w-0">
 						<h2 class="truncate text-sm font-bold tracking-tight sm:text-base" title={item.name}>
 							{item.name}
@@ -212,7 +224,6 @@
 				{:else if series.length}
 					<Graph
 						{series}
-						{scores}
 						{time}
 						{start}
 						{end}
@@ -244,9 +255,9 @@
 				>
 					<span
 						>{series.length || ''}
-						{userMode ? 'player' : 'team'}{series.length === 1 ? '' : 's'} shown</span
+						{entity}{series.length === 1 ? '' : 's'} shown</span
 					>
-					<span class="tabular-nums">{inspecting ? clock.format(time) : 'Points'}</span>
+					<span class="tabular-nums">{inspecting ? clockLabel : 'Points'}</span>
 				</h3>
 
 				<div
@@ -264,12 +275,17 @@
 							</div>
 						{/each}
 					{:else}
+						<span class="sr-only" id="{id}-time"
+							>points at {label}. Select to highlight solves and first bloods.</span
+						>
 						{#each series as item, i (item.id)}
+							{@const current = item.current}
+							{@const formatted = formatScore(current.score)}
 							<button
 								type="button"
 								aria-label={item.name}
-								aria-describedby="{id}-score-{i}"
-								title="{item.name}: {formatScore(scores[i])} pts"
+								aria-describedby="{id}-score-{i} {id}-time"
+								title="{item.name}: {formatted} pts"
 								aria-pressed={focus === item.id}
 								class="flex min-w-0 items-center gap-1.5 rounded-md px-1.5 text-left text-xs transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 aria-pressed:bg-muted sm:gap-2 sm:px-2 lg:gap-3 lg:text-sm"
 								onclick={() => (selected = selected === item.id ? null : item.id)}
@@ -284,10 +300,8 @@
 												? 'block'
 												: 'hidden lg:block'}"
 										>
-											{snapshots[i].solves} solve{snapshots[i].solves === 1 ? '' : 's'}
-											· {snapshots[i].firstBloods} first blood{snapshots[i].firstBloods === 1
-												? ''
-												: 's'}
+											{current.solves} solve{current.solves === 1 ? '' : 's'}
+											· {current.firstBloods} first blood{current.firstBloods === 1 ? '' : 's'}
 										</span>
 									{/if}
 								</span>
@@ -295,9 +309,7 @@
 									id="{id}-score-{i}"
 									class="ml-auto font-mono text-[11px] font-semibold tabular-nums lg:text-sm"
 								>
-									{formatScore(scores[i])}<span class="sr-only">
-										points at {label}. Select to highlight solves and first bloods.</span
-									>
+									{formatted}
 								</span>
 							</button>
 						{/each}

@@ -27,7 +27,7 @@ const challenge = {
 	image: 'app:latest',
 	sort_order: 1,
 	attachments: ['/files/notes.txt'],
-	envs: JSON.stringify({ MODE: 'test' })
+	envs: { MODE: 'test' }
 };
 const second = { ...challenge, id: 2, name: 'Spare Change', hidden: true, sort_order: 2 };
 const longName = 'UnusuallyLongCategoryName'.repeat(4);
@@ -45,6 +45,7 @@ test.beforeEach(async ({ page }) => {
 			{
 				...challenge,
 				id: 3,
+				sort_order: 3,
 				name: longName,
 				category: longName,
 				tags: [longName],
@@ -293,6 +294,45 @@ test('bulk actions leave the selected row and its edit control in reach', async 
 	}
 });
 
+test('an author can set a global position across categories on mobile', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.route('**/api/info', (route) => route.fulfill({ json: { ...admin, role: 'Author' } }));
+	const misc = { ...second, category: 'Misc' };
+	let cards = [challenge, misc];
+	let writes = 0;
+	await page.route('**/api/challenges', (route) => route.fulfill({ json: cards }));
+	await page.route('**/api/challenges/order', (route) => {
+		expect(route.request().method()).toBe('PATCH');
+		expect(route.request().postDataJSON()).toEqual({ chall_id: 2, new_order: 1 });
+		writes++;
+		cards = [
+			{ ...challenge, sort_order: 2 },
+			{ ...misc, sort_order: 1 }
+		];
+		return route.fulfill({ json: {} });
+	});
+
+	await page.goto('/admin/challenges');
+	const links = page.locator('tbody a');
+	await expect(links).toHaveText(['Paper Planes', 'Spare Change']);
+	await page.getByRole('button', { name: 'Drag to reorder Spare Change' }).click();
+	const dialog = page.getByRole('dialog', { name: 'Set challenge position' });
+	const position = dialog.getByRole('spinbutton', { name: 'Global position (1 to 2)' });
+	await expect(position).toHaveValue('2');
+	await position.fill('1');
+	await expect(dialog).toContainText('Before Paper Planes (Web)');
+	await expectLayoutFits(page);
+	expect(writes).toBe(0);
+	await dialog.getByRole('button', { name: 'Move challenge' }).click();
+	await expect(dialog).toHaveCount(0);
+	await expect(links).toHaveText(['Spare Change', 'Paper Planes']);
+	await page.reload();
+	await expect(links).toHaveText(['Spare Change', 'Paper Planes']);
+	await page.getByRole('button', { name: 'Toggle Misc category' }).click();
+	await expect(links).toHaveText(['Paper Planes']);
+	expect(writes).toBe(1);
+});
+
 test('challenge rows reorder by drag and visibility changes only after confirmation', async ({
 	page
 }) => {
@@ -394,11 +434,12 @@ test('editing across all four panels preserves the draft and submits each change
 			category: 'Web',
 			hidden: true,
 			max_points: 600,
+			authors: ['Luna', 'Kai'],
 			tags: ['intro', 'tutorial'],
 			author_tags: ['review'],
 			image: 'app:latest',
 			port: 8080,
-			envs: JSON.stringify({ MODE: 'test', PORT: '8080' })
+			envs: { MODE: 'test', PORT: '8080' }
 		});
 		return route.fulfill({ json: {} });
 	});
@@ -417,8 +458,10 @@ test('editing across all four panels preserves the draft and submits each change
 	await page.getByLabel(/Challenge name/).fill('Revised Planes');
 	await page.getByLabel(/Initial points/).fill('600');
 	await page.getByRole('checkbox', { name: 'Hidden' }).check();
-	await page.getByLabel('Tags', { exact: true }).fill('tutorial');
+	await page.getByLabel(/Authors \(comma separated\)/).fill('Luna, Kai, Luna ');
+	await page.getByLabel('Tags', { exact: true }).fill('intro, tutorial, tutorial');
 	await page.getByLabel('Tags', { exact: true }).press('Enter');
+	await page.getByLabel('Author-only tags').fill('review, review');
 	await page.getByRole('button', { name: 'Flags', exact: true }).click();
 	await page.getByRole('textbox', { name: 'Flag 1', exact: true }).fill(flag);
 	await page.getByRole('button', { name: 'Deployment', exact: true }).click();

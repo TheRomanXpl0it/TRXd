@@ -1,4 +1,6 @@
 import * as flags from 'country-flag-icons/string/3x2';
+import { fileURLToPath } from 'node:url';
+import { normalizePath, type Plugin } from 'vite';
 import countries from '../src/lib/data/countries.json';
 import siteContent from '../static/site-content.json';
 
@@ -12,3 +14,25 @@ export const clientData = {
 	__SITE_CONTENT__: JSON.stringify(siteContent),
 	__COUNTRY_DATA__: JSON.stringify(rows)
 };
+
+// Keep Studio self-contained. In the static app, let the browser load and
+// cache just the flags used on screen instead of parsing every SVG as JS.
+export function countryFlagAssets(): Plugin {
+	const entry = normalizePath(
+		fileURLToPath(new URL('../src/lib/utils/country-data.ts', import.meta.url))
+	);
+	return {
+		name: 'trxd:country-flags',
+		apply: 'build',
+		enforce: 'pre',
+		applyToEnvironment: ({ config }) => config.consumer === 'client',
+		load(id) {
+			if (id !== entry) return;
+			const records = rows.map(([iso3, iso2, label, svg]) => {
+				const ref = this.emitFile({ type: 'asset', name: `flag-${iso2}.svg`, source: svg });
+				return `[...${JSON.stringify([iso3, iso2, label])},import.meta.ROLLUP_FILE_URL_${ref}]`;
+			});
+			return `export default [${records.join(',')}]`;
+		}
+	};
+}

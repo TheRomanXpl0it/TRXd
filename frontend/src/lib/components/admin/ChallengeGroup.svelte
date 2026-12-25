@@ -33,7 +33,7 @@
 		selected: ReadonlySet<number>;
 		reorder: ChallengeReorder;
 		onselect: (id: number) => void;
-		onaction: (action: 'visibility' | 'delete', challenge: Challenge) => void;
+		onaction: (action: 'visibility' | 'delete' | 'position', challenge: Challenge) => void;
 	} = $props();
 
 	const columns: AdminColumn[] = [
@@ -111,7 +111,11 @@
 						draggable={reorder.enabled}
 						aria-disabled={!reorder.enabled}
 						aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-						title="Drag or press Alt + Up or Down to reorder"
+						title="Click to set the global position, drag or press Alt + Up or Down to reorder"
+						aria-haspopup="dialog"
+						onclick={() => {
+							if (reorder.enabled) onaction('position', challenge);
+						}}
 						ondragstart={(event) => reorder.start(event, challenge)}
 						ondragend={() => reorder.clear()}
 						onkeydown={(event) => reorder.keydown(event, challenge, items)}

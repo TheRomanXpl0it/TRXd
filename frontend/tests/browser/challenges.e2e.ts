@@ -76,6 +76,56 @@ test('a first solve replaces the available droplet with the earned marker after 
 	await expect(card).toContainText('1 solve');
 });
 
+test('a teammate solve conflict refreshes the card without claiming a new solve', async ({
+	page
+}) => {
+	let solved = false;
+	await page.route('**/api/challenges', (route) =>
+		route.fulfill({ json: [{ ...cards[1], solved, solves: solved ? 1 : 0 }] })
+	);
+	await page.route('**/api/submissions', (route) => {
+		expect(route.request().method()).toBe('POST');
+		solved = true;
+		return route.fulfill({ status: 409, json: { error: 'Challenge already solved' } });
+	});
+	await page.goto('/challenges?id=5');
+	const dialog = page.getByRole('dialog');
+	await dialog.getByLabel('Enter flag').fill(randomUUID());
+	await dialog.getByRole('button', { name: 'Submit flag' }).click();
+	await expect(dialog.getByText('Already solved. No additional points awarded.')).toBeVisible();
+	await expect(dialog.getByLabel('Enter flag')).toHaveCount(0);
+	await expect(dialog.getByText('Challenge solved!')).toHaveCount(0);
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1');
+});
+
+test('a solo player can retry account setup and reopen the requested challenge', async ({
+	page
+}) => {
+	let ready = false;
+	let requests = 0;
+	await page.route('**/api/info', (route) =>
+		route.fulfill({
+			json: { id: 41, name: 'Luna', role: 'Player', user_mode: true, team_id: ready ? 17 : null }
+		})
+	);
+	await page.route('**/api/challenges', (route) => {
+		requests++;
+		return route.fallback();
+	});
+
+	await page.goto('/challenges?id=5');
+	const notice = page.getByRole('alert').filter({ hasText: 'Solo challenge access unavailable' });
+	await expect(notice).toBeVisible();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(page.getByRole('link', { name: 'Go to Team Page' })).toHaveCount(0);
+	expect(requests).toBe(0);
+	ready = true;
+	await notice.getByRole('button', { name: 'Retry' }).click();
+	await expect(page.getByRole('dialog', { name: /Caffè Receipt/ })).toBeVisible();
+	expect(requests).toBe(1);
+});
+
 test('teamless authors can check a flag repeatedly without recording a solve or starting an instance', async ({
 	page
 }) => {
@@ -89,10 +139,12 @@ test('teamless authors can check a flag repeatedly without recording a solve or 
 		route.fulfill({ json: [{ ...cards[1], instance: true, solves: 0 }] })
 	);
 	let checks = 0;
-	await page.route('**/api/submissions', (route) => {
+	const flag = randomUUID();
+	await page.route('**/api/challenges/5', (route) => {
+		expect(route.request().method()).toBe('GET');
 		checks++;
 		return route.fulfill({
-			json: { status: checks === 1 ? 'Correct' : 'Wrong', first_blood: false }
+			json: { ...cards[1], flags: [{ flag, regex: false }] }
 		});
 	});
 	await page.goto('/challenges?id=5');
@@ -104,7 +156,8 @@ test('teamless authors can check a flag repeatedly without recording a solve or 
 	);
 	const input = dialog.getByLabel('Enter flag');
 	const check = dialog.getByRole('button', { name: 'Check flag' });
-	await input.fill(randomUUID());
+	expect(checks).toBe(0);
+	await input.fill(flag);
 	await check.click();
 	await expect(page.getByText('Valid flag.')).toBeVisible();
 	await input.fill(randomUUID());
@@ -263,6 +316,45 @@ test('scopes, tags and search preserve board progress and the original category 
 	await expect(web).toHaveAttribute('aria-expanded', 'false');
 });
 
+test('a large mobile board keeps hidden cards out of keyboard navigation and bookmark focus', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 320, height: 680 });
+	const catalog = Array.from({ length: 300 }, (_, i) => ({
+		id: i + 1,
+		name: `Puzzle ${i + 1}`,
+		category: i < 150 ? 'Web' : 'Crypto',
+		tags: [i < 298 ? 'intro' : 'puzzle'],
+		points: 100
+	}));
+	await page.route('**/api/challenges', (route) => route.fulfill({ json: catalog }));
+	await page.goto('/challenges');
+	const grid = page.locator('[data-challenge-card]');
+	await expect(grid).toHaveCount(300);
+	const search = page.getByRole('textbox', { name: 'Search challenges' });
+	await search.fill('no results');
+	await expect(page.getByText('No challenges found.')).toBeVisible();
+	await expect(page.getByRole('button', { name: /View details for/ })).toHaveCount(0);
+	await search.fill('299');
+	await expect(grid).toHaveCount(1);
+	await page.getByRole('button', { name: 'Toggle Crypto category' }).press('Tab');
+	await expect(grid.getByRole('button', { name: 'View details for Puzzle 299' })).toBeFocused();
+	await grid.getByRole('button', { name: 'Save Puzzle 299' }).click();
+	await search.fill('300');
+	await grid.getByRole('button', { name: 'Save Puzzle 300' }).click();
+	await search.press('Escape');
+	await expect(grid).toHaveCount(300);
+	await expect(search).toBeFocused();
+
+	await page.getByRole('button', { name: 'Saved', exact: true }).click();
+	await expect(grid).toHaveCount(2);
+	await grid.getByRole('button', { name: 'Save Puzzle 299' }).press('Enter');
+	await expect(grid.getByRole('button', { name: 'Save Puzzle 300' })).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(page.getByRole('button', { name: 'Show all challenges' })).toBeFocused();
+	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
 test('bookmarks survive a reload and the dialog shares only the selected challenge link', async ({
 	page
 }) => {
@@ -359,6 +451,7 @@ test('long titles and tags stay in the grid and the dialog shows all tags on a n
 	await page.keyboard.press('Escape');
 	await page.getByRole('button', { name: 'View details for Time Capsule' }).click();
 	const input = dialog.getByLabel('Enter flag');
+	await input.click();
 	await input.pressSequentially('a/b');
 	await expect(input).toHaveValue('a/b');
 });

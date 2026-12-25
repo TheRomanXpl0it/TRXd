@@ -82,6 +82,7 @@ describe('Admin dashboard page', () => {
 		const instances = screen.getByRole('link', { name: /Instances/ });
 		expect(instances).toHaveAttribute('href', '/admin/instances');
 		expect(instances).toHaveTextContent('N/A');
+		expect(screen.getByRole('alert')).toHaveTextContent('Unavailable');
 		await fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
 		await waitFor(() => expect(instances).toHaveTextContent('3'));
 		expect(screen.queryByRole('alert')).not.toBeInTheDocument();

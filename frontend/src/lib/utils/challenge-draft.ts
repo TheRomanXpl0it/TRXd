@@ -1,14 +1,23 @@
 import type { Challenge, Flag } from '$lib/types';
+import { MAX_CPU, MAX_INT32 } from './limits';
 
-function variables(envs?: string) {
-	if (!envs) return [];
-	try {
-		const values: unknown = JSON.parse(envs);
-		if (!values || typeof values !== 'object' || Array.isArray(values)) return [];
-		return Object.entries(values).map(([name, value]) => ({ name, value: String(value) }));
-	} catch {
-		return [];
+// Each list is unique independently. Keep the first spelling and the author's order.
+export function uniqueEntries(values: string[]) {
+	return [...new Set(values.map((value) => value.trim()).filter(Boolean))];
+}
+
+function variables(envs: Challenge['envs']) {
+	// Older challenge details contained a JSON string instead of the object.
+	let values: unknown = envs;
+	if (typeof envs === 'string') {
+		try {
+			values = JSON.parse(envs);
+		} catch {
+			return [];
+		}
 	}
+	if (!values || typeof values !== 'object' || Array.isArray(values)) return [];
+	return Object.entries(values).map(([name, value]) => ({ name, value: String(value) }));
 }
 
 export function createChallengeDraft(challenge?: Challenge) {
@@ -20,9 +29,9 @@ export function createChallengeDraft(challenge?: Challenge) {
 		points: challenge?.max_points ?? challenge?.points ?? 500,
 		dynamicScore: !challenge || challenge.score_type === 'Dynamic',
 		hidden: !challenge || !!challenge.hidden,
-		tags: [...(challenge?.tags ?? [])],
-		authorTags: [...(challenge?.author_tags ?? [])],
-		authorsCsv: challenge?.authors?.join(', ') ?? '',
+		tags: uniqueEntries(challenge?.tags ?? []),
+		authorTags: uniqueEntries(challenge?.author_tags ?? []),
+		authorsCsv: uniqueEntries(challenge?.authors ?? []).join(', '),
 		host: challenge?.host ?? '',
 		port: challenge?.port ?? undefined,
 		connType: challenge?.conn_type ?? 'TCP',
@@ -31,8 +40,8 @@ export function createChallengeDraft(challenge?: Challenge) {
 			: [{ flag: '', regex: false }],
 		imageName: challenge?.image ?? '',
 		composeFile: challenge?.compose ?? '',
-		lifetime: challenge?.lifetime ?? 1800,
-		maxMemory: challenge?.max_memory ?? (challenge ? 0 : 512),
+		lifetime: challenge?.lifetime,
+		maxMemory: challenge?.max_memory,
 		maxCpu: String(challenge?.max_cpu ?? ''),
 		hashDomain: !!challenge?.hash_domain,
 		renewable: challenge?.renewable ?? !!challenge,
@@ -43,6 +52,66 @@ export function createChallengeDraft(challenge?: Challenge) {
 }
 
 export type ChallengeDraft = ReturnType<typeof createChallengeDraft>;
+
+export function metadataErrors(draft: ChallengeDraft, minPoints: number) {
+	const errors: Record<string, string> = {};
+	const name = draft.name.trim();
+	if (!name) errors.name = 'Name is required';
+	else if ([...name].length > 128)
+		errors.name = 'Use at most 128 characters for the challenge name.';
+	if (!draft.category) errors.category = 'Category is required';
+	if ([...draft.description.trim()].length > 10_240) {
+		errors.description = 'Use at most 10,240 characters for the description.';
+	}
+	if (!Number.isInteger(draft.points) || draft.points < minPoints || draft.points > MAX_INT32) {
+		errors.points = `Points must be a whole number between ${minPoints} and 2,147,483,647.`;
+	}
+	if (draft.authorsCsv.split(',').some((author) => [...author.trim()].length > 64)) {
+		errors.authors = 'Use at most 64 characters per author.';
+	}
+	for (const [id, tags] of [
+		['challenge-tags', draft.tags],
+		['author-tags', draft.authorTags]
+	] as const) {
+		if (tags.some((tag) => [...tag.trim()].length > 32)) {
+			errors[id] = 'Use at most 32 characters per tag.';
+		}
+	}
+	return errors;
+}
+
+export function deploymentError(draft: ChallengeDraft) {
+	if (
+		draft.port != null &&
+		(!Number.isInteger(draft.port) || draft.port < 0 || draft.port > 65535)
+	) {
+		return { id: 'port', message: 'Port must be a whole number between 0 and 65,535.' };
+	}
+	if (draft.instanceType === 'Static') return;
+	const cpu = draft.maxCpu.trim();
+	if (cpu && (!/^\+?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(cpu) || Number(cpu) > MAX_CPU)) {
+		return { id: 'cpu', message: 'Max CPU must be a number between 0 and 1,000,000.' };
+	}
+	for (const [id, label, value] of [
+		['ram', 'Max RAM', draft.maxMemory],
+		['life', 'Lifetime', draft.lifetime]
+	] as const) {
+		if (value != null && (!Number.isInteger(value) || value < 0 || value > MAX_INT32)) {
+			return { id, message: label + ' must be a whole number between 0 and 2,147,483,647.' };
+		}
+	}
+	const names = new Set<string>();
+	for (const [index, variable] of draft.envVars.entries()) {
+		const name = variable.name.trim();
+		if (!name && variable.value) {
+			return { id: 'env-name-' + index, message: 'Enter an environment variable name.' };
+		}
+		if (name && names.has(name)) {
+			return { id: 'env-name-' + index, message: 'Each environment variable name must be unique.' };
+		}
+		names.add(name);
+	}
+}
 
 export function challengePayload(draft: ChallengeDraft, editing: boolean) {
 	const common = {
@@ -58,13 +127,10 @@ export function challengePayload(draft: ChallengeDraft, editing: boolean) {
 		...(draft.port != null || editing ? { port: draft.port ?? 0 } : {}),
 		conn_type: draft.connType,
 		hash_domain: draft.hashDomain,
-		tags: draft.tags,
-		author_tags: draft.authorTags,
-		authors: draft.authorsCsv
-			.split(',')
-			.map((author) => author.trim())
-			.filter(Boolean)
-	};
+		tags: uniqueEntries(draft.tags),
+		author_tags: uniqueEntries(draft.authorTags),
+		authors: uniqueEntries(draft.authorsCsv.split(','))
+	} satisfies Partial<Challenge>;
 	if (draft.instanceType === 'Static') return common;
 
 	const entries = draft.envVars
@@ -74,11 +140,11 @@ export function challengePayload(draft: ChallengeDraft, editing: boolean) {
 		...common,
 		image: draft.instanceType === 'Container' ? draft.imageName : '',
 		compose: draft.instanceType === 'Compose' ? draft.composeFile : '',
-		lifetime: Number.isFinite(draft.lifetime) ? draft.lifetime : 1800,
-		max_memory: Number.isFinite(draft.maxMemory) ? draft.maxMemory : 512,
-		max_cpu: draft.maxCpu.trim() || '0.5',
+		lifetime: draft.lifetime ?? 0,
+		max_memory: draft.maxMemory ?? 0,
+		max_cpu: draft.maxCpu.trim() || '0',
 		renewable: draft.renewable,
-		envs: JSON.stringify(Object.fromEntries(entries))
+		envs: Object.fromEntries(entries)
 	};
 }
 

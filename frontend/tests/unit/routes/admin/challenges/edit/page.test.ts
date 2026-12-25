@@ -197,7 +197,18 @@ describe('Admin Challenge Edit Page', () => {
 		expect(goto).toHaveBeenCalledWith('/admin/challenges');
 	});
 
-	it('loads deployment fields from the flat challenge response', async () => {
+	it('opens the flag review link on the Flags tab', async () => {
+		const previous = window.location.href;
+		try {
+			history.replaceState(null, '', '/admin/challenges/42/edit#flags');
+			renderWithProviders(Page, { data: { challenge: base } });
+			expect(await screen.findByLabelText('Flag 1')).toBeVisible();
+		} finally {
+			history.replaceState(null, '', previous);
+		}
+	});
+
+	it('loads deployment fields and preserves inherited limits on unrelated edits', async () => {
 		const user = userEvent.setup();
 		const challenge = {
 			id: 42,
@@ -216,7 +227,7 @@ describe('Admin Challenge Edit Page', () => {
 			lifetime: 2400,
 			renewable: true,
 			hash_domain: true,
-			envs: JSON.stringify({ FLAG_PATH: '/flag' }),
+			envs: { FLAG_PATH: '/flag' },
 			max_memory: 768,
 			max_cpu: '1.5'
 		};
@@ -236,6 +247,12 @@ describe('Admin Challenge Edit Page', () => {
 		expect(screen.getByPlaceholderText('KEY')).toHaveValue('FLAG_PATH');
 		expect(screen.getByPlaceholderText('VALUE')).toHaveValue('/flag');
 		expect(screen.getByText('TCP')).toBeInTheDocument();
+		await user.clear(screen.getByLabelText('Max CPU'));
+		await user.click(screen.getByRole('button', { name: 'Update challenge' }));
+		const [update] = vi.mocked(updateChallenge).mock.calls[0];
+		expect(update).toMatchObject({ envs: { FLAG_PATH: '/flag' }, max_cpu: '0' });
+		expect(update).not.toHaveProperty('max_memory');
+		expect(update).not.toHaveProperty('lifetime');
 	});
 
 	it.each([false, true])(

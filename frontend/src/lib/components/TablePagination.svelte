@@ -52,7 +52,7 @@
 								page={item}
 								aria-label="Page {item.value}"
 								isActive={selected === item.value}
-								class="h-9 w-auto min-w-9 px-2 tabular-nums data-[selected]:bg-foreground data-[selected]:text-background"
+								class="h-9 w-auto min-w-9 px-2 tabular-nums"
 							/>
 						{/if}
 					</Pagination.Item>

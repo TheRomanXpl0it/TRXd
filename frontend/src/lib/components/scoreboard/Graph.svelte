@@ -4,12 +4,11 @@
 		scoreTicks,
 		stepPath,
 		timeTicks,
-		type Series
+		type CurrentSeries
 	} from '$lib/utils/score-history';
 
 	interface Props {
-		series: Series[];
-		scores: number[];
+		series: CurrentSeries[];
 		start: number;
 		end: number;
 		time: number;
@@ -24,7 +23,6 @@
 
 	let {
 		series,
-		scores,
 		start,
 		end,
 		time,
@@ -66,6 +64,8 @@
 		focus ? series[featured].points.filter((p) => p.firstBlood && p.time >= start) : []
 	);
 	const cursor = $derived(x(time));
+	const reveal = $derived(replaying ? width - cursor : 0);
+	const featuredScore = $derived(formatScore(series[featured].current.score));
 	const labelWidth = $derived(18 + label.length * 6.5);
 	const labelX = $derived(Math.max(labelWidth / 2, Math.min(cursor, width - labelWidth / 2)));
 	const ticksInView = $derived(
@@ -73,16 +73,20 @@
 			const x = left + position * (right - left);
 			const size = label.length * 6;
 			const center = x + (position === 0 ? size / 2 : position === 1 ? -size / 2 : 0);
-			const visible = !inspecting || Math.abs(center - labelX) > (labelWidth + size) / 2 + 5;
-			return { x, label, position, visible };
+			return { x, label, position, center, size };
 		})
 	);
 	const nearest = $derived.by(() => {
 		if (showLegend || pointerY === null) return featured;
 		const target = pointerY;
 		let best = 0;
-		for (let i = 1; i < scores.length; i++) {
-			if (Math.abs(y(scores[i]) - target) < Math.abs(y(scores[best]) - target)) best = i;
+		let closest = Math.abs(y(series[0].current.score) - target);
+		for (let i = 1; i < series.length; i++) {
+			const distance = Math.abs(y(series[i].current.score) - target);
+			if (distance < closest) {
+				best = i;
+				closest = distance;
+			}
 		}
 		return best;
 	});
@@ -126,27 +130,7 @@
 </script>
 
 <div class="relative h-full min-h-0 min-w-0" bind:clientWidth={width} bind:clientHeight={height}>
-	<svg
-		class="h-full w-full select-none"
-		viewBox={`0 0 ${width} ${height}`}
-		role="img"
-		aria-label="Score history"
-	>
-		<defs>
-			<linearGradient id="{uid}-shade" x1="0" x2="0" y1="0" y2="1">
-				<stop offset="0%" stop-color={series[featured].color} stop-opacity="0.19" />
-				<stop offset="100%" stop-color={series[featured].color} stop-opacity="0.01" />
-			</linearGradient>
-			<clipPath id="{uid}-clip">
-				<rect
-					x={left - 2}
-					y={top - 4}
-					width={(replaying ? cursor : right + 2) - left + 2}
-					height={bottom - top + 6}
-				/>
-			</clipPath>
-		</defs>
-
+	<svg class="h-full w-full select-none" viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
 		<g
 			fill="var(--muted-foreground)"
 			font-size={width < 400 ? 10 : 11}
@@ -168,48 +152,80 @@
 				<text
 					x={tick.x}
 					y={bottom + 24}
-					opacity={tick.visible ? 1 : 0}
+					opacity={!inspecting || Math.abs(tick.center - labelX) > (labelWidth + tick.size) / 2 + 5
+						? 1
+						: 0}
 					text-anchor={tick.position === 0 ? 'start' : tick.position === 1 ? 'end' : 'middle'}
 					>{tick.label}</text
 				>
 			{/each}
 		</g>
+	</svg>
 
-		<g clip-path="url(#{uid}-clip)">
-			<path d="{paths[featured]}V{bottom}H{left}Z" fill="url(#{uid}-shade)" />
-			{#each series as item, index (item.id)}
-				<path
-					data-series={item.id}
-					d={paths[index]}
-					fill="none"
-					stroke={item.color}
-					stroke-width={index === featured ? 2.8 : 2}
-					stroke-linejoin="round"
-					stroke-linecap="round"
-					class="motion-safe:transition-opacity"
-					opacity={!focus || focus === item.id ? 1 : 0.12}
-				/>
-			{/each}
-			{#each bloods as point}
-				<rect
-					data-first-blood
-					x="-3.5"
-					y="-3.5"
-					width="7"
-					height="7"
-					rx="1"
-					transform="translate({x(point.time)} {y(point.score)}) rotate(45)"
-					fill={series[featured].color}
-					stroke="var(--card)"
-					stroke-width="1.5"
-				/>
-			{/each}
-		</g>
+	<!-- Move the clipping window and counter-translate the plot. The dense paths
+		stay fixed on screen and can be composited without rasterizing each frame. -->
+	<div
+		class="absolute inset-0 overflow-hidden"
+		style:transform={replaying ? `translate3d(${-reveal}px,0,0)` : undefined}
+	>
+		<svg
+			class="h-full w-full select-none"
+			viewBox={`0 0 ${width} ${height}`}
+			style:transform={replaying ? `translate3d(${reveal}px,0,0)` : undefined}
+			role="img"
+			aria-label="Score history"
+		>
+			<defs>
+				<linearGradient id="{uid}-shade" x1="0" x2="0" y1="0" y2="1">
+					<stop offset="0%" stop-color={series[featured].color} stop-opacity="0.19" />
+					<stop offset="100%" stop-color={series[featured].color} stop-opacity="0.01" />
+				</linearGradient>
+				<clipPath id="{uid}-clip">
+					<rect x={left - 2} y={top - 4} width={right - left + 4} height={bottom - top + 6} />
+				</clipPath>
+			</defs>
+			<g clip-path="url(#{uid}-clip)">
+				<path d="{paths[featured]}V{bottom}H{left}Z" fill="url(#{uid}-shade)" />
+				{#each series as item, index (item.id)}
+					<path
+						data-series={item.id}
+						d={paths[index]}
+						fill="none"
+						stroke={item.color}
+						stroke-width={index === featured ? 2.8 : 2}
+						stroke-linejoin="round"
+						stroke-linecap="round"
+						class="motion-safe:transition-opacity"
+						opacity={!focus || focus === item.id ? 1 : 0.12}
+					/>
+				{/each}
+				{#each bloods as point}
+					<rect
+						data-first-blood
+						x="-3.5"
+						y="-3.5"
+						width="7"
+						height="7"
+						rx="1"
+						transform="translate({x(point.time)} {y(point.score)}) rotate(45)"
+						fill={series[featured].color}
+						stroke="var(--card)"
+						stroke-width="1.5"
+					/>
+				{/each}
+			</g>
+		</svg>
+	</div>
 
+	<svg
+		class="pointer-events-none absolute top-0 left-0 h-full w-4"
+		aria-hidden="true"
+		style:transform={`translate3d(${cursor - 8}px,0,0)`}
+	>
 		{#if inspecting}
 			<line
-				x1={cursor}
-				x2={cursor}
+				x1="8"
+				x2="8"
 				y1={top}
 				y2={bottom}
 				stroke="var(--muted-foreground)"
@@ -219,8 +235,8 @@
 		{#each series as item, index (item.id)}
 			{#if !focus || focus === item.id}
 				<circle
-					cx={cursor}
-					cy={y(scores[index])}
+					cx="8"
+					cy={y(item.current.score)}
 					r={index === featured ? 5 : 4}
 					fill={item.color}
 					stroke="var(--card)"
@@ -233,7 +249,7 @@
 	<input
 		type="range"
 		aria-label="Explore score history"
-		aria-valuetext="{label}, {series[featured].name}, {formatScore(scores[featured])} points"
+		aria-valuetext="{label}, {series[featured].name}, {featuredScore} points"
 		min="0"
 		max={end - start}
 		step="1"
@@ -261,7 +277,7 @@
 			>
 				<span class="size-2 shrink-0 rounded-full" style:background={series[nearest].color}></span>
 				<span class="truncate">{series[nearest].name}</span>
-				<strong class="tabular-nums">{formatScore(scores[nearest])}</strong>
+				<strong class="tabular-nums">{formatScore(series[nearest].current.score)}</strong>
 			</div>
 		{/if}
 	{/if}

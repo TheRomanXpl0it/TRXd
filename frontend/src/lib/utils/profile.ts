@@ -1,5 +1,9 @@
-import type { Solve, Team, User } from '$lib/types';
+import type { Badge, Solve, Team, User } from '$lib/types';
 import { milliseconds } from './score-history';
+
+export function badgeDescription(category: Badge) {
+	return `Completed all ${category} challenges`;
+}
 
 export function profileId(value: unknown): number | null {
 	const key = String(value ?? '').trim();

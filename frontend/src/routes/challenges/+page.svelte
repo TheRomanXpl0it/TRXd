@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { isAdmin, isAuthor, isPlayer } from '$lib/utils/roles';
+	import { challengeAccess, isAdmin } from '$lib/utils/roles';
 	import { toast } from 'svelte-sonner';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/stores';
@@ -10,6 +10,7 @@
 		updateChallengeOrder
 	} from '$lib/challenges';
 	import { authState, loadUser } from '$lib/stores/auth';
+	import { untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { ChallengeReorder, getFixedChallengeOrder } from '$lib/utils/challenge-order.svelte';
@@ -35,12 +36,13 @@
 		type ChallengeScope
 	} from '$lib/utils/challenge-filter';
 	import { challengeBookmarks } from '$lib/utils/challenge-bookmarks';
+	import { challengePlaces } from '$lib/utils/challenge-places';
+	import { invalidateResults } from '$lib/utils/challenge-cache';
 	import { siteContent } from '$lib/site-content';
 
 	const cardGrid =
 		'grid grid-cols-1 gap-3 pt-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4';
 
-	const author = $derived(isAuthor(authState.user?.role));
 	const admin = $derived(isAdmin(authState.user?.role));
 	let fixedOrderEnabled = $state(false);
 	const queryClient = useQueryClient();
@@ -60,18 +62,15 @@
 	let selectedId = $state<number | null>(null);
 	let now = $state(Date.now());
 
-	const upcoming = $derived.by(() => {
-		if (!authState.ready || !authState.startTime) return false;
-		return new Date(authState.startTime).getTime() > now;
-	});
+	const { author, upcoming, isMissingTeam, canViewChallenges } = $derived(
+		challengeAccess(authState, now)
+	);
 	const ended = $derived.by(() => {
 		if (!authState.ready || !authState.endTime) return false;
 		return new Date(authState.endTime).getTime() <= now;
 	});
 	const submissionsClosed = $derived(ended && !author);
-	const isMissingTeam = $derived(
-		authState.ready && authState.user && !authState.userMode && !authState.user?.team_id && !author
-	);
+	const trainingMode = $derived($siteContent.features.trainingMode);
 	const teamLink = $derived(
 		$page.url?.search
 			? '/team?redirect=' + encodeURIComponent('/challenges' + $page.url.search)
@@ -88,16 +87,26 @@
 	const challengesQuery = createQuery(() => ({
 		queryKey: ['challenges'],
 		queryFn: getChallenges,
-		enabled:
-			authState.ready && isPlayer(authState.user?.role) && !isMissingTeam && (!upcoming || author),
+		enabled: canViewChallenges,
 		refetchInterval: ended ? false : 60_000
 	}));
 
-	const challenges = $derived((challengesQuery.data as Challenge[]) ?? ([] as Challenge[]));
+	// A disabled query can still contain a previous team's challenges and an open dialog.
+	const challenges: Challenge[] = $derived(canViewChallenges ? (challengesQuery.data ?? []) : []);
+	const podium = $derived(
+		challengePlaces(queryClient, authState.user?.team_id, authState.startTime)
+	);
+	$effect.pre(() => {
+		if (!canViewChallenges || !challengesQuery.data) return;
+		const current = podium;
+		const list = challenges;
+		untrack(() => current.update(list));
+	});
+
 	const selectedChallenge = $derived(
 		selectedId === null ? undefined : challenges.find((c) => c.id === selectedId)
 	);
-	const loading = $derived(challengesQuery.isLoading);
+	const loading = $derived(canViewChallenges && challengesQuery.isPending);
 	const error = $derived(challengesQuery.error?.message);
 	const countdownEnds = $derived.by(() => {
 		const deadlines: Record<number, number> = {};
@@ -115,6 +124,7 @@
 	// Only tick once per second while a player has a running instance.
 	$effect(() => {
 		const deadlines = Object.values(countdownEnds).filter((time) => time > now);
+		const opening = upcoming && !author && !isMissingTeam;
 		const nextBoundary = Math.min(
 			...[authState.startTime, authState.endTime]
 				.map((date) => Date.parse(date ?? ''))
@@ -124,11 +134,15 @@
 		const timer = setTimeout(
 			() => {
 				now = Date.now();
+				// Refresh account access once at opening, even without a visible countdown.
+				if (opening && now >= Date.parse(authState.startTime ?? '')) {
+					void loadUser(true).catch(() => {});
+				}
 				if (deadlines.some((time) => time <= now)) {
 					void challengesQuery.refetch({ cancelRefetch: false });
 				}
 			},
-			Math.min(nextBoundary - now, deadlines.length ? 1000 : 2_147_483_647)
+			Math.min(Math.max(0, nextBoundary - Date.now()), deadlines.length ? 1000 : 2_147_483_647)
 		);
 		return () => clearTimeout(timer);
 	});
@@ -145,18 +159,19 @@
 	let lastHandledError: unknown = null;
 	$effect(() => {
 		const err = challengesQuery.error;
-		if (!err || err === lastHandledError) return;
+		if (!canViewChallenges || !err || err === lastHandledError) return;
 		lastHandledError = err;
 
 		if (err.message === 'Not started yet') {
 			return;
 		}
-		if (err.message?.toLowerCase().includes('team')) {
+		if (!authState.userMode && /^team (not found|required)$/i.test(err.message)) {
 			toast.error(err.message);
 			goto(teamLink);
 		} else if (challenges.length) {
 			toast.error('Could not refresh challenges. Showing the last available list.', {
 				id: 'challenge-refresh',
+				description: err.message,
 				action: { label: 'Retry', onClick: () => void challengesQuery.refetch() }
 			});
 		}
@@ -185,14 +200,23 @@
 		matches: challengeFilter(search, filterTags, author, scope, bookmarks.ids),
 		collapsed: new SvelteSet<string>()
 	});
+	// On larger boards, clearing a search should reveal existing cards without
+	// rebuilding hundreds of buttons, bookmarks and icons in the same frame.
+	const retainCards = $derived(total >= 48);
 	const grouped = $derived(
 		categories
-			.map((group) => ({
-				...group,
-				items: filtering ? group.items.filter(results.matches) : group.items
-			}))
+			.map((group) => {
+				const matches = filtering ? group.items.filter(results.matches) : group.items;
+				return {
+					...group,
+					items: retainCards ? group.items : matches,
+					count: matches.length,
+					visible: retainCards && matches.length !== group.items.length ? new Set(matches) : null
+				};
+			})
 			.filter(({ items }) => items.length)
 	);
+	const hasResults = $derived(grouped.some((group) => group.count > 0));
 
 	function toggleCategory(category: string) {
 		if (!filtering) return uiStore.toggleCategory(category);
@@ -217,9 +241,13 @@
 	// A saved card can disappear while its dialog still owns keyboard focus.
 	$effect(() => {
 		if (openModal || !board || removedIndex === null) return;
-		const buttons = board.querySelectorAll<HTMLButtonElement>('[data-bookmark]');
+		const buttons = board.querySelectorAll<HTMLButtonElement>(
+			'[data-challenge-card] [data-bookmark]'
+		);
 		const next =
-			buttons[removedIndex] ?? buttons[removedIndex - 1] ?? board.querySelector('button');
+			buttons[removedIndex] ??
+			buttons[removedIndex - 1] ??
+			board.querySelector<HTMLButtonElement>('button:not([hidden] *)');
 		removedIndex = null;
 		next?.focus();
 	});
@@ -274,16 +302,16 @@
 	});
 
 	function refreshResults() {
-		challengesQuery.refetch();
-		// Revisiting a profile immediately after a solve must refresh its cached statistics.
-		for (const key of ['user', 'team', 'scoreboard', 'scoreboard-graph']) {
-			void queryClient.invalidateQueries({ queryKey: [key] });
-		}
+		invalidateResults(queryClient);
 	}
 
-	async function handleCompetitionStart() {
-		now = Date.now();
-		await loadUser(true).catch(() => {});
+	async function retryAccess() {
+		try {
+			await loadUser(true);
+			if (isMissingTeam && authState.userMode) toast.error('Solo access is still unavailable.');
+		} catch (error) {
+			showError(error, 'Could not refresh account details.');
+		}
 	}
 </script>
 
@@ -316,18 +344,32 @@
 	<div
 		class="mb-6 rounded-xl border border-amber-300/60 bg-amber-50/90 px-4 py-3 text-sm text-amber-950 dark:border-amber-600/40 dark:bg-amber-950/25 dark:text-amber-100"
 	>
-		Flag submissions are closed. Challenges and instances remain available for post-CTF access.
+		{#if trainingMode}
+			Flag submissions are closed. You can still view challenges and run instances.
+		{:else}
+			Flag submissions are closed. Challenges and instances remain available for post-CTF access.
+		{/if}
 	</div>
 {/if}
 
-{#if isMissingTeam}
+{#if isMissingTeam && authState.userMode}
+	<ErrorMessage
+		title="Solo challenge access unavailable"
+		message={trainingMode
+			? 'Your account is missing its solo entry. Retry or contact an administrator if this continues.'
+			: 'Your account is missing its solo entry. Retry or contact the organizers if this continues.'}
+		onRetry={retryAccess}
+	/>
+{:else if isMissingTeam}
 	<div class="content-reveal flex flex-col items-center justify-center py-20 text-center">
 		<div class="mb-6 rounded-full bg-muted/50 p-6">
 			<Users class="h-12 w-12 text-muted-foreground opacity-50" />
 		</div>
 		<h2 class="mb-3 text-3xl font-bold tracking-tight">Team Required</h2>
 		<p class="mx-auto mb-8 max-w-md text-lg leading-relaxed text-muted-foreground">
-			You must join or create a team to participate in the CTF and view challenges.
+			{trainingMode
+				? 'Join or create a team to access the training challenges.'
+				: 'You must join or create a team to participate in the CTF and view challenges.'}
 		</p>
 		<div class="flex gap-4">
 			<Button
@@ -338,7 +380,7 @@
 		</div>
 	</div>
 {:else if upcoming && !author}
-	<WaitingPage startTime={authState.startTime} onStart={handleCompetitionStart} />
+	<WaitingPage startTime={authState.startTime} {trainingMode} />
 {:else if loading && !challenges.length}
 	<div role="status" aria-label="Loading challenges" class="space-y-6 sm:space-y-8">
 		{#each Array(2) as _}
@@ -383,23 +425,30 @@
 	/>
 {:else}
 	<div bind:this={board} class="content-reveal space-y-6 pb-12 sm:space-y-8">
-		{#each grouped as { category, items, solved: solvedInCategory } (category)}
-			{@const isCollapsed = filtering
-				? results.collapsed.has(category)
-				: uiStore.isCategoryCollapsed(category)}
-			<section>
+		{#each grouped as { category, items, solved: solvedInCategory, count, visible } (category)}
+			{@const isCollapsed =
+				filtering && count > 0
+					? results.collapsed.has(category)
+					: uiStore.isCategoryCollapsed(category)}
+			<section hidden={count === 0}>
 				<CategoryHeading
 					{category}
 					{filtering}
-					count={items.length}
+					{count}
 					solved={solvedInCategory}
 					collapsed={isCollapsed}
 					onclick={() => toggleCategory(category)}
 				/>
 				{#if !isCollapsed}
-					<div class={cardGrid}>
+					<div
+						class={cardGrid}
+						class:defer-grid={retainCards && !canDragReorder}
+						style:--card-count={count}
+					>
 						{#each items as ch (ch.id)}
+							{@const shown = !visible || visible.has(ch)}
 							<div
+								hidden={!shown}
 								role="group"
 								aria-label={`Challenge card ${ch.name}`}
 								class="group relative min-w-0 transition-all duration-200 {reorder.source?.id ===
@@ -411,7 +460,7 @@
 								ondragover={(e) => reorder.over(e, ch)}
 								ondragleave={(e) => reorder.leave(e, ch)}
 								ondrop={(e) => reorder.drop(e, ch, items)}
-								data-challenge-card={ch.id}
+								data-challenge-card={shown ? ch.id : undefined}
 							>
 								{#if canDragReorder}
 									<div
@@ -433,6 +482,7 @@
 								{/if}
 								<ChallengeCard
 									challenge={ch}
+									place={podium.places.get(ch.id)}
 									countdown={countdowns[ch.id] ?? 0}
 									onclick={() => openChallenge(ch)}
 								/>
@@ -448,7 +498,7 @@
 				{/if}
 			</section>
 		{/each}
-		{#if grouped.length === 0}
+		{#if !hasResults}
 			<div class="flex flex-col items-center gap-3 py-16 text-center">
 				{#if scope === 'saved' && !bookmarks.ids.size}
 					<Bookmark class="size-7 text-muted-foreground" />
@@ -478,8 +528,47 @@
 		saved={bookmarks.ids.has(selectedChallenge.id)}
 		onbookmark={() => selectedChallenge && toggleSaved(selectedChallenge.id)}
 		onSolved={refreshResults}
+		onSolves={podium.onSolves}
 		onRepeated={refreshResults}
 		countdown={countdowns[selectedChallenge.id] ?? 0}
 		{submissionsClosed}
 	/>
 {/if}
+
+<style>
+	/* Skip offscreen categories as a unit. Reserve the same row heights and
+	   gaps as the visible grid, leaving room for shadows and keyboard focus. */
+	@supports (height: round(up, 1px, 1px)) and (overflow-clip-margin: 1rem) {
+		.defer-grid {
+			--columns: 1;
+			--gap: 0.75rem;
+			--card-height: 8rem;
+			--rows: round(up, var(--card-count) / var(--columns), 1);
+			content-visibility: auto;
+			overflow-clip-margin: 1rem;
+			contain-intrinsic-block-size: calc(
+				var(--rows) * (var(--card-height) + var(--gap)) - var(--gap)
+			);
+		}
+
+		@media (min-width: 40rem) {
+			.defer-grid {
+				--columns: 2;
+				--gap: 1rem;
+				--card-height: 8.5rem;
+			}
+		}
+
+		@media (min-width: 64rem) {
+			.defer-grid {
+				--columns: 3;
+			}
+		}
+
+		@media (min-width: 80rem) {
+			.defer-grid {
+				--columns: 4;
+			}
+		}
+	}
+</style>

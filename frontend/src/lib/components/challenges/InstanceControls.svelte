@@ -4,6 +4,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Spinner } from '$lib/components/ui/spinner/index.js';
 	import { toast } from 'svelte-sonner';
+	import { userError } from '$lib/utils/errors';
 	import { stopInstance, startInstance, renewInstance } from '$lib/instances';
 	import { useQueryClient } from '@tanstack/svelte-query';
 	import { Clock } from '@lucide/svelte';
@@ -52,8 +53,8 @@
 				{ throwOnError: true }
 			);
 			conflict = '';
-		} catch {
-			toast.error('Could not refresh instance status. Please try again.');
+		} catch (err) {
+			toast.error(userError(err, 'Could not refresh instance status. Please try again.'));
 		} finally {
 			checking = false;
 		}

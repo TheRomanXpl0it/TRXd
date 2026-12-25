@@ -3,6 +3,7 @@
 	import { ArrowUpRight, Cpu, Flag, Joystick, UserRound } from '@lucide/svelte';
 	import { getAdminStats } from '$lib/challenges';
 	import { useQueryClient } from '@tanstack/svelte-query';
+	import { userError } from '$lib/utils/errors';
 	import { loadAdminInstances } from '$lib/utils/admin-instances';
 	import { authState } from '$lib/stores/auth';
 	import ErrorMessage from '$lib/components/ui/error-message.svelte';
@@ -85,7 +86,7 @@
 		if (summary.status === 'rejected') {
 			error = summary.reason?.message || 'Failed to load dashboard stats.';
 		} else if (active.status === 'rejected') {
-			error = 'The active instance count could not be refreshed.';
+			error = `The active instance count could not be refreshed. ${userError(active.reason, 'Please try again.')}`;
 		}
 		loading = false;
 	}

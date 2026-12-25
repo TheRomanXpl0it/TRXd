@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/svelte-query';
 import { loadUser } from '$lib/stores/auth';
+import { userError } from '$lib/utils/errors';
 import { showSuccess, showWarning } from '$lib/utils/toast';
 
 export async function refreshProfile(client: QueryClient, isTeam: boolean) {
@@ -11,8 +12,11 @@ export async function refreshProfile(client: QueryClient, isTeam: boolean) {
 	for (const key of [...related, 'scoreboard', 'scoreboard-graph']) {
 		void client.invalidateQueries({ queryKey: [key] });
 	}
-	if (refreshed.some((result) => result.status === 'rejected')) {
-		showWarning('Changes saved. Reload the page to refresh your account details.');
+	const failure = refreshed.find((result) => result.status === 'rejected');
+	if (failure) {
+		showWarning(
+			`Changes saved, but your account could not be refreshed. ${userError(failure.reason, 'Please reload the page.')}`
+		);
 	} else {
 		showSuccess(isTeam ? 'Team updated successfully.' : 'Profile updated successfully.');
 	}

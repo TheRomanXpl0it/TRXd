@@ -36,7 +36,8 @@
   },
   "features": {
     "noLandingPage": true,
-    "hideCountdown": false
+    "hideCountdown": false,
+    "trainingMode": false
   },
   "challenges": {
     "flagPlaceholder": "TRX{...}"

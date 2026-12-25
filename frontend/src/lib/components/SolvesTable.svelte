@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as Table from '$lib/components/ui/table';
+	import SolvePages from './SolvePages.svelte';
 	import LoadingRows from '$lib/components/LoadingRows.svelte';
 	import EmptyState from '$lib/components/ui/empty-state.svelte';
 	import CategoryIcon from './challenges/CategoryIcon.svelte';
@@ -46,6 +47,11 @@
 	] as const);
 	let sortKey = $state<SortKey>('timestamp');
 	let ascending = $state(false);
+	let selectedPage = $state(1);
+
+	function resetPage() {
+		selectedPage = 1;
+	}
 
 	const getPoints = (s: SolveRow) => formatNumber(s.points ?? s.value ?? s.score);
 	const memberNames = $derived.by(() => {
@@ -65,6 +71,7 @@
 	function toggleSort(key: SortKey) {
 		ascending = sortKey === key ? !ascending : key !== 'timestamp';
 		sortKey = key;
+		resetPage();
 	}
 
 	function sortValue(solve: SolveRow) {
@@ -132,6 +139,7 @@
 					<select
 						aria-label="Filter by category"
 						bind:value={category}
+						onchange={resetPage}
 						class="h-9 max-w-full min-w-0 rounded-md border bg-background px-2 text-sm max-md:flex-[1_1_7.5rem] md:max-w-44"
 					>
 						<option value="">All categories</option>
@@ -142,6 +150,7 @@
 					<select
 						aria-label="Filter by member"
 						bind:value={solver}
+						onchange={resetPage}
 						class="h-9 max-w-full min-w-0 rounded-md border bg-background px-2 text-sm max-md:flex-[1_1_7.5rem] md:max-w-44"
 					>
 						<option value="">All members</option>
@@ -156,116 +165,124 @@
 						onclick={() => {
 							category = '';
 							solver = '';
+							resetPage();
 						}}>Clear filters</Button
 					>
 				{/if}
 			</div>
 		</div>
 
-		<Table.Root aria-label="Solves" class="max-md:block">
-			<Table.Header class="max-md:sr-only">
-				<Table.Row class="hover:bg-transparent">
-					{#each columns as column}
-						{@const right = column.key === 'timestamp' || column.key === 'points'}
-						<Table.Head
-							aria-sort={column.key === sortKey
-								? ascending
-									? 'ascending'
-									: 'descending'
-								: undefined}
-							class={right ? 'text-right' : column.key === 'solver' ? 'pl-7' : ''}
-						>
-							<button
-								type="button"
-								class="inline-flex h-full items-center gap-1 rounded-sm text-[10px] font-bold tracking-wider text-muted-foreground uppercase hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-md:hidden"
-								onclick={() => toggleSort(column.key)}
-							>
-								{column.label}
-								{#if column.key === sortKey}
-									{#if ascending}<ArrowUp class="size-3" />{:else}<ArrowDown class="size-3" />{/if}
-								{/if}
-							</button>
-							<span class="md:hidden">{column.label}</span>
-						</Table.Head>
-					{/each}
-				</Table.Row>
-			</Table.Header>
-			<Table.Body class="max-md:block" aria-busy={loading}>
-				{#if loading}
-					<LoadingRows
-						label="Loading team solves"
-						layout="solves"
-						columns={['text', 'badge', 'number', 'number']}
-					/>
-				{:else if !sortedSolves.length}
-					<Table.Row class="max-md:block">
-						<Table.Cell
-							colspan={columns.length}
-							class="py-12 text-center text-muted-foreground max-md:block"
-							>No matching solves</Table.Cell
-						>
-					</Table.Row>
-				{:else}
-					{#each sortedSolves as solve}
-						{@const age = formatTimeSince(solve.timestamp)}
-						<Table.Row
-							class="max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-center max-md:py-2 md:h-14 max-md:[&>td]:p-1"
-						>
-							<Table.Cell class="font-semibold wrap-anywhere whitespace-normal">
-								{#if solve.first_blood}<span title="First blood"
-										><Droplet
-											aria-label="First blood"
-											class="mr-1 inline size-3.5 fill-current text-rose-500"
-										/></span
-									>{/if}
-								{#if solve.id}
-									<a href="/challenges?id={solve.id}" class="hover:underline">{solve.name || '-'}</a
+		<SolvePages solves={sortedSolves} bind:selectedPage profile>
+			{#snippet children(visible)}
+				<Table.Root aria-label="Solves" class="max-md:block">
+					<Table.Header class="max-md:sr-only">
+						<Table.Row class="hover:bg-transparent">
+							{#each columns as column}
+								{@const right = column.key === 'timestamp' || column.key === 'points'}
+								<Table.Head
+									aria-sort={column.key === sortKey
+										? ascending
+											? 'ascending'
+											: 'descending'
+										: undefined}
+									class={right ? 'text-right' : column.key === 'solver' ? 'pl-7' : ''}
+								>
+									<button
+										type="button"
+										class="inline-flex h-full items-center gap-1 rounded-sm text-[10px] font-bold tracking-wider text-muted-foreground uppercase hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-md:hidden"
+										onclick={() => toggleSort(column.key)}
 									>
-								{:else}
-									{solve.name || '-'}
-								{/if}
-							</Table.Cell>
-							<Table.Cell class="min-w-0 whitespace-normal max-md:row-start-2">
-								<span
-									class="inline-flex max-w-full items-center gap-2 text-[13px] wrap-anywhere text-muted-foreground"
-								>
-									{#if solve.category}<CategoryIcon category={solve.category} />{/if}
-									{solve.category || '-'}
-								</span>
-							</Table.Cell>
-							<Table.Cell
-								class="text-right font-mono text-sm font-semibold text-teal-700 tabular-nums max-md:col-start-2 max-md:row-start-1 dark:text-teal-400"
-							>
-								{getPoints(solve)}<span class="md:hidden">&nbsp;pts</span>
-							</Table.Cell>
-							{#if showSolver}
-								<Table.Cell
-									class="wrap-anywhere whitespace-normal max-md:col-span-2 max-md:row-start-3 max-md:text-xs md:pl-7"
-								>
-									<span class="text-muted-foreground md:hidden">Solved by </span>
-									{#if solve.user_id}
-										<a href="/account/{solve.user_id}" class="hover:underline"
-											>{solverName(solve.user_id)}</a
-										>
-									{:else}
-										{solverName(solve.user_id)}
-									{/if}
-								</Table.Cell>
-							{/if}
-							<Table.Cell
-								class="text-right text-muted-foreground max-md:col-start-2 max-md:row-start-2 max-md:text-xs"
-							>
-								<Tooltip.Root>
-									<Tooltip.Trigger class="cursor-help">
-										{age === '-' ? 'N/A' : age === '0s' ? 'Just now' : age + ' ago'}
-									</Tooltip.Trigger>
-									<Tooltip.Content><p>{formatDateTime24h(solve.timestamp)}</p></Tooltip.Content>
-								</Tooltip.Root>
-							</Table.Cell>
+										{column.label}
+										{#if column.key === sortKey}
+											{#if ascending}<ArrowUp class="size-3" />{:else}<ArrowDown
+													class="size-3"
+												/>{/if}
+										{/if}
+									</button>
+									<span class="md:hidden">{column.label}</span>
+								</Table.Head>
+							{/each}
 						</Table.Row>
-					{/each}
-				{/if}
-			</Table.Body>
-		</Table.Root>
+					</Table.Header>
+					<Table.Body class="max-md:block" aria-busy={loading}>
+						{#if loading}
+							<LoadingRows
+								label="Loading team solves"
+								layout="solves"
+								columns={['text', 'badge', 'number', 'number']}
+							/>
+						{:else if !sortedSolves.length}
+							<Table.Row class="max-md:block">
+								<Table.Cell
+									colspan={columns.length}
+									class="py-12 text-center text-muted-foreground max-md:block"
+									>No matching solves</Table.Cell
+								>
+							</Table.Row>
+						{:else}
+							{#each visible as solve}
+								{@const age = formatTimeSince(solve.timestamp)}
+								<Table.Row
+									class="max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-center max-md:py-2 md:h-14 max-md:[&>td]:p-1"
+								>
+									<Table.Cell class="font-semibold wrap-anywhere whitespace-normal">
+										{#if solve.first_blood}<span title="First blood"
+												><Droplet
+													aria-label="First blood"
+													class="mr-1 inline size-3.5 fill-current text-rose-500"
+												/></span
+											>{/if}
+										{#if solve.id}
+											<a href="/challenges?id={solve.id}" class="hover:underline"
+												>{solve.name || '-'}</a
+											>
+										{:else}
+											{solve.name || '-'}
+										{/if}
+									</Table.Cell>
+									<Table.Cell class="min-w-0 whitespace-normal max-md:row-start-2">
+										<span
+											class="inline-flex max-w-full items-center gap-2 text-[13px] wrap-anywhere text-muted-foreground"
+										>
+											{#if solve.category}<CategoryIcon category={solve.category} />{/if}
+											{solve.category || '-'}
+										</span>
+									</Table.Cell>
+									<Table.Cell
+										class="text-right font-mono text-sm font-semibold text-teal-700 tabular-nums max-md:col-start-2 max-md:row-start-1 dark:text-teal-400"
+									>
+										{getPoints(solve)}<span class="md:hidden">&nbsp;pts</span>
+									</Table.Cell>
+									{#if showSolver}
+										<Table.Cell
+											class="wrap-anywhere whitespace-normal max-md:col-span-2 max-md:row-start-3 max-md:text-xs md:pl-7"
+										>
+											<span class="text-muted-foreground md:hidden">Solved by </span>
+											{#if solve.user_id}
+												<a href="/account/{solve.user_id}" class="hover:underline"
+													>{solverName(solve.user_id)}</a
+												>
+											{:else}
+												{solverName(solve.user_id)}
+											{/if}
+										</Table.Cell>
+									{/if}
+									<Table.Cell
+										class="text-right text-muted-foreground max-md:col-start-2 max-md:row-start-2 max-md:text-xs"
+									>
+										<Tooltip.Root>
+											<Tooltip.Trigger class="cursor-help">
+												{age === '-' ? 'N/A' : age === '0s' ? 'Just now' : age + ' ago'}
+											</Tooltip.Trigger>
+											<Tooltip.Content><p>{formatDateTime24h(solve.timestamp)}</p></Tooltip.Content>
+										</Tooltip.Root>
+									</Table.Cell>
+								</Table.Row>
+							{/each}
+						{/if}
+					</Table.Body>
+				</Table.Root>
+			{/snippet}
+		</SolvePages>
 	</div>
 {/if}

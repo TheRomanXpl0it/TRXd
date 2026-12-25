@@ -10,11 +10,12 @@
 	interface Props {
 		user: any;
 		userMode: boolean;
+		accountPending?: boolean;
 		isLandingPage?: boolean;
 		children?: import('svelte').Snippet;
 	}
 
-	let { user, userMode, isLandingPage = false, children }: Props = $props();
+	let { user, userMode, accountPending = false, isLandingPage = false, children }: Props = $props();
 
 	const defaultBackgroundConfig: PixelBackgroundConfig = {
 		theme: 'default',
@@ -64,7 +65,7 @@
 		</main>
 	{:else}
 		<div class="relative z-10 flex min-h-screen flex-col">
-			<Navbar {user} {userMode} />
+			<Navbar {user} {userMode} {accountPending} />
 
 			<main class="min-h-0 flex-1">
 				<div

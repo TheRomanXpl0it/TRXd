@@ -59,13 +59,19 @@ function imageBytes(value: string): number | null {
 	}
 }
 
-function fieldError(key: string, value: string, label: string): string | undefined {
+function fieldError(
+	key: string,
+	value: string,
+	label: string,
+	training: boolean
+): string | undefined {
 	if (key === 'rulesMarkdown') {
 		if (value.length > 131072) return 'Limit the rules to 131,072 characters.';
 		return;
 	}
 	if (value.length > 4096) return `Limit ${label} to 4,096 characters.`;
-	if (key === 'shortName' && !value.trim()) return 'Enter an event name.';
+	if (key === 'shortName' && !value.trim())
+		return training ? 'Enter a platform name.' : 'Enter an event name.';
 	if (key === 'browserTitle' && !value.trim()) return 'Enter a browser title.';
 	if (key === 'font' && !['system', 'mono', 'serif'].includes(value)) return 'Choose a font.';
 	if (key === 'template' && !['rome', 'minimal', 'terminal', 'banner'].includes(value))
@@ -88,6 +94,7 @@ function fieldError(key: string, value: string, label: string): string | undefin
 // or invalid types with defaults. Missing fields are valid for older profiles.
 function inspectProfile(input: unknown): string[] {
 	const errors: string[] = [];
+	const training = (input as Partial<SiteContent> | null)?.features?.trainingMode === true;
 	let imageTotal = 0;
 	function inspect(data: unknown, defaults: object, section: string) {
 		if (!data || typeof data !== 'object' || Array.isArray(data)) {
@@ -130,13 +137,14 @@ function inspectProfile(input: unknown): string[] {
 					else if (size > imageSizeLimit) errors.push(`Use an image up to 5 MiB for ${label}.`);
 					else imageTotal += size;
 				} else {
-					const message = fieldError(key, value, label);
+					const message = fieldError(key, value, label, training);
 					if (message) errors.push(message);
 				}
 			}
 		}
 	}
-	inspect(input, siteContentDefaults, '');
+	// Older training profiles can still be imported. Normalization discards the retired fields.
+	inspect(input, { ...siteContentDefaults, training: { topics: '', level: '', format: '' } }, '');
 	if (imageTotal > combinedImageLimit)
 		errors.push('Keep all uploaded images under 24 MiB combined.');
 	return errors;
@@ -187,6 +195,12 @@ async function drafts<T>(
 
 export async function listDrafts(): Promise<Draft[]> {
 	const saved: Draft[] = await drafts('readonly', (store) => store.getAll());
+	// Fill the fields missing in pre-training drafts without normalizing away
+	// partial edits such as a prize or sponsor that someone just added.
+	for (const { content } of saved) {
+		content.features.trainingMode ??= false;
+		if ('training' in content) delete content.training;
+	}
 	return saved.sort((a, b) => b.updated - a.updated);
 }
 

@@ -4,11 +4,11 @@
 	let {
 		startTime,
 		title = 'Starting soon',
-		onStart
+		trainingMode = false
 	}: {
 		startTime: string | null;
 		title?: string;
-		onStart?: () => void;
+		trainingMode?: boolean;
 	} = $props();
 
 	let timeLeft = $state({
@@ -20,21 +20,17 @@
 	});
 
 	$effect(() => {
+		if (trainingMode) return;
 		const target = startTime ? new Date(startTime).getTime() : NaN;
 		if (!startTime || Number.isNaN(target)) {
 			timeLeft = { days: 0, hours: 0, minutes: 0, seconds: 0, total: 0 };
 			return;
 		}
 
-		let startedNotified = false;
 		const updateCountdown = () => {
 			const diff = target - Date.now();
 			if (diff <= 0) {
 				timeLeft = { days: 0, hours: 0, minutes: 0, seconds: 0, total: 0 };
-				if (!startedNotified) {
-					startedNotified = true;
-					onStart?.();
-				}
 				return false;
 			}
 
@@ -67,7 +63,8 @@
 			month: 'long',
 			day: 'numeric',
 			hour: '2-digit',
-			minute: '2-digit'
+			minute: '2-digit',
+			timeZoneName: trainingMode ? 'short' : undefined
 		});
 	});
 
@@ -79,52 +76,67 @@
 	];
 </script>
 
-<div
-	class="relative flex min-h-[calc(100vh-100px)] w-full flex-col items-center justify-center overflow-hidden text-center"
->
-	<!-- Floating Elements -->
-	{#each floatingIcons as item}
-		<div
-			class="animate-float z-2 text-primary/30 pointer-events-none absolute"
-			style="top: {item.top}; left: {item.left}; --float-delay: {item.delay}; --float-speed: {item.speed};"
-		>
-			<item.icon size={item.size} strokeWidth={1} />
-		</div>
-	{/each}
-
-	<!-- Foreground Content -->
-	<div class="relative z-10 w-full max-w-4xl space-y-16 p-8 md:p-16">
-		<div class="space-y-6">
-			<h1
-				class="text-foreground pb-2 text-5xl font-black leading-tight tracking-tighter md:text-8xl"
+{#if trainingMode}
+	<section
+		class="mx-auto flex min-h-[50dvh] max-w-lg flex-col items-center justify-center gap-4 py-12 text-center"
+	>
+		<Lock class="size-8 text-muted-foreground" aria-hidden="true" />
+		<h1 class="text-3xl font-bold tracking-tight">Training challenges</h1>
+		<p>
+			Challenges open on <time class="font-semibold" datetime={startTime ?? undefined}
+				>{formattedStartTime}</time
+			>.
+		</p>
+		<p class="text-sm text-muted-foreground">This page will refresh automatically.</p>
+	</section>
+{:else}
+	<div
+		class="relative flex min-h-[calc(100vh-100px)] w-full flex-col items-center justify-center overflow-hidden text-center"
+	>
+		<!-- Floating Elements -->
+		{#each floatingIcons as item}
+			<div
+				class="animate-float pointer-events-none absolute z-2 text-primary/30"
+				style="top: {item.top}; left: {item.left}; --float-delay: {item.delay}; --float-speed: {item.speed};"
 			>
-				{title}
-			</h1>
-			<p class="mx-auto max-w-xl text-xl font-medium leading-relaxed opacity-80">
-				The CTF starts on <span class="text-primary font-bold">{formattedStartTime}</span>.
-			</p>
-			<p class="mx-auto max-w-xl text-lg font-medium italic opacity-60">Prepare your horses</p>
-		</div>
+				<item.icon size={item.size} strokeWidth={1} />
+			</div>
+		{/each}
 
-		<!-- Countdown Units -->
-		<div class="grid grid-cols-2 gap-8 md:grid-cols-4">
-			{#each [{ label: 'Days', value: timeLeft.days }, { label: 'Hours', value: timeLeft.hours }, { label: 'Minutes', value: timeLeft.minutes }, { label: 'Seconds', value: timeLeft.seconds }] as unit}
-				<div class="group flex flex-col items-center">
-					<span
-						class="text-foreground font-mono text-5xl font-black tabular-nums tracking-tighter md:text-8xl"
-					>
-						{String(unit.value).padStart(2, '0')}
-					</span>
-					<span
-						class="text-muted-foreground mt-4 text-[11px] font-black uppercase tracking-[0.3em] opacity-50"
-					>
-						{unit.label}
-					</span>
-				</div>
-			{/each}
+		<!-- Foreground Content -->
+		<div class="relative z-10 w-full max-w-4xl space-y-16 p-8 md:p-16">
+			<div class="space-y-6">
+				<h1
+					class="pb-2 text-5xl leading-tight font-black tracking-tighter text-foreground md:text-8xl"
+				>
+					{title}
+				</h1>
+				<p class="mx-auto max-w-xl text-xl leading-relaxed font-medium opacity-80">
+					The CTF starts on <span class="font-bold text-primary">{formattedStartTime}</span>.
+				</p>
+				<p class="mx-auto max-w-xl text-lg font-medium italic opacity-60">Prepare your horses</p>
+			</div>
+
+			<!-- Countdown Units -->
+			<div class="grid grid-cols-2 gap-8 md:grid-cols-4">
+				{#each [{ label: 'Days', value: timeLeft.days }, { label: 'Hours', value: timeLeft.hours }, { label: 'Minutes', value: timeLeft.minutes }, { label: 'Seconds', value: timeLeft.seconds }] as unit}
+					<div class="group flex flex-col items-center">
+						<span
+							class="font-mono text-5xl font-black tracking-tighter text-foreground tabular-nums md:text-8xl"
+						>
+							{String(unit.value).padStart(2, '0')}
+						</span>
+						<span
+							class="mt-4 text-[11px] font-black tracking-[0.3em] text-muted-foreground uppercase opacity-50"
+						>
+							{unit.label}
+						</span>
+					</div>
+				{/each}
+			</div>
 		</div>
 	</div>
-</div>
+{/if}
 
 <style>
 	@keyframes float {

@@ -66,6 +66,7 @@ export interface SiteContent {
 	features: {
 		noLandingPage: boolean;
 		hideCountdown: boolean;
+		trainingMode: boolean;
 	};
 	challenges: {
 		flagPlaceholder: string;
@@ -115,7 +116,8 @@ const defaultSiteContent: SiteContent = {
 	},
 	features: {
 		noLandingPage: false,
-		hideCountdown: false
+		hideCountdown: false,
+		trainingMode: false
 	},
 	challenges: {
 		flagPlaceholder: 'TRX{...}'
@@ -269,7 +271,8 @@ export function normalizeSiteContent(value: unknown): SiteContent {
 		},
 		features: {
 			noLandingPage: !!features.noLandingPage,
-			hideCountdown: !!features.hideCountdown
+			hideCountdown: !!features.hideCountdown,
+			trainingMode: features.trainingMode === true
 		},
 		challenges: {
 			flagPlaceholder: asString(

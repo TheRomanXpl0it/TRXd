@@ -78,10 +78,12 @@
 		else highlighted = highlighted <= 0 ? count - 1 : highlighted - 1;
 
 		// Scroll only the options. Scrolling the document would move the anchor too.
-		const option = list.children[highlighted].getBoundingClientRect();
-		const bounds = list.getBoundingClientRect();
-		if (option.top < bounds.top) list.scrollTop += option.top - bounds.top;
-		else if (option.bottom > bounds.bottom) list.scrollTop += option.bottom - bounds.bottom;
+		// Layout offsets stay stable while the popover scales into view.
+		const option = list.children[highlighted] as HTMLElement;
+		const bottom = option.offsetTop + option.offsetHeight;
+		if (option.offsetTop < list.scrollTop) list.scrollTop = option.offsetTop;
+		else if (bottom > list.scrollTop + list.clientHeight)
+			list.scrollTop = bottom - list.clientHeight;
 	}
 </script>
 
@@ -155,7 +157,7 @@
 			bind:this={list}
 			role="listbox"
 			aria-label="Countries"
-			class="min-h-0 overflow-y-auto overscroll-contain p-1"
+			class="relative min-h-0 overflow-y-auto overscroll-contain p-1"
 		>
 			{#each filteredCountries as item, index (item.value)}
 				<button

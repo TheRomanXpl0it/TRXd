@@ -36,7 +36,7 @@
 
 <DirectoryTable
 	rows={pageRows}
-	loading={usersQuery.isLoading}
+	loading={usersQuery.isPending}
 	error={usersQuery.error?.message ?? null}
 	errorTitle="Error loading users"
 	onRetry={() => usersQuery.refetch()}

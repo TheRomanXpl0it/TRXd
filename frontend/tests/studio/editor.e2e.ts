@@ -163,6 +163,41 @@ test('validates edits, preserves the current draft on failed import, and opens a
 	await expect(title).toHaveValue(original);
 });
 
+async function serveProfile(
+	player: Page,
+	overlay: ReturnType<typeof readZip>,
+	keepOriginalHTML = false
+) {
+	const mime: Record<string, string> = {
+		'.css': 'text/css',
+		'.html': 'text/html',
+		'.js': 'application/javascript',
+		'.png': 'image/png',
+		'.json': 'application/json',
+		'.ico': 'image/x-icon',
+		'.svg': 'image/svg+xml'
+	};
+	const requests: string[] = [];
+	const errors: string[] = [];
+	player.on('pageerror', (err) => errors.push(err.message));
+	await player.route('http://studio.test/**', async (route) => {
+		const url = new URL(route.request().url());
+		requests.push(url.pathname);
+		if (url.pathname === '/api/info')
+			return route.fulfill({
+				json: { user_mode: false, start_time: new Date(Date.now() + 60_000).toISOString() }
+			});
+		const file = ['/', '/home'].includes(url.pathname) ? 'index.html' : url.pathname.slice(1);
+		const bundled = keepOriginalHTML && file === 'index.html' ? undefined : overlay[file];
+		const body = bundled
+			? Buffer.from(bundled)
+			: await readFile(resolve('build', file)).catch(() => undefined);
+		if (!body) return route.fulfill({ status: 404 });
+		return route.fulfill({ body, contentType: mime[extname(file)] });
+	});
+	return { requests, errors };
+}
+
 test('exports and reimports images and runs the actual player with both deployment options', async ({
 	page,
 	context
@@ -191,32 +226,9 @@ test('exports and reimports images and runs the actual player with both deployme
 	await expect(page.getByText('Imported as a new profile.')).toBeVisible();
 	await expect(preview(page).locator('[data-template="terminal"]')).toBeVisible();
 
-	const mime: Record<string, string> = {
-		'.css': 'text/css',
-		'.html': 'text/html',
-		'.js': 'application/javascript',
-		'.png': 'image/png',
-		'.json': 'application/json',
-		'.ico': 'image/x-icon',
-		'.svg': 'image/svg+xml'
-	};
 	for (const keepOriginalHTML of [false, true]) {
 		const player = await context.newPage();
-		const requests: string[] = [];
-		const errors: string[] = [];
-		player.on('pageerror', (err) => errors.push(err.message));
-		await player.route('http://studio.test/**', async (route) => {
-			const url = new URL(route.request().url());
-			requests.push(url.pathname);
-			if (url.pathname === '/api/info') return route.fulfill({ json: { user_mode: false } });
-			const file = url.pathname === '/home' ? 'index.html' : url.pathname.slice(1);
-			const bundled = keepOriginalHTML && file === 'index.html' ? undefined : overlay[file];
-			const body = bundled
-				? Buffer.from(bundled)
-				: await readFile(resolve('build', file)).catch(() => undefined);
-			if (!body) return route.fulfill({ status: 404 });
-			return route.fulfill({ body, contentType: mime[extname(file)] });
-		});
+		const { requests, errors } = await serveProfile(player, overlay, keepOriginalHTML);
 		await player.goto('http://studio.test/home');
 		await expect(player.locator('header[data-template="terminal"] h1')).toContainText('Orbit CTF');
 		await expect(player).toHaveTitle('Orbit & Friends');
@@ -231,4 +243,36 @@ test('exports and reimports images and runs the actual player with both deployme
 		expect(errors).toEqual([]);
 		await player.close();
 	}
+});
+
+test('a training ZIP serves both player pages without event details or timers', async ({
+	page,
+	context
+}) => {
+	await openStudio(page);
+	await button(page, 'Training').click();
+	await button(page, 'Home').click();
+	await page.getByLabel('Separate landing page').check();
+	await page.getByLabel('Button link').fill('/signUp');
+	const overlay = readZip(await downloadFile(page, 'ZIP'));
+	const config = JSON.parse(new TextDecoder().decode(overlay['site-content.json']));
+	expect(config.features.trainingMode).toBe(true);
+	expect(config).not.toHaveProperty('training');
+	const player = await context.newPage();
+	const { errors } = await serveProfile(player, overlay);
+	for (const url of ['/', '/home']) {
+		await player.goto('http://studio.test' + url);
+		await expect(player).toHaveURL('http://studio.test' + url);
+		await expect(player.getByText('Training platform', { exact: true })).toBeVisible();
+		await expect(player.getByRole('link', { name: /^Start practicing$/i })).toHaveAttribute(
+			'href',
+			'/signUp'
+		);
+		await expect(player.getByRole('timer')).toHaveCount(0);
+		await expect(player.locator('#details, #prizes')).toHaveCount(0);
+		await expect(player.getByText(/^(Topics|Level|Format|Prizes|Timeline)$/i)).toHaveCount(0);
+		await expect(player.locator('body')).not.toContainText(/Schedule|Duration|Jeopardy CTF/i);
+	}
+	expect(errors).toEqual([]);
+	await player.close();
 });

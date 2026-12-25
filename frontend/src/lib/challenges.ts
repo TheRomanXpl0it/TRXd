@@ -25,11 +25,8 @@ export async function getChallenge(
 	return { ...challenge, id: Number(chall_id) };
 }
 
-export async function submitFlag(
-	chall_id: number,
-	flag: string
-): Promise<{ status: string; first_blood?: boolean }> {
-	return api<{ first_blood: boolean; status: string }>(`/submissions`, {
+export async function submitFlag(chall_id: number, flag: string) {
+	return api<Pick<Submission, 'status' | 'first_blood'>>('/submissions', {
 		headers: { 'content-type': 'application/json' },
 		method: 'POST',
 		body: JSON.stringify({ flag, chall_id })
@@ -54,19 +51,13 @@ export async function deleteSubmission(id: number | string): Promise<void> {
 	});
 }
 
-export async function createChallenge(
-	name: string,
-	category: string,
-	description: string,
-	instance_type: string,
-	max_points: number,
-	score_type: string
-): Promise<any> {
-	return api<any>('/challenges', {
+export async function createChallenge(name: string, category: string, max_points: number) {
+	const result = await api<string | { id?: number } | undefined>('/challenges', {
 		headers: { 'content-type': 'application/json' },
 		method: 'POST',
-		body: JSON.stringify({ name, category, description, instance_type, max_points, score_type })
+		body: JSON.stringify({ name, category, max_points })
 	});
+	return typeof result === 'object' ? result : undefined;
 }
 
 export async function deleteChallenge(chall_id: number): Promise<any> {
@@ -77,8 +68,10 @@ export async function deleteChallenge(chall_id: number): Promise<any> {
 	});
 }
 
-export async function updateChallenge(data: any): Promise<any> {
-	return api<any>(`/challenges`, {
+export async function updateChallenge(
+	data: Partial<Challenge> & { chall_id: number; envs?: Record<string, string> }
+) {
+	return api<void>('/challenges', {
 		headers: { 'content-type': 'application/json' },
 		method: 'PATCH',
 		body: JSON.stringify(data)
@@ -128,51 +121,47 @@ export async function getAdminStats(): Promise<{
 	return api('/stats');
 }
 
-// The list endpoint already applies the event's ordering policy. Player responses
-// omit sort_order, so preserve the received sequence, including category order.
+function byPosition<T extends { sort_order?: number }>(a: T, b: T) {
+	const first = a.sort_order && a.sort_order > 0 ? a.sort_order : Infinity;
+	const second = b.sort_order && b.sort_order > 0 ? b.sort_order : Infinity;
+	return first - second;
+}
+
+// In fixed order, a category first appears at its earliest global position.
+// Automatic sorting and player responses keep the order received from the API.
 export function groupByCategory<T extends { category?: string; sort_order?: number }>(
 	list: T[],
 	fixedOrder = false
 ): [string, T[]][] {
 	const groups = new Map<string, T[]>();
-	for (const item of list) {
+	for (const item of fixedOrder ? [...list].sort(byPosition) : list) {
 		const category = item.category ?? 'Uncategorized';
 		const items = groups.get(category);
 		if (items) items.push(item);
 		else groups.set(category, [item]);
 	}
-	if (fixedOrder) {
-		for (const items of groups.values()) {
-			const position = (item: T) =>
-				item.sort_order && item.sort_order > 0 ? item.sort_order : Infinity;
-			items.sort((a, b) => position(a) - position(b));
-		}
-	}
 	return Array.from(groups);
 }
 
-// Keep every other category in its original slots and update all displaced
-// positions together. Assigning only the moved card would create duplicate ranks.
+// The target can be in a category (drag) or the full list (position dialog).
+// Every intervening challenge shifts, including those in other categories.
 export function moveChallenge<T extends { id: number; sort_order?: number }>(
 	list: T[],
-	categoryItems: T[],
+	targets: T[],
 	sourceId: number,
 	targetId: number
 ) {
-	const from = categoryItems.findIndex((item) => item.id === sourceId);
-	const to = categoryItems.findIndex((item) => item.id === targetId);
-	if (from < 0 || to < 0 || from === to) return null;
-	const targetOrder = categoryItems[to].sort_order;
-	const order = targetOrder && targetOrder > 0 ? targetOrder : to + 1;
-	const ids = new Set(categoryItems.map((item) => item.id));
-	const moved = [...categoryItems];
-	const [source] = moved.splice(from, 1);
-	moved.splice(to, 0, source);
-	let index = 0;
+	const from = targets.find((item) => item.id === sourceId)?.sort_order;
+	const order = targets.find((item) => item.id === targetId)?.sort_order;
+	if (!from || !order || from < 1 || order < 1 || from === order) return null;
+
+	const start = Math.min(from, order);
+	const end = Math.max(from, order);
+	const shift = from < order ? -1 : 1;
 	const updated = list.map((item) => {
-		if (!ids.has(item.id)) return item;
-		const current = index++;
-		return { ...moved[current], sort_order: current + 1 };
+		const position = item.sort_order;
+		if (!position || position < start || position > end) return item;
+		return { ...item, sort_order: item.id === sourceId ? order : position + shift };
 	});
-	return { updated, order };
+	return { updated: updated.sort(byPosition), order };
 }

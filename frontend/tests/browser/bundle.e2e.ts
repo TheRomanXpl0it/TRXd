@@ -158,6 +158,12 @@ test('public, player and admin pages keep Monaco out of the initial bundle', asy
 	measure('to-scoreboard');
 	await page.goto('/scoreboard');
 	await expect(page.getByRole('table').getByText('Byte Club')).toBeVisible();
+	const flag = page.getByRole('img', { name: 'IT flag' });
+	await expect(flag).toHaveAttribute('src', /\/flag-IT\.[\w-]+\.svg$/);
+	await flag.scrollIntoViewIfNeeded();
+	await expect
+		.poll(() => flag.evaluate((image: HTMLImageElement) => image.naturalWidth))
+		.toBeGreaterThan(0);
 	measure('scoreboard');
 	admin = true;
 	await page.goto('/admin');

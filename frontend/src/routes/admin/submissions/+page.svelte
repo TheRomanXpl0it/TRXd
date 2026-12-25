@@ -1,9 +1,11 @@
 <script lang="ts">
-	import { CircleCheck, CircleX, Droplet, Flag, ListChecks, Repeat2, Trash2 } from '@lucide/svelte';
+	import { CircleCheck, CircleX, Droplet, Flag, ListChecks, Trash2 } from '@lucide/svelte';
+	import { useQueryClient } from '@tanstack/svelte-query';
 	import { getSubmissions, deleteSubmission } from '$lib/challenges';
 	import { authState } from '$lib/stores/auth';
 	import type { Submission } from '$lib/types';
 	import { AdminListState } from '$lib/utils/admin-list.svelte';
+	import { invalidateResults } from '$lib/utils/challenge-cache';
 	import { isAdmin } from '$lib/utils/roles';
 	import { formatTimeAgo } from '$lib/utils/time';
 	import { showSuccess } from '$lib/utils/toast';
@@ -15,6 +17,7 @@
 	import ExpandableCode from '$lib/components/admin/ExpandableCode.svelte';
 
 	const admin = $derived(isAdmin(authState.user?.role));
+	const queryClient = useQueryClient();
 	const list = new AdminListState(async (page, limit) => {
 		const { total, submissions } = await getSubmissions(page, limit);
 		return { rows: submissions ?? [], total };
@@ -24,6 +27,7 @@
 	async function remove(submission: Submission) {
 		if (!admin) return;
 		await deleteSubmission(submission.id);
+		if (submission.status === 'Correct') invalidateResults(queryClient);
 		selected = null;
 		showSuccess('Submission deleted successfully.');
 		void list.refreshAfterRemoval(submission);
@@ -81,19 +85,11 @@
 					>
 						<CircleCheck class="size-3.5" aria-hidden="true" />Correct
 					</span>
-				{:else if submission.status === 'Repeated'}
-					<span
-						class="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-1 text-xs font-medium text-muted-foreground"
-					>
-						<Repeat2 class="size-3.5" aria-hidden="true" />Repeated
-					</span>
 				{:else}
 					<span
 						class="inline-flex items-center gap-1 rounded-full bg-destructive/10 px-2 py-1 text-xs font-medium text-destructive"
 					>
-						<CircleX class="size-3.5" aria-hidden="true" />{submission.status === 'Invalid'
-							? 'Invalid'
-							: 'Incorrect'}
+						<CircleX class="size-3.5" aria-hidden="true" />Incorrect
 					</span>
 				{/if}
 				{#if submission.first_blood}

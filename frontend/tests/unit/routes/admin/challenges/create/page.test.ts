@@ -55,7 +55,7 @@ describe('Admin Challenge Create Page', () => {
 	beforeEach(() => {
 		vi.resetAllMocks();
 		vi.mocked(getCategories).mockResolvedValue(['Web']);
-		vi.mocked(createChallenge).mockResolvedValue({} as any);
+		vi.mocked(createChallenge).mockResolvedValue(undefined);
 		vi.mocked(getChallenges).mockResolvedValue([{ id: 42, name: 'Container Test' }] as any);
 		vi.mocked(updateChallenge).mockResolvedValue(undefined as any);
 		vi.mocked(createFlags).mockResolvedValue(undefined as any);
@@ -68,7 +68,9 @@ describe('Admin Challenge Create Page', () => {
 		vi.mocked(createChallenge).mockResolvedValueOnce({ id: 42 });
 		vi.mocked(updateChallenge).mockRejectedValueOnce(new Error('Failed to finish'));
 		renderWithProviders(Page);
-		await user.click(await screen.findByRole('button', { name: 'Retry loading categories' }));
+		expect(await screen.findByRole('alert')).toHaveTextContent('Unavailable');
+		await user.click(screen.getByRole('button', { name: 'Retry loading categories' }));
+		expect(screen.queryByText('Unavailable')).toBeNull();
 		await user.type(screen.getByLabelText(/challenge name/i), 'Paper Planes');
 		await fireEvent.keyDown(screen.getByLabelText('Category'), { key: 'ArrowDown' });
 		await fireEvent.pointerUp(await screen.findByRole('option', { name: 'Web' }));
@@ -179,6 +181,12 @@ describe('Admin Challenge Create Page', () => {
 
 		await user.click(screen.getByRole('button', { name: /deployment/i }));
 
+		const cpu = screen.getByLabelText('Max CPU');
+		await user.type(cpu, '-1');
+		await user.click(screen.getByRole('button', { name: 'Create challenge' }));
+		expect(createChallenge).not.toHaveBeenCalled();
+		expect(cpu).toHaveFocus();
+		await user.clear(cpu);
 		await user.type(
 			screen.getByLabelText(/docker image name/i),
 			'registry.example.com/chall:latest'
@@ -194,18 +202,14 @@ describe('Admin Challenge Create Page', () => {
 		await user.click(screen.getByRole('button', { name: /^create challenge$/i }));
 
 		await waitFor(() => {
-			expect(createChallenge).toHaveBeenCalledWith(
-				'Container Test',
-				'Web',
-				'',
-				'Container',
-				500,
-				'Dynamic'
-			);
+			expect(createChallenge).toHaveBeenCalledExactlyOnceWith('Container Test', 'Web', 500);
 			expect(updateChallenge).toHaveBeenCalledWith(
 				expect.objectContaining({
 					chall_id: 42,
 					instance_type: 'Container',
+					score_type: 'Dynamic',
+					max_cpu: '0',
+					envs: {},
 					image: 'registry.example.com/chall:latest',
 					host: 'container.trxd.cc',
 					port: 31337,
@@ -216,19 +220,38 @@ describe('Admin Challenge Create Page', () => {
 		});
 	}, 15000);
 
-	it('saves author-only tags through the post-create update', async () => {
+	it('focuses invalid metadata from another panel before creating and sends unique lists', async () => {
 		const user = userEvent.setup();
 		renderWithProviders(Page);
 		await user.type(screen.getByLabelText(/challenge name/i), 'Container Test');
 		await fireEvent.keyDown(screen.getByLabelText('Category'), { key: 'ArrowDown' });
 		await fireEvent.pointerUp(await screen.findByRole('option', { name: 'Web' }));
 
-		await user.type(screen.getByLabelText('Author-only tags'), 'review{Enter}');
+		const longTag = 'a'.repeat(33);
+		await user.type(screen.getByLabelText(/authors \(/i), 'Luna, Kai, Luna ');
+		await user.type(screen.getByLabelText('Tags'), 'intro,intro{Enter}');
+		await user.type(
+			screen.getByLabelText('Author-only tags'),
+			'review,review,' + longTag + '{Enter}'
+		);
+		await user.click(screen.getByRole('button', { name: 'Flags' }));
+		await user.click(screen.getByRole('button', { name: /^create challenge$/i }));
+		expect(createChallenge).not.toHaveBeenCalled();
+		const tags = screen.getByLabelText('Author-only tags');
+		expect(tags).toHaveFocus();
+		expect(tags).toHaveAccessibleDescription('Use at most 32 characters per tag.');
+		await user.click(screen.getByRole('button', { name: 'Remove ' + longTag }));
+		expect(tags).toHaveAttribute('aria-invalid', 'false');
 		await user.click(screen.getByRole('button', { name: /^create challenge$/i }));
 
 		await waitFor(() =>
 			expect(updateChallenge).toHaveBeenCalledWith(
-				expect.objectContaining({ chall_id: 42, author_tags: ['review'], tags: [] })
+				expect.objectContaining({
+					chall_id: 42,
+					authors: ['Luna', 'Kai'],
+					author_tags: ['review'],
+					tags: ['intro']
+				})
 			)
 		);
 	});

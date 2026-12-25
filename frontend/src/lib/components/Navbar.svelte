@@ -23,9 +23,10 @@
 	interface Props {
 		user: any;
 		userMode: boolean;
+		accountPending?: boolean;
 	}
 
-	let { user, userMode }: Props = $props();
+	let { user, userMode, accountPending = false }: Props = $props();
 
 	// Navigation items
 	const navItems = [
@@ -157,7 +158,9 @@
 
 			<!-- Right side: User Dropdown / Sign In -->
 			<div class="flex items-center gap-4">
-				{#if user}
+				{#if accountPending}
+					<div aria-hidden="true" class="size-10 rounded-full bg-muted"></div>
+				{:else if user}
 					<DropdownMenu.Root>
 						<DropdownMenu.Trigger>
 							{#snippet child({ props })}

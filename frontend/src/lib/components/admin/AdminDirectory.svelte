@@ -1,11 +1,13 @@
 <script lang="ts">
 	import { SvelteSet } from 'svelte/reactivity';
+	import { useQueryClient } from '@tanstack/svelte-query';
 	import { ExternalLink, KeyRound, Search, Shield, UserRound } from '@lucide/svelte';
 	import { authState } from '$lib/stores/auth';
 	import { getTeamByName, getTeamByEmail, getTeams } from '$lib/team';
 	import { getUserByName, getUserByEmail, getUsers, updateUserRole } from '$lib/user';
 	import type { Team, User } from '$lib/types';
 	import { AdminListState } from '$lib/utils/admin-list.svelte';
+	import { invalidateResults } from '$lib/utils/challenge-cache';
 	import { getCountryByIso3 } from '$lib/utils/countries';
 	import { canViewUserProfile, isAdmin } from '$lib/utils/roles';
 	import { showError, showSuccess } from '$lib/utils/toast';
@@ -19,6 +21,7 @@
 	import PasswordReset from './PasswordReset.svelte';
 
 	let { team = false }: { team?: boolean } = $props();
+	const client = useQueryClient();
 	const admin = $derived(isAdmin(authState.user?.role));
 	const title = $derived(
 		admin ? (team ? 'Manage teams' : 'Manage users') : team ? 'Teams' : 'Users'
@@ -49,6 +52,7 @@
 		changingRoles.add(id);
 		try {
 			await updateUserRole(id, role);
+			invalidateResults(client);
 			const update = (item: Entry) => (item.id === entry.id ? { ...item, role } : item);
 			list.rows = list.rows.map(update);
 			results = results.map(update);

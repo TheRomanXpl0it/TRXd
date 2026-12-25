@@ -6,6 +6,20 @@ import { listDrafts, readProfile, validateProfile } from '../../../studio/profil
 const pixel = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
 
 describe('Studio event profiles', () => {
+	it('keeps old events intact and drops retired metadata when importing a training profile', () => {
+		const profile = readProfile({ home: { eventDurationValue: '72 hours' } });
+		expect(profile.features.trainingMode).toBe(false);
+		profile.features.trainingMode = true;
+		const legacy = {
+			...profile,
+			training: { topics: 'Web', level: 'Beginner', format: 'Self-paced' }
+		};
+		expect(readProfile(JSON.stringify(legacy))).toEqual(profile);
+		expect(profile).not.toHaveProperty('training');
+		profile.brand.shortName = '';
+		expect(validateProfile(profile)).toContain('Enter a platform name.');
+	});
+
 	it('accepts a legacy site-content.json and fills the new fields', () => {
 		const profile = readProfile(JSON.stringify(original));
 		expect(profile.brand.shortName).toBe(original.brand.shortName);
@@ -52,7 +66,9 @@ describe('Studio event profiles', () => {
 		{ theme: { radius: -1 } },
 		{ theme: { radius: Number.NaN } },
 		{ theme: { font: 'unavailable' } },
-		{ features: { hideCountdown: 'false' } }
+		{ features: { hideCountdown: 'false' } },
+		{ features: { trainingMode: 'false' } },
+		{ training: { topics: ['Web'] } }
 	])('rejects malformed or oversized input case %# before applying defaults', (input) => {
 		expect(() => readProfile(input)).toThrow();
 	});

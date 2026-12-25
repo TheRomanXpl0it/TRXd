@@ -26,7 +26,8 @@
 	} from '$lib/utils/connection';
 	import { copyToClipboard as copy } from '$lib/utils/clipboard';
 	import { authState } from '$lib/stores/auth';
-	import { isAuthor } from '$lib/utils/roles';
+	import type { Solve } from '$lib/types';
+	import { isAuthor, missingChallengeTeam } from '$lib/utils/roles';
 	import AuthorTags from './AuthorTags.svelte';
 
 	let {
@@ -41,6 +42,7 @@
 		onEdit,
 		onDelete,
 		onSolved,
+		onSolves,
 		onRepeated,
 		onCountdownUpdate,
 		onInstanceChange
@@ -56,6 +58,7 @@
 		onEdit?: (challenge: any) => void;
 		onDelete?: (challenge: any) => void;
 		onSolved?: () => void;
+		onSolves?: (id: number, rows: Solve[]) => void;
 		onRepeated?: () => void;
 		onCountdownUpdate?: (id: string | number, newCountdown: number) => void;
 		onInstanceChange?: (challenge?: any) => void;
@@ -85,7 +88,7 @@
 
 	const isDynamicType = $derived(isDynamicChallenge(challenge));
 	const connectionString = $derived(getChallengeConnectionString(challenge));
-	const needsTeam = $derived(!authState.userMode && authState.user && !authState.user.team_id);
+	const needsTeam = $derived(missingChallengeTeam(authState.user, authState.userMode));
 </script>
 
 <Dialog.Root bind:open>
@@ -227,7 +230,7 @@
 			</Dialog.Description>
 		</Dialog.Header>
 
-		<ChallengeTabs {challengeId} solveCount={challenge?.solves} bind:value={activeTab}>
+		<ChallengeTabs {challengeId} solveCount={challenge?.solves} {onSolves} bind:value={activeTab}>
 			<!-- Description -->
 			<section aria-labelledby="description-heading">
 				<h3 id="description-heading" class="sr-only">Description</h3>
@@ -300,7 +303,11 @@
 						<span class="shrink-0">Instance Management</span>
 						<div class="h-px flex-1 bg-border"></div>
 					</h3>
-					{#if needsTeam}
+					{#if needsTeam && authState.userMode}
+						<p class="text-sm text-muted-foreground">
+							Your account is missing its solo entry. Contact the organizers to enable instances.
+						</p>
+					{:else if needsTeam}
 						<p class="text-sm text-muted-foreground">
 							<a
 								class="font-medium text-primary underline-offset-4 hover:underline"

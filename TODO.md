@@ -9,13 +9,6 @@
    - tests for distributed functioning (already live testing & hand tested)
    - reclaimer python tests
 
-## Frontend
- - leave hash domain box even without instaces (static insance type)
- - force https with hash domain for instances
- - add a red drop if challenge is first blodded (on the card) in the /challenges page
- - [/] Extra:
-   - [ ] Add custom button themes for first/second/third bloods? (Analysis done)
-
 ## Ideas / Features
  - real usage docs
  - ingress only challenges (verify if useful)

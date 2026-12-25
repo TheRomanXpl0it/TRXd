@@ -43,7 +43,7 @@
 {:else}
 	<DirectoryTable
 		rows={pageRows}
-		loading={teamsQuery.isLoading}
+		loading={teamsQuery.isPending}
 		error={teamsQuery.error?.message ?? null}
 		errorTitle="Error loading teams"
 		onRetry={() => teamsQuery.refetch()}

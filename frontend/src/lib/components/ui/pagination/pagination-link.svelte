@@ -29,9 +29,11 @@
 	data-active={isActive}
 	class={cn(
 		buttonVariants({
-			variant: isActive ? 'outline' : 'ghost',
+			variant: isActive ? 'default' : 'ghost',
 			size
 		}),
+		'transition-shadow',
+		isActive && 'border bg-foreground text-background hover:bg-foreground',
 		className
 	)}
 	children={children || Fallback}

@@ -57,6 +57,38 @@ describe('ChallengeCard Component', () => {
 		expect(screen.getByText('250 pts')).toBeInTheDocument();
 	});
 
+	it.each([
+		[1, 'First'],
+		[2, 'Second'],
+		[3, 'Third']
+	] as const)(
+		'keeps place %i styling and solve details without the large medal',
+		(place, ordinal) => {
+			renderWithProviders(ChallengeCard, {
+				challenge: makeChallenge({ solved: true, solves: 12, first_blood: place === 1 }),
+				place,
+				onclick: vi.fn()
+			});
+			const card = screen.getByRole('button', { name: /Test Challenge, solved/ });
+			expect(card).toHaveAccessibleDescription(expect.stringContaining(ordinal + ' blood earned'));
+			expect(card).toHaveClass('podium');
+			expect(card).toHaveAttribute('data-place', String(place));
+			expect(card.querySelector('[data-medal]')).toBeNull();
+			expect(card).toHaveTextContent('12 solves');
+			expect(card).toHaveTextContent('100 pts');
+		}
+	);
+
+	it('ignores a cached placement when the solve has been removed', () => {
+		renderWithProviders(ChallengeCard, {
+			challenge: makeChallenge({ solved: false, solves: 5 }),
+			place: 2,
+			onclick: vi.fn()
+		});
+		expect(screen.getByRole('button')).not.toHaveAttribute('data-place');
+		expect(screen.queryByText('Second blood')).not.toBeInTheDocument();
+	});
+
 	it('displays all tags', () => {
 		const challenge = makeChallenge({ tags: ['web', 'pwn', 'forensics'] });
 

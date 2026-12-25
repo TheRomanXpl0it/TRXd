@@ -108,6 +108,21 @@ export function snapshotAt(points: ScorePoint[], time: number) {
 	return { score: last?.score ?? 0, solves: lo, firstBloods: last?.firstBloods ?? 0 };
 }
 
+// Scores change only at solves. Keep the same snapshot between those boundaries,
+// including when scrubbing backwards, so unchanged rows need no DOM updates.
+export function snapshotReader(points: ScorePoint[]) {
+	let current = snapshotAt([], 0);
+	return (time: number) => {
+		const i = current.solves;
+		if ((i && time < points[i - 1].time) || (i < points.length && time >= points[i].time)) {
+			current = snapshotAt(points, time);
+		}
+		return current;
+	};
+}
+
+export type CurrentSeries = Series & { readonly current: ReturnType<typeof snapshotAt> };
+
 export function scoreTicks(series: Series[]) {
 	let peak = 1;
 	for (const item of series) {
@@ -161,9 +176,10 @@ export function stepPath(
 	y: (score: number) => number
 ) {
 	// Carry the previous score into a zoomed window instead of starting from zero.
-	let d = `M${x(start)} ${y(snapshotAt(points, start).score).toFixed(2)}`;
-	for (const point of points) {
-		if (point.time <= start) continue;
+	const initial = snapshotAt(points, start);
+	let d = `M${x(start)} ${y(initial.score).toFixed(2)}`;
+	for (let i = initial.solves; i < points.length; i++) {
+		const point = points[i];
 		if (point.time > end) break;
 		d += `H${x(point.time).toFixed(2)}V${y(point.score).toFixed(2)}`;
 	}

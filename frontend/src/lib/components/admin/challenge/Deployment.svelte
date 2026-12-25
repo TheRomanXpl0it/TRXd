@@ -2,6 +2,7 @@
 	import { Plus, X } from '@lucide/svelte';
 	import { tick } from 'svelte';
 	import type { ChallengeDraft } from '$lib/utils/challenge-draft';
+	import { MAX_INT32 } from '$lib/utils/limits';
 	import CategorySelect from '$lib/components/challenges/CategorySelect.svelte';
 	import MonacoEditor from '$lib/components/MonacoEditor.svelte';
 	import SettingsToggle from '$lib/components/settings/SettingsToggle.svelte';
@@ -50,8 +51,9 @@
 				<Input
 					id="cpu"
 					bind:value={draft.maxCpu}
-					placeholder="0.5"
+					placeholder="Event default"
 					inputmode="decimal"
+					aria-describedby="deployment-defaults"
 					class={settingsInput}
 				/>
 			</div>
@@ -60,8 +62,11 @@
 				<Input
 					id="ram"
 					type="number"
+					min={0}
+					max={MAX_INT32}
 					bind:value={draft.maxMemory}
-					placeholder="512"
+					placeholder="Event default"
+					aria-describedby="deployment-defaults"
 					class={settingsInput}
 				/>
 			</div>
@@ -70,11 +75,17 @@
 				<Input
 					id="life"
 					type="number"
+					min={0}
+					max={MAX_INT32}
 					bind:value={draft.lifetime}
-					placeholder="1800"
+					placeholder="Event default"
+					aria-describedby="deployment-defaults"
 					class={settingsInput}
 				/>
 			</div>
+			<p id="deployment-defaults" class="col-span-full text-sm text-muted-foreground">
+				Leave a limit blank or enter 0 to use the event default.
+			</p>
 		</div>
 	{/if}
 
@@ -141,7 +152,14 @@
 		</div>
 		<div class="min-w-0 space-y-2">
 			<Label for="port" class="font-semibold">Port</Label>
-			<Input id="port" type="number" bind:value={draft.port} class={settingsInput} />
+			<Input
+				id="port"
+				type="number"
+				min={0}
+				max={65535}
+				bind:value={draft.port}
+				class={settingsInput}
+			/>
 		</div>
 		<div class="min-w-0 space-y-2">
 			<Label for="connType" class="font-semibold">Connection type</Label>

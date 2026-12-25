@@ -1,8 +1,24 @@
 import { api } from '$lib/api';
 
-export async function getInfo(): Promise<any | null> {
-	// Guests also receive a successful response with event settings.
-	return api('/info');
+async function sessionRequest<T>(endpoint: '/info' | '/logout'): Promise<T> {
+	// Neither startup nor sign-out should leave someone waiting indefinitely.
+	const controller = new AbortController();
+	const timeout = setTimeout(
+		() => controller.abort(new DOMException('The request timed out.', 'TimeoutError')),
+		10_000
+	);
+	try {
+		return await api<T>(endpoint, {
+			method: endpoint === '/logout' ? 'POST' : 'GET',
+			signal: controller.signal
+		});
+	} finally {
+		clearTimeout(timeout);
+	}
+}
+
+export function getInfo(): Promise<any | null> {
+	return sessionRequest('/info');
 }
 
 export async function login(email: string, password: string): Promise<any> {
@@ -42,5 +58,5 @@ export async function completeVerifiedRegistration(
 }
 
 export async function logout(): Promise<void> {
-	await api<any>('/logout', { method: 'POST' });
+	return sessionRequest<void>('/logout');
 }

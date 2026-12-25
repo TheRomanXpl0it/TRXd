@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { canViewUserProfile, isAdmin, isAuthor, isPlayer } from '$lib/utils/roles';
+import {
+	challengeAccess,
+	canViewUserProfile,
+	isAdmin,
+	isAuthor,
+	isPlayer,
+	missingChallengeTeam
+} from '$lib/utils/roles';
 
 describe('backend role permissions', () => {
 	it.each([
@@ -13,6 +20,31 @@ describe('backend role permissions', () => {
 		expect(isPlayer(role)).toBe(player);
 		expect(isAuthor(role)).toBe(author);
 		expect(isAdmin(role)).toBe(admin);
+	});
+
+	it.each([true, false])('requires a personal or shared team for challenges (solo: %s)', (solo) => {
+		expect(missingChallengeTeam({ team_id: null }, solo)).toBe(true);
+		expect(missingChallengeTeam({ team_id: 17 }, solo)).toBe(false);
+		expect(missingChallengeTeam(null, solo)).toBe(false);
+	});
+
+	it('gates early reads and live challenge updates on the same access conditions', () => {
+		const player = { role: 'Player', team_id: 17 };
+		const startTime = '2026-03-20T10:00:00Z';
+		const start = Date.parse(startTime);
+		const state = { ready: true, userMode: false, user: player, startTime };
+		expect(challengeAccess(state, start - 1).canViewChallenges).toBe(false);
+		expect(challengeAccess(state, start).canViewChallenges).toBe(true);
+		expect(challengeAccess({ ...state, ready: false }, start).canViewChallenges).toBe(false);
+		for (const user of [
+			null,
+			{ role: 'Unknown', team_id: 17 },
+			{ role: 'Player', team_id: null }
+		]) {
+			expect(challengeAccess({ ...state, user }, start).canViewChallenges).toBe(false);
+		}
+		const staff = { ...state, user: { role: 'Author', team_id: null } };
+		expect(challengeAccess(staff, start - 1).canViewChallenges).toBe(true);
 	});
 
 	it('keeps staff profiles private in team mode unless the viewer owns or manages the account', () => {

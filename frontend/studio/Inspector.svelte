@@ -4,6 +4,7 @@
 		Palette,
 		PanelsTopLeft,
 		CalendarDays,
+		GraduationCap,
 		BookOpen,
 		Trophy,
 		Handshake,
@@ -58,6 +59,8 @@
 	const brand = $derived(content.brand);
 	const theme = $derived(content.theme);
 	const home = $derived(content.home);
+	const training = $derived(content.features.trainingMode);
+	const heading = $derived(sections[section].heading);
 	const swatches = $derived(themeVariables(theme));
 	const presets = $derived(
 		palettes.find((p) => p.primary === theme.primary && p.secondary === theme.secondary)
@@ -126,17 +129,31 @@
 {/snippet}
 
 {#key section}
-	<section class="inspector" aria-label={sections[section].heading}>
+	<section class="inspector" aria-label={heading}>
 		<div class="line inspector-head">
-			<h1>{sections[section].heading}</h1>
+			<h1>{heading}</h1>
 			<button class="icon" aria-label="Reset section" title="Reset section" onclick={reset}
 				><RotateCcw size={16} /></button
 			>
 		</div>
 		{#if section === 'brand'}
 			<div class="group">
+				<h2 id="platform-type">Platform type</h2>
+				<div class="template-grid platform-type" role="group" aria-labelledby="platform-type">
+					<button aria-pressed={!training} onclick={() => (content.features.trainingMode = false)}>
+						<Flag size={16} /> CTF event
+					</button>
+					<button aria-pressed={training} onclick={() => (content.features.trainingMode = true)}>
+						<GraduationCap size={17} /> Training
+					</button>
+				</div>
+				<small
+					>{training
+						? 'Dates, countdown and prizes are hidden. Switch back to restore your event details.'
+						: 'Choose Training for practice without a public event schedule.'}</small
+				>
 				<label
-					>Event name<input
+					>{training ? 'Platform name' : 'Event name'}<input
 						type="text"
 						value={brand.shortName}
 						oninput={(e) => rename(content, e.currentTarget.value)}
@@ -154,7 +171,7 @@
 			<div class="group">
 				<h2>Brand assets</h2>
 				<ImageField
-					label="Event logo"
+					label={training ? 'Platform logo' : 'Event logo'}
 					bind:value={brand.logo}
 					fallback={defaults.brand.logo}
 					{notify}
@@ -273,13 +290,15 @@
 					></textarea></label
 				>
 				<small>A description replaces the tagline on the homepage.</small>
-				<label class="switch"
-					>Show countdown<input
-						type="checkbox"
-						checked={!content.features.hideCountdown}
-						onchange={(e) => (content.features.hideCountdown = !e.currentTarget.checked)}
-					/></label
-				>
+				{#if !training}
+					<label class="switch"
+						>Show countdown<input
+							type="checkbox"
+							checked={!content.features.hideCountdown}
+							onchange={(e) => (content.features.hideCountdown = !e.currentTarget.checked)}
+						/></label
+					>
+				{/if}
 				<label class="switch"
 					>Separate landing page<input
 						type="checkbox"
@@ -290,7 +309,13 @@
 			</div>
 			<div class="group">
 				<h2>Primary action</h2>
-				<label>Button label<input bind:value={home.primaryCtaLabel} /></label>
+				<label
+					>Button label<input
+						value={training && home.primaryCtaLabel === 'Play' ? '' : home.primaryCtaLabel}
+						placeholder={training ? 'Start practicing' : 'View challenges'}
+						oninput={(e) => (home.primaryCtaLabel = e.currentTarget.value)}
+					/></label
+				>
 				<label>Button link<input bind:value={home.primaryCtaHref} /></label>
 				<small>On the homepage, /home and / open Challenges.</small>
 			</div>
@@ -397,6 +422,7 @@
 					>Sign-up description<textarea rows="3" bind:value={content.auth.signUpDescription}
 					></textarea></label
 				>
+				<small>Shown for direct sign-up. Email verification uses its own instructions.</small>
 				<label
 					>Appearance description<textarea
 						rows="3"

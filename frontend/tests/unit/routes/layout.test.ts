@@ -29,7 +29,8 @@ describe('Root Layout Auth Guard', () => {
 			);
 			siteContent.set({ ...original, features: { ...original.features, noLandingPage: false } });
 			expect(reroute(root)).toBeUndefined();
-			await expect(load(root)).resolves.toEqual({});
+			const landing = await load(root);
+			await expect(landing.publicInfo).resolves.toBeNull();
 		} finally {
 			siteContent.set(original);
 		}
@@ -40,6 +41,18 @@ describe('Root Layout Auth Guard', () => {
 		authState.user = null;
 		vi.mocked(loadUser).mockResolvedValue(undefined);
 	});
+
+	it.each(['/home', '/scoreboard'])(
+		'renders %s while the account lookup is pending',
+		async (route) => {
+			let reject!: (err: Error) => void;
+			loadUser.mockReturnValueOnce(new Promise((_, fail) => (reject = fail)));
+			const result = await load({ url: new URL(route, 'http://localhost') });
+			expect(loadUser).toHaveBeenCalledWith(false);
+			reject(new Error('Error fetching user'));
+			await expect(result.publicInfo).resolves.toBe('Error fetching user');
+		}
+	);
 
 	it('allows logged out users to access forgot password', async () => {
 		await expect(load({ url: new URL('http://localhost/forgot') } as any)).resolves.toEqual({});
@@ -84,7 +97,7 @@ describe('Root Layout Auth Guard', () => {
 	it('shows a retry on connection failure without redirecting to sign in', async () => {
 		loadUser.mockRejectedValueOnce(new Error('Offline'));
 		const url = new URL('http://localhost/challenges?id=42');
-		await expect(load({ url })).resolves.toEqual({ infoUnavailable: true });
+		await expect(load({ url })).resolves.toEqual({ infoError: 'Offline' });
 		authState.user = { id: 8 };
 		await expect(load({ url })).resolves.toEqual({});
 	});

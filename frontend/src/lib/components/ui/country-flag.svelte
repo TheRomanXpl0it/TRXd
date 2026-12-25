@@ -32,14 +32,14 @@
 	const flagUrl = $derived.by(() => {
 		const code = country?.trim().toUpperCase();
 		if (!code || !/^[A-Z]{2}$/.test(code)) return '';
-		const svg = getCountryFlag(code);
-		return svg ? `data:image/svg+xml,${encodeURIComponent(svg)}` : '';
+		return getCountryFlag(code);
 	});
 </script>
 
 {#if flagUrl}
 	<img
 		src={flagUrl}
+		loading="lazy"
 		decoding="async"
 		alt={`${country} flag`}
 		class={className}

@@ -50,7 +50,7 @@
 			}
 			h1 {
 				margin: 0;
-				font-size: clamp(4rem, 12vw, 8rem);
+				font-size: clamp(2rem, 6vw, 3rem);
 				line-height: 1;
 				letter-spacing: -0.035em;
 				font-family: monospace;
@@ -86,24 +86,25 @@
 			<a href="/" class="button">Go back home</a>
 		</main>
 		<script>
-			try {
-				const statusEl = document.getElementById('status-heading');
-				const msgEl = document.getElementById('error-message');
-				const statusText = statusEl?.textContent?.trim();
-				const msgText = msgEl?.textContent?.trim() || '';
-				const isConn = !navigator.onLine || statusText === '500' || statusText === '502' || statusText === '503' || statusText === '504' || msgText === 'Internal Error' || /fetch|connect|network/i.test(msgText);
-				if (isConn) {
-					if (statusEl) {
-						statusEl.textContent = 'Connection error';
-						statusEl.style.fontSize = 'clamp(2rem, 6vw, 3rem)';
-					}
-					if (msgEl) {
-						msgEl.textContent = 'Unable to connect to the server. Please check your connection and try again.';
-					}
-				} else if (msgText === 'Internal Error') {
-					if (msgEl) msgEl.textContent = '';
-				}
-			} catch (_) {}
+			const heading = document.getElementById('status-heading');
+			const message = document.getElementById('error-message');
+			const status = heading.textContent.trim();
+			const reason = message.textContent.trim();
+			const titles = {
+				401: 'Sign in required',
+				403: 'Access denied',
+				404: 'Page not found',
+				429: 'Too many requests',
+				502: 'Service unavailable',
+				503: 'Service unavailable',
+				504: 'Request timed out'
+			};
+			heading.textContent = titles[status] || 'Something went wrong';
+			if (!reason || reason === status || /^(Internal (Server )?Error|Forbidden|Not Found)$/i.test(reason)) {
+				message.textContent = status === '403'
+					? 'You do not have permission to view this page. Check which account you are signed in with.'
+					: 'This page could not be loaded. Please try again later.';
+			}
 		</script>
 	</body>
 </html>

@@ -2,6 +2,7 @@
 	import { Medal } from '@lucide/svelte';
 	import * as Popover from '$lib/components/ui/popover';
 	import type { Badge } from '$lib/types';
+	import { badgeDescription } from '$lib/utils/profile';
 
 	let { badges, shared }: { badges: Badge[]; shared: boolean } = $props();
 	const label = $derived(shared ? 'Team badges' : 'Badges');
@@ -17,7 +18,7 @@
 				class="hidden min-w-0 items-center gap-1.5 rounded-md bg-amber-400/10 px-2 py-1 ring-1 ring-amber-500/20 transition-colors ring-inset hover:bg-amber-400/15 md:inline-flex"
 			>
 				<Medal class="size-3.5 shrink-0" />
-				<span class="truncate">{badge.name}</span>
+				<span class="truncate">{badge}</span>
 			</span>
 		{/each}
 		{#if badges.length > 3}<span class="hidden shrink-0 md:inline">+{badges.length - 3}</span>{/if}
@@ -39,8 +40,8 @@
 				<li class="flex gap-2.5 text-sm wrap-anywhere">
 					<Medal class="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
 					<div>
-						<p class="font-semibold">{badge.name}</p>
-						<p class="text-xs leading-relaxed text-muted-foreground">{badge.description}</p>
+						<p class="font-semibold">{badge}</p>
+						<p class="text-xs leading-relaxed text-muted-foreground">{badgeDescription(badge)}</p>
 					</div>
 				</li>
 			{/each}

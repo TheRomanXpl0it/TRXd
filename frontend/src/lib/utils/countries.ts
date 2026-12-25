@@ -1,4 +1,4 @@
-declare const __COUNTRY_DATA__: [iso3: string, iso2: string, name: string, flag: string][];
+import countries from './country-data';
 
 export type Country = { name: string; iso2: string; iso3?: string; emoji?: string };
 
@@ -8,7 +8,6 @@ export type CountryItem = {
 	iso2: string;
 };
 
-const countries = __COUNTRY_DATA__;
 const sortedCountryItems: CountryItem[] = countries
 	.map(([value, iso2, label]) => ({ value, iso2, label }))
 	.sort((a, b) => a.label.localeCompare(b.label));

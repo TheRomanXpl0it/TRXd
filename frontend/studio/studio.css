@@ -498,6 +498,10 @@ input[type='color']::-webkit-color-swatch {
 	padding: 10px;
 	gap: 0;
 }
+.platform-type button {
+	flex-direction: row;
+	padding: 10px 0;
+}
 .type-grid small {
 	font: 12px/1.5 system-ui;
 }

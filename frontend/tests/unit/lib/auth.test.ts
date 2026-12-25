@@ -8,10 +8,37 @@ vi.mock('$lib/api', () => ({
 	api
 }));
 
-import { completeVerifiedRegistration, register } from '../../../src/lib/auth';
+import { completeVerifiedRegistration, getInfo, logout, register } from '../../../src/lib/auth';
 import { authState, clearUser, loadUser } from '$lib/stores/auth';
 
 describe('account information', () => {
+	it.each([getInfo, logout])(
+		'bounds a stalled %s request and clears its timer on success',
+		async (request) => {
+			vi.useFakeTimers();
+			try {
+				api.mockImplementationOnce(
+					(_, { signal }) =>
+						new Promise((_, reject) => {
+							signal.addEventListener('abort', () => reject(signal.reason));
+						})
+				);
+				const stalled = expect(request()).rejects.toMatchObject({ name: 'TimeoutError' });
+				await vi.advanceTimersByTimeAsync(10_000);
+				await stalled;
+				api.mockResolvedValueOnce(undefined);
+				await request();
+				expect(api).toHaveBeenLastCalledWith(
+					request === logout ? '/logout' : '/info',
+					expect.objectContaining({ method: request === logout ? 'POST' : 'GET' })
+				);
+				expect(vi.getTimerCount()).toBe(0);
+			} finally {
+				vi.useRealTimers();
+			}
+		}
+	);
+
 	it('retries failed initialization and keeps the active user during a failed refresh', async () => {
 		clearUser();
 		const user = { id: 42, user_mode: false, name: 'Participant' };
