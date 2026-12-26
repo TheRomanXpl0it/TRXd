@@ -10,6 +10,7 @@
 	import CategoryIcon from '$lib/components/challenges/CategoryIcon.svelte';
 	import { settingsInput } from '$lib/components/settings/styles';
 	import { Button } from '$lib/components/ui/button';
+	import { rowActions } from '$lib/components/admin/row-actions';
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
 	import { Spinner } from '$lib/components/ui/spinner';
@@ -135,10 +136,10 @@
 		</td>
 		<td data-slot="table-cell" class={Table.cellClass('text-right')}>
 			<div class="flex justify-end gap-1">
-				<Button
-					variant="ghost"
-					size="icon"
-					class="rounded-lg text-muted-foreground hover:bg-teal-500/10 hover:text-teal-700 dark:hover:text-teal-400"
+				<button
+					type="button"
+					data-slot="button"
+					class={rowActions.rename}
 					disabled={busy}
 					onclick={() => {
 						renameValue = name;
@@ -147,17 +148,17 @@
 					aria-label="Rename {name}"
 				>
 					<Pencil aria-hidden="true" />
-				</Button>
-				<Button
-					variant="ghost"
-					size="icon"
-					class="rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+				</button>
+				<button
+					type="button"
+					data-slot="button"
+					class={rowActions.remove}
 					disabled={busy}
 					onclick={() => (selected = { action: 'delete', name })}
 					aria-label="Delete {name}"
 				>
 					<Trash2 aria-hidden="true" />
-				</Button>
+				</button>
 			</div>
 		</td>
 	{/snippet}

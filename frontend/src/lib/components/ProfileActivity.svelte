@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { ArrowUpRight, ChevronDown, Clock3, Droplet, Flag, Users } from '@lucide/svelte';
 	import GeneratedAvatar from '$lib/components/ui/avatar/generated-avatar.svelte';
-	import { Skeleton } from '$lib/components/ui/skeleton';
+	import Skeleton from '$lib/components/ui/skeleton/decoration.svelte';
 	import { formatDateTime24h } from '$lib/utils/formatting';
 	import { formatScore } from '$lib/utils/score-history';
 	import { memberContributions, type solveHistory } from '$lib/utils/profile';

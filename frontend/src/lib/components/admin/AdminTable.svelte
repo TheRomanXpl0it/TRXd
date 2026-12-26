@@ -13,7 +13,6 @@
 <script lang="ts" generics="T">
 	import type { ViewportItem } from '$lib/utils/viewport.svelte';
 	import type { Snippet } from 'svelte';
-	import type { HTMLAttributes } from 'svelte/elements';
 	import type { UserRound } from '@lucide/svelte';
 	import * as Table from '$lib/components/ui/table';
 	import { cn } from '$lib/utils.js';
@@ -25,7 +24,8 @@
 		columns,
 		rows,
 		rowKey,
-		rowProps,
+		rowId,
+		rowClass,
 		createItem,
 		loading,
 		children
@@ -36,7 +36,8 @@
 		columns: AdminColumn[];
 		rows: T[];
 		rowKey: (row: T) => string | number;
-		rowProps?: (row: T) => HTMLAttributes<HTMLTableRowElement>;
+		rowId?: (row: T) => string;
+		rowClass?: (row: T) => string;
 		loading: boolean;
 		createItem?: () => ViewportItem;
 		children: Snippet<[T, ViewportItem?]>;
@@ -59,6 +60,17 @@
 			: layout === 'challenges'
 				? '@max-3xl/admin:grid-cols-[2rem_repeat(2,minmax(0,1fr))_auto]'
 				: '@max-3xl/admin:grid-cols-[minmax(0,1fr)_auto]'
+	);
+	const baseRowClass = $derived(
+		Table.rowClass(
+			cn(
+				'hover:bg-teal-500/5',
+				!compact && [
+					'@max-3xl/admin:grid @max-3xl/admin:items-center @max-3xl/admin:gap-x-1 @max-3xl/admin:gap-y-2 @max-3xl/admin:py-3 @max-3xl/admin:[&>td]:p-0 @3xl/admin:[&>td]:py-3',
+					mobileColumns
+				]
+			)
+		)
 	);
 </script>
 
@@ -102,22 +114,15 @@
 			</Table.Row>
 		{:else}
 			{#each rows as row (rowKey(row))}
-				{@const attributes = rowProps?.(row)}
 				{@const item = createItem?.()}
-				<Table.Row
+				<tr
 					{@attach item?.observe}
-					{...attributes}
-					class={cn(
-						'hover:bg-teal-500/5',
-						!compact && [
-							'@max-3xl/admin:grid @max-3xl/admin:items-center @max-3xl/admin:gap-x-1 @max-3xl/admin:gap-y-2 @max-3xl/admin:py-3 @max-3xl/admin:[&>td]:p-0 @3xl/admin:[&>td]:py-3',
-							mobileColumns
-						],
-						attributes?.class
-					)}
+					data-slot="table-row"
+					id={rowId?.(row)}
+					class={rowClass ? cn(baseRowClass, rowClass(row)) : baseRowClass}
 				>
 					{@render children(row, item)}
-				</Table.Row>
+				</tr>
 			{/each}
 		{/if}
 	</Table.Body>

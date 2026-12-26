@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { tick } from 'svelte';
+	import { browser } from '$app/environment';
 	import { useQueryClient } from '@tanstack/svelte-query';
 	import { Cpu, Mail, Settings2, SlidersHorizontal, UserRound, Users } from '@lucide/svelte';
 	import { getConfigs, updateConfigs } from '$lib/config';
@@ -17,7 +18,7 @@
 	} from '$lib/utils/config-form';
 	import { showError, showSuccess } from '$lib/utils/toast';
 	import { Button } from '$lib/components/ui/button';
-	import { Skeleton } from '$lib/components/ui/skeleton';
+	import Skeleton from '$lib/components/ui/skeleton/decoration.svelte';
 	import { Spinner } from '$lib/components/ui/spinner';
 	import ErrorMessage from '$lib/components/ui/error-message.svelte';
 	import ConfigField from './ConfigField.svelte';
@@ -49,9 +50,9 @@
 		return SlidersHorizontal;
 	}
 
-	onMount(() => {
-		void refresh();
-	});
+	// This form is created only after the admin check. Start its own read
+	// while rendering the placeholders, without caching configuration.
+	if (browser) void refresh();
 
 	async function refresh() {
 		loading = true;

@@ -524,3 +524,33 @@ for (const width of [390, 1440]) {
 		);
 	});
 }
+
+test('only the visible admin navigation is mounted when crossing the sidebar breakpoint', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1280, height: 900 });
+	await page.goto('/admin');
+	const menu = page.locator('button[aria-label="Admin navigation, Overview"]');
+	const sidebar = page.locator('aside nav[aria-label="Admin navigation"]');
+	await expect(sidebar).toBeVisible();
+	await expect(menu).toHaveCount(0);
+	await page.setViewportSize({ width: 1279, height: 900 });
+	await expect(menu).toBeVisible();
+	await expect(sidebar).toHaveCount(0);
+	await menu.focus();
+	await page.keyboard.press('ArrowDown');
+	await expect(page.getByRole('menu')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(menu).toBeFocused();
+	await page.setViewportSize({ width: 1280, height: 900 });
+	await expect(sidebar.locator('a[aria-current=page]')).toHaveText('Overview');
+	await expect(menu).toHaveCount(0);
+	await page.setViewportSize({ width: 390, height: 844 });
+	await menu.click();
+	await expect(page.getByRole('menu')).toBeVisible();
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await expect(page.getByRole('menu')).toHaveCount(0);
+	await expect(sidebar).toBeVisible();
+	await expect(sidebar.locator('a[aria-current=page]')).toHaveText('Overview');
+	await expect(page).toHaveURL(/\/admin$/);
+});

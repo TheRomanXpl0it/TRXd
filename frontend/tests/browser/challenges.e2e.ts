@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 
@@ -125,6 +126,113 @@ test('a solo player can retry account setup and reopen the requested challenge',
 	await expect(page.getByRole('dialog', { name: /Caffè Receipt/ })).toBeVisible();
 	expect(requests).toBe(1);
 });
+
+test('a role update during access retry enables staff tooltips without reloading', async ({
+	page
+}) => {
+	let author = false;
+	await page.route('**/api/info', (route) =>
+		route.fulfill({
+			json: {
+				id: 41,
+				name: 'Luna',
+				role: author ? 'Author' : 'Player',
+				user_mode: true,
+				team_id: null
+			}
+		})
+	);
+	await page.goto('/challenges');
+	const retry = page.getByRole('alert').getByRole('button', { name: 'Retry' });
+	await expect(retry).toBeVisible();
+	const toggle = page.getByTestId('toggle-hidden-challenges');
+	await expect(toggle).toHaveCount(0);
+	author = true;
+	await retry.click();
+	await expect(toggle).toHaveAttribute('data-state', 'closed');
+	await toggle.hover();
+	await expect(page.locator('[data-slot="tooltip-content"]')).toHaveText('Hide hidden challenges');
+	await toggle.press('Enter');
+	await expect(toggle).toBeFocused();
+	await expect(toggle).toHaveAccessibleName('Show hidden challenges');
+});
+
+test('a late tooltip download keeps the board usable and preserves keyboard focus', async ({
+	page
+}) => {
+	const manifest: Record<string, { name?: string; file: string }> = JSON.parse(
+		readFileSync('.svelte-kit/output/client/.vite/manifest.json', 'utf8')
+	);
+	const tips = Object.values(manifest).find((entry) => entry.name === 'tooltips')!;
+	let release!: () => void;
+	const pending = new Promise<void>((resolve) => (release = resolve));
+	await page.route('**/' + tips.file, async (route) => {
+		await pending;
+		await route.continue();
+	});
+	await page.route('**/api/info', (route) =>
+		route.fulfill({ json: { id: 41, role: 'Author', team_id: 17, user_mode: false } })
+	);
+	const toggle = page.getByTestId('toggle-hidden-challenges');
+	const tags = page.getByTestId('toggle-author-tags');
+	const loaded = page.waitForResponse('**/' + tips.file);
+	try {
+		await page.goto('/challenges', { waitUntil: 'domcontentloaded' });
+		await expect(page.getByText('Paper Planes')).toBeVisible();
+		await toggle.press('Enter');
+		await expect(toggle).toHaveAccessibleName('Show hidden challenges');
+		await expect(toggle).toBeFocused();
+	} finally {
+		release();
+	}
+	await loaded;
+	await page.keyboard.press('Tab');
+	await expect(tags).toBeFocused();
+	await page.keyboard.press('Shift+Tab');
+	await expect(toggle).toBeFocused();
+	await page.keyboard.press('Tab');
+	await expect(tags).toBeFocused();
+	await page.keyboard.press('Tab');
+	await expect(page.getByTestId('filter-by-tags')).toBeFocused();
+	await expect(toggle).toHaveAttribute('data-state', 'closed');
+	await expect(toggle).toHaveAccessibleName('Show hidden challenges');
+});
+
+for (const missing of [false, true]) {
+	test(`staff filters work when the tooltip module ${missing ? 'fails' : 'loads'}`, async ({
+		page
+	}) => {
+		const manifest: Record<string, { name?: string; file: string }> = JSON.parse(
+			readFileSync('.svelte-kit/output/client/.vite/manifest.json', 'utf8')
+		);
+		const tips = Object.values(manifest).find((entry) => entry.name === 'tooltips')!;
+		if (missing) await page.route('**/' + tips.file, (route) => route.abort());
+		await page.route('**/api/info', (route) =>
+			route.fulfill({ json: { id: 41, role: 'Author', team_id: 17, user_mode: false } })
+		);
+		await page.route('**/api/challenges', (route) =>
+			route.fulfill({ json: [{ ...cards[0], hidden: true }, cards[1]] })
+		);
+		await page.goto('/challenges');
+		const toggle = page.getByTestId('toggle-hidden-challenges');
+		await expect(page.getByText('Paper Planes')).toBeVisible();
+		if (!missing) {
+			await expect(toggle).toHaveAttribute('data-state', 'closed');
+			await toggle.hover();
+			await expect(page.locator('[data-slot="tooltip-content"]')).toHaveText(
+				'Hide hidden challenges'
+			);
+			await expect(toggle).toHaveAccessibleName('Hide hidden challenges');
+		}
+		await toggle.press('Enter');
+		await expect(page.getByText('Paper Planes')).toHaveCount(0);
+		await expect(toggle).toBeFocused();
+		await expect(toggle).toHaveAttribute('title', 'Show hidden challenges');
+		await toggle.click();
+		await expect(page.getByText('Paper Planes')).toBeVisible();
+		await page.getByTestId('toggle-author-tags').click();
+	});
+}
 
 test('teamless authors can check a flag repeatedly without recording a solve or starting an instance', async ({
 	page
@@ -316,6 +424,90 @@ test('scopes, tags and search preserve board progress and the original category 
 	await expect(web).toHaveAttribute('aria-expanded', 'false');
 });
 
+test('outside clicks dismiss the tag filter and the account menu still opens from the keyboard', async ({
+	page
+}) => {
+	await page.goto('/challenges');
+	const filter = page.getByRole('button', { name: 'Filter by tags' });
+	await filter.click();
+	const search = page.getByRole('textbox', { name: 'Search tags' });
+	await expect(search).toBeVisible();
+	await search.click();
+	await expect(search).toBeFocused();
+	await page.getByRole('heading', { name: 'Challenges', exact: true }).click();
+	await expect(search).toHaveCount(0);
+
+	const avatar = page.getByRole('button', { name: 'Luna', exact: true });
+	await avatar.press('Enter');
+	await expect(page.getByRole('menuitem', { name: 'View profile' })).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(avatar).toBeFocused();
+	await expect(page.getByRole('menu')).toHaveCount(0);
+});
+
+test('tag choices keep their keyboard controls, focus and state while searching', async ({
+	page
+}) => {
+	await page.goto('/challenges');
+	const trigger = page.getByRole('button', { name: 'Filter by tags' });
+	await trigger.click();
+	const choice = page.getByRole('checkbox', { name: 'Filter by logic' });
+	await expect(choice).not.toBeChecked();
+	await choice.press('Enter');
+	await expect(choice).not.toBeChecked();
+	await choice.press('Space');
+	await expect(choice).toBeChecked();
+	await expect(choice).toBeFocused();
+	const search = page.getByRole('textbox', { name: 'Search tags' });
+	await search.fill('intro');
+	await expect(choice).toHaveCount(0);
+	await search.clear();
+	await expect(choice).toBeChecked();
+	await page.keyboard.press('Escape');
+	await expect(trigger).toBeFocused();
+	await trigger.click();
+	await expect(choice).toBeChecked();
+	await page.locator('label').filter({ has: choice }).getByText('logic', { exact: true }).click();
+	await expect(choice).not.toBeChecked();
+	await expect(trigger).toHaveAccessibleName('Filter by tags');
+});
+
+test('typing keeps the right cards and reopens matches without changing saved folds', async ({
+	page
+}) => {
+	const catalog = Array.from({ length: 60 }, (_, i) => ({
+		id: i + 1,
+		name: 'Puzzle ' + (i + 1),
+		category: i < 30 ? 'Web' : 'Misc',
+		tags: [i % 2 ? 'odd' : 'even'],
+		points: 100
+	}));
+	await page.route('**/api/challenges', (route) => route.fulfill({ json: catalog }));
+	await page.goto('/challenges');
+	const field = page.getByRole('textbox', { name: 'Search challenges' });
+	const web = page.getByRole('button', { name: 'Toggle Web category' });
+	const results = page.locator('[data-challenge-card]');
+	await web.click();
+	await expect(results).toHaveCount(30);
+	await field.pressSequentially('puzzle');
+	await expect(results).toHaveCount(60);
+	await web.click();
+	await expect(results).toHaveCount(30);
+	await field.press('Space');
+	await expect(results).toHaveCount(60);
+	await field.fill('puzzle 41');
+	await expect(results).toHaveAttribute('data-challenge-card', '41');
+	await field.fill('puzzle 42');
+	await expect(results).toHaveAttribute('data-challenge-card', '42');
+	await field.pressSequentially('xyz');
+	await expect(results).toHaveCount(0);
+	await expect(page.getByText('No challenges found.')).toBeVisible();
+	await field.press('Escape');
+	await expect(field).toBeFocused();
+	await expect(web).toHaveAttribute('aria-expanded', 'false');
+	await expect(results).toHaveCount(30);
+});
+
 test('a large mobile board keeps hidden cards out of keyboard navigation and bookmark focus', async ({
 	page
 }) => {
@@ -368,12 +560,19 @@ test('bookmarks survive a reload and the dialog shares only the selected challen
 			}
 		});
 	});
+	await page.route('**/api/challenges', (route) =>
+		route.fulfill({ json: cards.map((card) => ({ ...card, solves: 12 })) })
+	);
 	await page.goto('/challenges?from=account#standings');
-	await page.getByRole('button', { name: 'Save Time Capsule' }).click();
+	const save = page.getByRole('button', { name: 'Save Time Capsule' });
+	await expect(save.locator('svg')).not.toHaveClass(/fill-current/);
+	await save.click();
+	await expect(save.locator('svg')).toHaveClass(/fill-current/);
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	await page.getByRole('button', { name: 'View details for Paper Planes, solved' }).click();
 	const dialog = page.getByRole('dialog');
 	await dialog.getByRole('button', { name: 'Save Paper Planes' }).click();
+	await expect(dialog.getByRole('button', { name: 'View 12 solves' }).locator('svg')).toBeVisible();
 	await dialog.getByRole('button', { name: 'Copy challenge link' }).click();
 	const link = new URL('/challenges?id=8', page.url()).href;
 	await expect(page.locator('body')).toHaveAttribute('data-copied', link);
@@ -391,6 +590,7 @@ test('bookmarks survive a reload and the dialog shares only the selected challen
 	await expect(page.getByRole('button', { name: 'Save Time Capsule' })).toBeFocused();
 	await page.keyboard.press('Enter');
 	await expect(page.getByText('No saved challenges yet')).toBeVisible();
+	await expect(page.locator('svg.lucide-bookmark.size-7')).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Show all challenges' })).toBeFocused();
 	await page.getByRole('button', { name: 'Show all challenges' }).click();
 	await expect(page.getByRole('textbox', { name: 'Search challenges' })).toBeFocused();
@@ -497,5 +697,10 @@ test('a single large category releases distant cards and still opens deep links'
 	await first.locator('[data-preview]').focus();
 	await expect(first.locator('[data-bookmark]')).toBeFocused();
 	await last.locator('[data-preview]').focus();
+	await expect(last.getByRole('button', { name: 'View details for Puzzle 300' })).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(dialog).toContainText('Puzzle 300');
+	await page.keyboard.press('Escape');
+	await expect(dialog).toHaveCount(0);
 	await expect(last.getByRole('button', { name: 'View details for Puzzle 300' })).toBeFocused();
 });

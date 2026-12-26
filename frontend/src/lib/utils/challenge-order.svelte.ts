@@ -45,20 +45,30 @@ export class ChallengeReorder {
 		);
 	}
 
-	over(event: DragEvent, challenge: Challenge) {
-		if (!this.isTarget(challenge)) return;
-		event.preventDefault();
-		if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
-		this.targetId = challenge.id;
-	}
-
-	leave(event: DragEvent, challenge: Challenge) {
-		if (
-			event.relatedTarget instanceof Node &&
-			(event.currentTarget as Element).contains(event.relatedTarget)
-		)
-			return;
-		if (this.targetId === challenge.id) this.targetId = null;
+	// Listen once per category, including when a card or table row is
+	// represented by its offscreen placeholder. Leaving a nested element stays inside its row.
+	targets(items: Challenge[]) {
+		const handle = (event: DragEvent) => {
+			if (!this.source && event.type !== 'drop') return;
+			const target = event.target;
+			if (!(target instanceof Element)) return;
+			const row = target.closest<HTMLElement>('[data-challenge-card], tr[id^="challenge-row-"]');
+			if (!row) return;
+			const id = Number(row.dataset.challengeCard ?? row.id.slice('challenge-row-'.length));
+			if (event.type === 'dragleave') {
+				if (event.relatedTarget instanceof Node && row.contains(event.relatedTarget)) return;
+				if (this.targetId === id) this.targetId = null;
+				return;
+			}
+			const challenge = items.find((item) => item.id === id);
+			if (!challenge) return;
+			if (event.type === 'drop') return this.drop(event, challenge, items);
+			if (!this.isTarget(challenge)) return;
+			event.preventDefault();
+			if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+			this.targetId = id;
+		};
+		return { ondragover: handle, ondragleave: handle, ondrop: handle };
 	}
 
 	clear() {

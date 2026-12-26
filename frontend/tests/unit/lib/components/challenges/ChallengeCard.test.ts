@@ -1,4 +1,6 @@
-import { screen } from '@testing-library/svelte';
+import { render, screen } from '@testing-library/svelte';
+import { Bookmark, CircleCheck, Droplet, Flag, UsersRound } from '@lucide/svelte';
+import CardIcon from '$lib/components/challenges/CardIcon.svelte';
 import { renderWithProviders } from '../../../render';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -18,6 +20,23 @@ function makeChallenge(overrides = {}) {
 }
 
 describe('ChallengeCard Component', () => {
+	it.each([
+		['bookmark', Bookmark],
+		['flag', Flag],
+		['circle-check', CircleCheck],
+		['users-round', UsersRound],
+		['droplet', Droplet]
+	] as const)('matches the Lucide %s drawing and attributes', (name, Icon) => {
+		const drawing = (container: HTMLElement) =>
+			Array.from(container.querySelectorAll('svg, svg *'), (element) => [
+				element.tagName,
+				Object.fromEntries(Array.from(element.attributes, (a) => [a.name, a.value]))
+			]);
+		const original = render(Icon, { class: 'size-4', 'aria-hidden': 'true' });
+		const card = render(CardIcon, { name, class: 'size-4' });
+		expect(drawing(card.container)).toEqual(drawing(original.container));
+	});
+
 	beforeEach(() => {
 		vi.clearAllMocks();
 	});

@@ -65,6 +65,31 @@ describe('Studio deployment', () => {
 		expect(exported['index.html']).not.toContain('old page');
 		expect(importBranding(encode(JSON.stringify(profile)))).toEqual(imported);
 	});
+
+	it('preserves every byte across image chunks, including zeros and high bytes', () => {
+		const octets = Array.from({ length: 256 }, (_, i) => String.fromCharCode(i)).join('');
+		const binary = 'GIF89a' + octets.repeat(32);
+		const image = 'data:image/gif;base64,' + btoa(binary);
+		const input = normalizeSiteContent({ brand: { logo: image } });
+		const files = createBrandingFiles(input, html, '');
+		const name = Object.keys(files).find((key) => key.startsWith('branding/logo-'))!;
+		expect(files[name]).toBeInstanceOf(Uint8Array);
+		expect(String.fromCharCode(...(files[name] as Uint8Array))).toBe(binary);
+		expect(importBranding(createZip(files))).toEqual(input);
+		expect(input.brand.logo).toBe(image);
+	});
+
+	it('still rejects malformed profile images and ZIP entries with incorrect headers', () => {
+		const invalid = { ...profile, brand: { ...profile.brand, logo: logo.slice(0, -1) + '!' } };
+		const error = /Upload a supported image or use a local path for logo/;
+		expect(() => importBranding(encode(JSON.stringify(invalid)))).toThrow(error);
+		expect(() => createBrandingFiles(invalid, html, '')).toThrow(error);
+		const files = createBrandingFiles(profile, html, '');
+		const name = Object.keys(files).find((key) => key.startsWith('branding/logo-'))!;
+		files[name] = encode('Invalid PNG header');
+		expect(() => importBranding(createZip(files))).toThrow(error);
+	});
+
 	it('reports missing assets before generating an incomplete export', () => {
 		const files = createBrandingFiles(profile, html, '');
 		const json = files['site-content.json'] as string;

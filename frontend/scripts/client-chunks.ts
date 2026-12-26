@@ -21,6 +21,13 @@ export const clientChunk: GetManualChunk = (id, { getModuleInfo }) => {
 	if (primitive === 'dialog') return 'overlays';
 	if (primitive === 'dropdown-menu' || (primitive === 'menu' && id.endsWith('.svelte')))
 		return 'menus';
+	// Keep the menu runtime with its components once dialogs no longer import it.
+	if (
+		primitive === 'menu' &&
+		id.endsWith('/menu.svelte.js') &&
+		!getModuleInfo(id)?.importers.some((file) => file.includes('/dismissible-layer/'))
+	)
+		return 'menus';
 	if (primitive === 'select') return 'select';
 	if (primitive === 'pagination') return 'pagination';
 	if (primitive === 'checkbox' || primitive === 'label') return 'fields';
@@ -46,20 +53,32 @@ export const clientChunk: GetManualChunk = (id, { getModuleInfo }) => {
 	if (source.startsWith('components/ui/skeleton/')) return 'shared';
 	if (/^utils\/(?:time|toast|formatting|clipboard)\.ts$/.test(source)) return 'shared';
 	if (/^(?:challenges|instances|utils\/admin-instances)\.ts$/.test(source)) return 'challenge-api';
-	if (/^utils\/(?:connection|challenge-order\.svelte)\.ts$/.test(source)) return 'catalog';
+	// The two challenge boards use viewport tracking and ordering together.
+	if (/^utils\/(?:viewport|challenge-order)\.svelte\.ts$/.test(source)) return 'catalog';
+	// Challenge ordering and admin settings read configuration with the API helpers.
+	if (source === 'config.ts') return 'challenge-api';
+	if (source === 'utils/connection.ts') return 'challenge-details';
 
 	const component = source.split('components/')[1];
 	if (!component) return;
 	if (component.startsWith('ui/dropdown-menu/')) return 'menus';
 	if (component.startsWith('ui/tooltip/')) return 'tooltips';
-	if (/^challenges\/(?:CategoryHeading|CategoryIcon|AuthorTags)\.svelte$/.test(component))
-		return 'catalog';
-	if (component.startsWith('entry/Entry')) return 'entry-forms';
+	// Profiles use category icons without the board headings or ordering controls.
+	if (component === 'challenges/CategoryIcon.svelte') return 'challenge-details';
+	if (/^challenges\/(?:CategoryHeading|AuthorTags)\.svelte$/.test(component)) return 'catalog';
+	// The password field is also used outside the entry pages. Let Rollup
+	// share it without their layout, illustrations and CSS.
+	if (component.startsWith('entry/Entry') && component !== 'entry/EntryField.svelte')
+		return 'entry-forms';
 	if (component.startsWith('settings/Settings') || component === 'settings/styles.ts')
 		return 'settings';
 	if (component.startsWith('ui/select/')) return 'select';
 	if (component === 'TablePagination.svelte') return 'pagination';
-	if (/^ui\/(?:input|spinner|checkbox|label)\//.test(component)) return 'fields';
+	if (/^ui\/(?:checkbox|label)\//.test(component)) return 'fields';
+	// These small controls share their dependencies with Button. Keeping them
+	// together leaves the checkbox runtime out of simple text forms.
+	if (component === 'ui/checkbox-style.ts' || /^ui\/(?:input|spinner)\//.test(component))
+		return 'variants';
 	if (/^ui\/(?:popover|dialog)\//.test(component) || component === 'admin/AdminDialog.svelte')
 		return 'overlays';
 	if (

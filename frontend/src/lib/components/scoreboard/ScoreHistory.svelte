@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { ChartLine, ChevronDown, Pause, Play, SkipForward } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
-	import { Skeleton } from '$lib/components/ui/skeleton';
+	import Skeleton from '$lib/components/ui/skeleton/decoration.svelte';
 	import ErrorMessage from '$lib/components/ui/error-message.svelte';
 	import { formatScore, hour, snapshotReader, type History } from '$lib/utils/score-history';
 	import Graph from './Graph.svelte';

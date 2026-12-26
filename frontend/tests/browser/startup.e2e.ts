@@ -1,4 +1,9 @@
 import { expect, test } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+
+const renderer = JSON.parse(readFileSync('.svelte-kit/output/client/.vite/manifest.json', 'utf8'))[
+	'src/lib/utils/markdown.ts'
+].file;
 
 test('the app downloads alongside the theme and uses the saved mode from the first render', async ({
 	page
@@ -77,13 +82,84 @@ test('a direct board visit warms one authorized read and refreshes normally', as
 	expect(await page.pageErrors()).toEqual([]);
 });
 
+for (const key of ['id', 'challenge']) {
+	test(`a direct ${key} link starts Markdown before the board mounts`, async ({ page }) => {
+		let release!: () => void;
+		const board = new Promise<void>((done) => (release = done));
+		await page.route('**/_app/immutable/nodes/*.js', async (route) => {
+			if (!/\/nodes\/[01]\./.test(route.request().url())) await board;
+			await route.continue();
+		});
+		await page.route('**/api/info', (route) =>
+			route.fulfill({ json: { id: 8, role: 'Player', team_id: 17, user_mode: false } })
+		);
+		let described = false;
+		await page.route('**/api/challenges', (route) => {
+			described = true;
+			return route.fulfill({
+				json: [{ id: 42, name: 'Paper', category: 'Web', points: 100, description: '**Planes**' }]
+			});
+		});
+		const reads: boolean[] = [];
+		page.on('request', (request) => {
+			if (request.url().endsWith(renderer)) reads.push(described);
+		});
+		try {
+			await page.goto('/challenges?' + key + '=42', { waitUntil: 'domcontentloaded' });
+			await expect.poll(() => reads).toEqual([true]);
+			await expect(page.getByRole('dialog')).toHaveCount(0);
+		} finally {
+			release();
+		}
+		await expect(page.getByRole('dialog').locator('strong')).toHaveText('Planes');
+		expect(reads).toEqual([true]);
+		expect(await page.pageErrors()).toEqual([]);
+	});
+}
+
+test('opening a card fetches Markdown only for descriptions and keeps a text fallback', async ({
+	page
+}) => {
+	await page.route('**/api/info', (route) =>
+		route.fulfill({ json: { id: 8, role: 'Player', team_id: 17, user_mode: false } })
+	);
+	await page.route('**/api/challenges', (route) =>
+		route.fulfill({
+			json: [
+				{ id: 1, name: 'Blank', category: 'Web', points: 100 },
+				{ id: 2, name: 'Paper', category: 'Web', points: 100, description: '**Planes**' }
+			]
+		})
+	);
+	let requests = 0;
+	await page.route('**/' + renderer, (route) => {
+		requests++;
+		return route.abort();
+	});
+	await page.goto('/challenges');
+	const dialog = page.getByRole('dialog');
+	await page.getByRole('button', { name: 'View details for Blank' }).click();
+	await expect(dialog).toContainText('No description available.');
+	await page.keyboard.press('Escape');
+	await expect(dialog).toHaveCount(0);
+	expect(requests).toBe(0);
+	await page.getByRole('button', { name: 'View details for Paper' }).press('Enter');
+	await expect(dialog.locator('.markdown-content')).toHaveText('**Planes**');
+	expect(requests).toBe(1);
+	await expect(dialog.getByRole('button', { name: 'Close', exact: true })).toBeVisible();
+	expect(await page.pageErrors()).toEqual([]);
+});
+
 test('a player without a team never preloads private challenges', async ({ page }) => {
 	const requests: string[] = [];
 	await page.route('**/api/**', (route) => {
 		requests.push(new URL(route.request().url()).pathname);
 		return route.fulfill({ json: { id: 8, role: 'Player', team_id: null, user_mode: false } });
 	});
-	await page.goto('/challenges');
+	page.on('request', (request) => {
+		if (request.url().endsWith(renderer)) requests.push(renderer);
+	});
+	await page.goto('/challenges?id=42');
 	await expect(page.getByRole('heading', { name: 'Team Required' })).toBeVisible();
 	expect(requests).toEqual(['/api/info']);
 });
@@ -236,6 +312,111 @@ for (const url of ['/home', '/scoreboard']) {
 			await expect(team).toHaveAttribute('href', '/team/17');
 			expect(requests.filter((r) => r === '/api/scoreboard')).toHaveLength(1);
 		}
+		expect(await page.pageErrors()).toEqual([]);
+	});
+}
+
+for (const routeName of ['home', 'challenges']) {
+	test(`${routeName} starts its three route modules before the app entry completes`, async ({
+		page
+	}) => {
+		// Vite preview renders its own shell. Use the same fallback HTML as a static deployment.
+		await page.route('**/' + routeName, (route) =>
+			route.fulfill({ path: 'build/index.html', contentType: 'text/html' })
+		);
+		const modules: string[] = [];
+		page.on('request', (request) => {
+			const url = new URL(request.url());
+			if (url.pathname.startsWith('/_app/immutable/nodes/')) modules.push(url.pathname);
+		});
+		let release!: () => void;
+		const app = new Promise<void>((done) => (release = done));
+		await page.route('**/_app/immutable/entry/app.*.js', async (route) => {
+			await app;
+			await route.continue();
+		});
+		const reads: string[] = [];
+		await page.route('**/api/**', (route) => {
+			const endpoint = new URL(route.request().url()).pathname;
+			reads.push(endpoint);
+			return route.fulfill({
+				json:
+					endpoint === '/api/info' ? { id: 8, role: 'Player', team_id: 1, user_mode: false } : []
+			});
+		});
+		try {
+			await page.goto('/' + routeName, { waitUntil: 'commit' });
+			// Only the root layout, error boundary and requested page.
+			await expect.poll(() => new Set(modules).size).toBe(3);
+			await expect(page.locator('#app-loading')).toBeAttached();
+			// The HTML already preloads the account. The catalog still waits for access.
+			await expect.poll(() => reads).toEqual(['/api/info']);
+		} finally {
+			release();
+		}
+		if (routeName === 'challenges') {
+			await expect(page.getByRole('textbox', { name: 'Search challenges' })).toBeVisible();
+			await expect.poll(() => reads).toEqual(['/api/info', '/api/challenges']);
+		} else {
+			await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();
+		}
+		expect(modules).toHaveLength(3);
+		expect(await page.pageErrors()).toEqual([]);
+	});
+}
+
+for (const [section, endpoint] of [
+	['settings/profile', '/api/users/8'],
+	['settings/team', '/api/teams/1'],
+	['settings/appearance', ''],
+	['admin/configs', '/api/configs']
+]) {
+	test(`${section} starts its assets before the app and waits for access before reading data`, async ({
+		page
+	}) => {
+		await page.route('**/' + section, (route) =>
+			route.fulfill({ path: 'build/index.html', contentType: 'text/html' })
+		);
+		let release!: () => void;
+		const app = new Promise<void>((done) => (release = done));
+		await page.route('**/_app/immutable/entry/app.*.js', async (route) => {
+			await app;
+			await route.continue();
+		});
+		const modules: string[] = [];
+		page.on('request', (request) => {
+			const file = new URL(request.url()).pathname;
+			if (file.startsWith('/_app/immutable/nodes/')) modules.push(file);
+		});
+		const reads: string[] = [];
+		const account = { id: 8, role: 'Admin', name: 'Luna', team_id: 1, user_mode: false };
+		await page.route('**/api/**', (route) => {
+			const key = new URL(route.request().url()).pathname;
+			reads.push(key);
+			const json =
+				key === '/api/configs'
+					? [{ key: 'scoreboard-top', type: 'int', value: 10 }]
+					: key === '/api/teams/1'
+						? { id: 1, name: 'Paper Planes', members: [] }
+						: account;
+			return route.fulfill({ json });
+		});
+		try {
+			await page.goto('/' + section, { waitUntil: 'commit' });
+			await expect.poll(() => new Set(modules).size).toBe(4);
+			await expect.poll(() => reads).toEqual(['/api/info']);
+		} finally {
+			release();
+		}
+		if (section === 'settings/appearance') {
+			await expect(page.getByRole('group', { name: 'Theme' })).toBeVisible();
+		} else {
+			await expect(
+				page.locator(section === 'admin/configs' ? '#scoreboard-top' : '#settings-name')
+			).toBeVisible();
+		}
+		expect(reads).toEqual(endpoint ? ['/api/info', endpoint] : ['/api/info']);
+		expect(modules).toHaveLength(4);
 		expect(await page.pageErrors()).toEqual([]);
 	});
 }

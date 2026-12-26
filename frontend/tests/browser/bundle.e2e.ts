@@ -62,7 +62,20 @@ test('public, player and admin pages keep Monaco out of the initial bundle', asy
 			expect(files).not.toContain('/' + manifest['src/lib/components/ui/sheet/index.ts'].file);
 		}
 		if (label === 'admin' || label === 'editor') expect(chunks, label).not.toContain('tooltips');
-		if (label === 'challenges') expect(chunks).not.toContain('markdown');
+		if (label === 'challenges' || label === 'open-challenge') {
+			expect(chunks, label).not.toContain('fields');
+			expect(chunks, label).not.toContain('tooltips');
+		}
+		if (label === 'challenges') {
+			expect(chunks).not.toContain('markdown');
+			// A dialog's outside-click check must not load the menu implementation.
+			const controls = sizes.find(({ name }) => name === 'controls');
+			expect(controls).toBeDefined();
+			const code = readFileSync('build' + controls!.file, 'utf8');
+			expect(code).toContain('data-context-menu-trigger');
+			expect(code).toContain('data-context-menu-content');
+			expect(code).not.toContain('menuitemselect');
+		}
 		if (label === 'open-challenge') expect(chunks).toContain('markdown');
 		if (process.env.TRXD_BUNDLE_REPORT) {
 			const raw = sizes.reduce((n, item) => n + item.raw, 0);

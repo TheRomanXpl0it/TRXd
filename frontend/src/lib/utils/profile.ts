@@ -5,11 +5,7 @@ export function badgeDescription(category: Badge) {
 	return `Completed all ${category} challenges`;
 }
 
-export function profileId(value: unknown): number | null {
-	const key = String(value ?? '').trim();
-	const id = Number(key);
-	return /^\d+$/.test(key) && Number.isSafeInteger(id) && id > 0 ? id : null;
-}
+export { profileId } from './profile-id';
 
 // A team response can contain solves by any player. Never attribute all of them to one user.
 export function playerSolves(player: User | null, team: Team | null, individual: boolean) {
@@ -69,10 +65,12 @@ export function memberContributions(members: User[], solves: Solve[]) {
 }
 
 export function solveHistory(solves: Solve[]) {
-	return solves
-		.map((solve) => ({ solve, time: milliseconds(solve.timestamp) }))
-		.filter(({ time }) => Number.isFinite(time))
-		.sort((a, b) => a.time - b.time);
+	const history: { solve: Solve; time: number }[] = [];
+	for (const solve of solves) {
+		const time = milliseconds(solve.timestamp);
+		if (Number.isFinite(time)) history.push({ solve, time });
+	}
+	return history.sort((a, b) => a.time - b.time);
 }
 
 // The chart uses a 100 by 100 viewBox. Keep the full sorted history for interaction.

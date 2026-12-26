@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { Config, ConfigUpdate } from '../../src/lib/config';
 
@@ -79,6 +80,56 @@ test.beforeEach(async ({ page }) => {
 
 test.afterEach(async ({ page }) => {
 	expect(await page.pageErrors()).toEqual([]);
+});
+
+test('admin settings load without challenge details or generic form primitives', async ({
+	page
+}) => {
+	const manifest: Record<string, { name?: string; file: string }> = JSON.parse(
+		readFileSync('.svelte-kit/output/client/.vite/manifest.json', 'utf8')
+	);
+	const files = new Set(
+		Object.values(manifest)
+			.filter(({ name }) => name === 'fields' || name === 'challenge-details')
+			.map(({ file }) => '/' + file)
+	);
+	const extra: string[] = [];
+	page.on('request', (request) => {
+		const file = new URL(request.url()).pathname;
+		if (files.has(file)) extra.push(file);
+	});
+	await page.route('**/api/configs', (route) => route.fulfill({ json: settings() }));
+	await page.goto('/admin/configs');
+	await expect(page.locator('#scoreboard-top')).toBeVisible();
+	expect(extra).toEqual([]);
+});
+
+test('the configuration read waits for admin access', async ({ page }) => {
+	let reads = 0;
+	await page.route('**/api/configs', (route) => {
+		reads++;
+		return route.fulfill({ json: settings() });
+	});
+	await page.route('**/api/info', (route) => route.fulfill({ json: { ...admin, role: 'Author' } }));
+	await page.goto('/admin/configs');
+	await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+	expect(reads).toBe(0);
+});
+
+test('configuration labels focus inputs and toggle their checkboxes once', async ({ page }) => {
+	await page.route('**/api/configs', (route) => route.fulfill({ json: settings() }));
+	await page.goto('/admin/configs');
+	const main = page.getByRole('main');
+	await main.locator('label[for="scoreboard-top"]').click();
+	await expect(main.getByRole('spinbutton', { name: 'Scoreboard Top Teams' })).toBeFocused();
+	const label = main.locator('label[for="allow-register"]');
+	const toggle = main.getByRole('checkbox', { name: 'Allow Register' });
+	await expect(toggle).not.toBeChecked();
+	await label.click();
+	await expect(toggle).toBeChecked();
+	await label.click();
+	await expect(toggle).not.toBeChecked();
+	await expect(main.getByRole('button', { name: 'Save changes' })).toBeDisabled();
 });
 
 test('a configuration 500 can be retried without saving defaults or reloading the page', async ({
@@ -214,6 +265,74 @@ test('loading reserves the form and keyboard focus clears the sticky actions on 
 		expect(bottom).toBeLessThanOrEqual(await top(actions));
 		await page.keyboard.press('Tab');
 	}
+});
+
+test('the first desktop calendar opens from its label and remains editable after Escape', async ({
+	page
+}) => {
+	await page.route('**/api/configs', (route) => route.fulfill({ json: settings() }));
+	await page.goto('/admin/configs');
+	const start = page.getByRole('button', { name: /Start Time/ });
+	const end = page.getByRole('button', { name: /End Time/ });
+	const picker = page.locator('[data-slot="popover-content"]');
+	await page.locator('label[for="start-time"]').click();
+	await expect(picker).toBeVisible();
+	await picker.getByRole('button', { name: 'Next month' }).click();
+	await picker.getByRole('button', { name: 'Previous month' }).click();
+	const days = picker.locator('button[aria-pressed]');
+	await expect(days).toHaveCount(42);
+	const selected = picker.locator('button[aria-pressed="true"]');
+	await expect(selected).toHaveClass(/bg-teal-700/);
+	const other = picker.locator('button[aria-pressed="false"]').filter({ hasText: /^15$/ }).first();
+	await other.click();
+	await expect(selected).toHaveText('15');
+	await expect(selected).toHaveClass(/bg-teal-700/);
+	await picker.getByLabel('Minute').selectOption('42');
+	await page.keyboard.press('Escape');
+	await expect(start).toBeFocused();
+	await end.press('Enter');
+	await expect(picker).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(end).toBeFocused();
+	await start.press('Enter');
+	await expect(picker.getByLabel('Minute')).toHaveValue('42');
+	await picker.getByRole('button', { name: 'Done' }).click();
+	await expect(start).toBeFocused();
+	await page.getByRole('button', { name: 'Discard' }).click();
+	await expect(page.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+});
+
+test('reopening configuration in a different time zone uses the local date and hour', async ({
+	page
+}) => {
+	const session = await page.context().newCDPSession(page);
+	await session.send('Emulation.setTimezoneOverride', { timezoneId: 'UTC' });
+	await page.route('**/api/configs', (route) => route.fulfill({ json: settings() }));
+	await page.goto('/admin/configs');
+	const start = page.getByRole('button', { name: /Start Time/ });
+	await start.click();
+	await expect(page.getByLabel('Hour', { exact: true })).toHaveValue('16');
+	await page.keyboard.press('Escape');
+	const categories = page.getByRole('group', { name: 'Configuration categories' });
+	await categories.getByRole('button', { name: /Instances/ }).click();
+	await session.send('Emulation.setTimezoneOverride', { timezoneId: 'Europe/Rome' });
+	const refreshed = page.waitForResponse('**/api/configs');
+	await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+	await refreshed;
+	await categories.getByRole('button', { name: /General/ }).click();
+	const expected = await page.evaluate(() => {
+		const date = new Date('2026-04-14T16:30:00Z');
+		return {
+			text: new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(
+				date
+			),
+			month: new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(date)
+		};
+	});
+	await expect(start).toHaveText(expected.text);
+	await start.click();
+	await expect(page.getByLabel('Hour', { exact: true })).toHaveValue('18');
+	await expect(page.locator('[data-slot="popover-content"]')).toContainText(expected.month);
 });
 
 test('the event date picker fits portrait and landscape and returns focus to its field', async ({

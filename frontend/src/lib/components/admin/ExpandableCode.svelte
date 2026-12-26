@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Eye, EyeOff } from '@lucide/svelte';
-	import { Button } from '$lib/components/ui/button';
+	import { rowActions } from '$lib/components/admin/row-actions';
 
 	let { label, value }: { label: string; value: string } = $props();
 	let expanded = $state(false);
@@ -15,10 +15,10 @@
 			? 'wrap-anywhere whitespace-pre-wrap'
 			: 'truncate'}">{value}</code
 	>
-	<Button
-		variant="ghost"
-		size="icon-sm"
-		class="text-muted-foreground hover:bg-teal-500/10 hover:text-teal-700 dark:hover:text-teal-400"
+	<button
+		type="button"
+		data-slot="button"
+		class={rowActions.expand}
 		aria-expanded={expanded}
 		aria-controls={id}
 		aria-label={action}
@@ -30,5 +30,5 @@
 		{:else}
 			<Eye class="size-3.5" aria-hidden="true" />
 		{/if}
-	</Button>
+	</button>
 </div>

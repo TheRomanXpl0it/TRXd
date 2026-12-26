@@ -1,6 +1,7 @@
 <script lang="ts" module>
-	import { tv, type VariantProps } from 'tailwind-variants';
-	export const sheetVariants = tv({
+	import { cn, type WithoutChildrenOrChild } from '$lib/utils.js';
+
+	export const sheetStyles = {
 		base: 'bg-background data-[state=open]:animate-in data-[state=closed]:animate-out fixed z-50 flex flex-col gap-4 shadow-lg transition ease-in-out data-[state=closed]:duration-300 data-[state=open]:duration-500',
 		variants: {
 			side: {
@@ -11,13 +12,14 @@
 				right:
 					'data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right inset-y-0 right-0 h-full w-3/4 border-l sm:max-w-sm'
 			}
-		},
-		defaultVariants: {
-			side: 'right'
 		}
-	});
+	} as const;
 
-	export type Side = VariantProps<typeof sheetVariants>['side'];
+	export type Side = keyof typeof sheetStyles.variants.side;
+
+	export function sheetVariants({ side = 'right' }: { side?: Side } = {}) {
+		return cn(sheetStyles.base, sheetStyles.variants.side[side]);
+	}
 </script>
 
 <script lang="ts">
@@ -25,7 +27,6 @@
 	import XIcon from '@lucide/svelte/icons/x';
 	import type { Snippet } from 'svelte';
 	import SheetOverlay from './sheet-overlay.svelte';
-	import { cn, type WithoutChildrenOrChild } from '$lib/utils.js';
 
 	let {
 		ref = $bindable(null),
@@ -51,7 +52,7 @@
 	>
 		{@render children?.()}
 		<SheetPrimitive.Close
-			class="ring-offset-background focus-visible:ring-ring rounded-xs focus-visible:outline-hidden absolute right-4 top-4 opacity-70 transition-opacity hover:opacity-100 focus-visible:ring-2 focus-visible:ring-offset-2 disabled:pointer-events-none"
+			class="absolute top-4 right-4 rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-hidden disabled:pointer-events-none"
 		>
 			<XIcon class="size-4" />
 			<span class="sr-only">Close</span>

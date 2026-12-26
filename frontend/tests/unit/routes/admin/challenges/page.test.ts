@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderWithProviders } from '../../../render';
@@ -137,6 +137,47 @@ describe('Admin Challenges Page', () => {
 		const handle = await screen.findByRole('button', { name: 'Drag to reorder Web Chall 1' });
 		expect(handle).toBeInTheDocument();
 		expect(handle).toHaveAttribute('draggable', 'true');
+	});
+
+	it('keeps keyed rows and selection styles while a drag highlights another row', async () => {
+		const user = userEvent.setup();
+		vi.mocked(getChallenges).mockResolvedValue(
+			mockChallenges.map((challenge) => ({ ...challenge, category: 'Web' }))
+		);
+		renderWithProviders(Page);
+
+		const handle = await screen.findByRole('button', { name: 'Drag to reorder Web Chall 1' });
+		const link = screen.getByRole('link', { name: 'Crypto Chall 1' });
+		const source = handle.closest('tr')!;
+		const target = link.closest('tr')!;
+		expect(source).toHaveAttribute('id', 'challenge-row-1');
+		expect(target).toHaveAttribute('id', 'challenge-row-2');
+		expect(source).toHaveAttribute('data-slot', 'table-row');
+		expect(source.querySelectorAll('td[data-slot="table-cell"]')).toHaveLength(10);
+		const actions = source.querySelectorAll('button[data-slot="button"]');
+		expect(actions).toHaveLength(3);
+		for (const action of actions) {
+			expect(action).toHaveAttribute('type', 'button');
+			expect(action).toHaveClass('size-8');
+			expect(action).toBeEnabled();
+		}
+		expect(source).toHaveClass('border-b', 'hover:bg-teal-500/5');
+		expect(link.closest('td')).toHaveClass('align-middle', 'whitespace-normal');
+
+		await user.click(screen.getByRole('checkbox', { name: 'Select Web Chall 1' }));
+		expect(source).toHaveClass('bg-teal-500/10', 'hover:bg-teal-500/15');
+		expect(source).not.toHaveClass('hover:bg-teal-500/5');
+		await fireEvent.dragStart(handle);
+		await fireEvent.dragOver(link);
+		expect(source).toHaveClass('opacity-40');
+		expect(target).toHaveClass('ring-1', 'ring-teal-500', 'ring-inset');
+
+		await fireEvent.dragEnd(handle);
+		expect(source).not.toHaveClass('opacity-40');
+		expect(target).not.toHaveClass('ring-1');
+		expect(source).toHaveClass('bg-teal-500/10');
+		expect(document.getElementById('challenge-row-1')).toBe(source);
+		expect(updateChallengeOrder).not.toHaveBeenCalled();
 	});
 
 	it('lets authors retry a global position change across single-challenge categories', async () => {

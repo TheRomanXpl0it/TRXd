@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	buildHistory,
+	historyCache,
 	historyReader,
 	hour,
 	milliseconds,
@@ -40,6 +41,67 @@ describe('score history', () => {
 		expect(milliseconds(null)).toBeNaN();
 	});
 
+	it('truncates long fractions without rounding or dropping the UTC offset', () => {
+		expect(milliseconds('2026-12-12T09:00:00Z')).toBe(start);
+		expect(milliseconds('2026-12-12T09:00:00.1Z')).toBe(start + 100);
+		expect(milliseconds('2026-12-12T09:00:00.003Z')).toBe(start + 3);
+		expect(milliseconds('2026-12-12T09:00:00.9999Z')).toBe(start + 999);
+		expect(milliseconds('2026-12-12T03:30:00.004999999-05:30')).toBe(start + 4);
+		expect(milliseconds('2026-12-12T09:00:00.123456bad')).toBeNaN();
+	});
+
+	it('keeps stable ties and cumulative blood counts on chronological and disordered rows', () => {
+		const early = { timestamp: start, score: 50, first_blood: true };
+		const tied = [
+			{ timestamp: '2026-12-12T09:00:01.000999Z', score: 100 },
+			{ timestamp: start + 1000, score: 150, first_blood: true }
+		];
+		const late = { timestamp: end, score: 200, first_blood: true };
+		const excluded = [
+			{ timestamp: start - 1, score: 10, first_blood: true },
+			{ timestamp: start + 500, score: NaN, first_blood: true }
+		];
+		const read = historyReader(
+			[
+				{ team_id: 8, submissions: [early, ...excluded, ...tied, late] },
+				{ team_id: 3, submissions: [late, ...tied, ...excluded, early] }
+			],
+			start,
+			end
+		);
+		const interim = read(start + 1000);
+		expect(interim.series.map((s) => s.id)).toEqual(['8', '3']);
+		expect(interim.series[0].points).toEqual(interim.series[1].points);
+		expect(interim.series[0].points.map((p) => p.firstBloods)).toEqual([1, 1, 2]);
+		expect(interim.series[1].last.score).toBe(150);
+		expect(read(end - 1).series).toBe(interim.series);
+		for (const { points } of read(end).series) {
+			expect(points.map((p) => p.score)).toEqual([50, 100, 150, 200]);
+			expect(points.map((p) => p.firstBloods)).toEqual([1, 1, 2, 3]);
+		}
+		expect(read(start + 1000)).toEqual(interim);
+	});
+
+	it('sorts disordered legacy tuples while preserving equal-time score corrections', () => {
+		const { series } = buildHistory(
+			[
+				{
+					id: 2,
+					solves: [
+						[5, 200, end],
+						[4, 100, start],
+						[6, 175, end]
+					]
+				}
+			],
+			start,
+			end,
+			end
+		);
+		expect(series[0].points.map((p) => p.score)).toEqual([100, 200, 175]);
+		expect(snapshotAt(series[0].points, end)).toEqual({ score: 175, solves: 3, firstBloods: 0 });
+	});
+
 	it('sorts the series by current score and earliest last solve within the event', () => {
 		const history = buildHistory(data, start, end, end + hour);
 		expect(history.end).toBe(end);
@@ -68,6 +130,15 @@ describe('score history', () => {
 		expect(stepPath(points, start, end, x, y)).toMatch(/^M1 400\.00H1\.00V300\.00/);
 	});
 
+	it('keeps subpixel positions and every step at simultaneous solves', () => {
+		const { points } = buildHistory(data, start, end, end).series[1];
+		const x = (time: number) => 0.125 + (time - start) / hour;
+		const y = (score: number) => 400 - score / 3;
+		expect(stepPath(points, start, end, x, y)).toBe(
+			'M1.125 400.00H1.13V366.67H1.13V333.33H8.13V266.67H8.125'
+		);
+	});
+
 	it('keeps the previous total when zooming between solves', () => {
 		const { points } = buildHistory(data, start, end, end).series[1];
 		const x = (time: number) => (time - start) / hour;
@@ -89,6 +160,38 @@ describe('score history', () => {
 		const final = read(end);
 		expect(final.series[1].last.score).toBe(400);
 		expect(read(end + hour)).toBe(final);
+	});
+
+	it('reuses unchanged teams across partial updates, including newly visible future solves', () => {
+		const cache = historyCache();
+		const updates = [
+			{ id: 1, submissions: [{ timestamp: start, score: 100 }] },
+			{ id: 2, submissions: [{ timestamp: start + 500, score: 500, first_blood: true }] }
+		];
+		const initial = historyReader(updates, null, end, cache)(start);
+		const read = historyReader([...updates, data[1]], null, end, cache);
+		const before = read(start + 499);
+		expect(before.series).toHaveLength(1);
+		expect(before.series[0].points).toBe(initial.series[0].points);
+		const after = read(start + 500);
+		expect(after.series.map((s) => s.id)).toEqual(['2', '1']);
+		expect(after.series[0].last.firstBloods).toBe(1);
+		expect(after.series[1].points).toBe(initial.series[0].points);
+		expect(after.series[1].color).not.toBe(initial.series[0].color);
+		expect(read(start)).toEqual(initial);
+		expect(historyReader(updates, start + 1, end, cache)(end).series.map((s) => s.id)).toEqual([
+			'2'
+		]);
+	});
+
+	it('updates a corrected team at a fixed deadline without changing the prior snapshot', () => {
+		const cache = historyCache();
+		const first = historyReader(data, start, end, cache)(end);
+		const updated = { ...data[1], submissions: [{ timestamp: start + hour, score: 800 }] };
+		const next = historyReader([data[0], updated], start, end, cache)(end);
+		expect(next.series[0].last.score).toBe(800);
+		expect(first.series[0].last.score).toBe(400);
+		expect(next.series[1].points).toBe(first.series[1].points);
 	});
 
 	it('moves an inferred start past the minimum axis span without reparsing the first solve', () => {

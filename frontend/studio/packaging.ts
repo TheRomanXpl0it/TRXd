@@ -19,6 +19,14 @@ function encode(bytes: Uint8Array) {
 	return btoa(s);
 }
 
+function decodeImage(base64: string) {
+	// Writing into a sized buffer avoids collecting a character list for every upload.
+	const binary = atob(base64);
+	const bytes = new Uint8Array(binary.length);
+	for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+	return bytes;
+}
+
 // Import data only. Never reuse JavaScript or HTML from another deployment.
 export function importBranding(bytes: Uint8Array): SiteContent {
 	const decode = new TextDecoder('utf-8', { fatal: true });
@@ -64,7 +72,7 @@ export function createBrandingFiles(
 		const ext = Object.keys(mimeTypes).find((e) => mimeTypes[e] === mime);
 		if (!ext) throw new Error('Unsupported image for ' + key);
 		const name = 'branding/' + key + '-' + version + '.' + ext;
-		result[name] = Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), (c) => c.charCodeAt(0));
+		result[name] = decodeImage(url.slice(url.indexOf(',') + 1));
 		return '/' + name;
 	});
 

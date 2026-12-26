@@ -2,8 +2,8 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import * as Popover from '$lib/components/ui/popover';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import { Tag } from '@lucide/svelte';
+	import { checkboxClass } from '$lib/components/ui/checkbox-style';
+	import { Check, Tag } from '@lucide/svelte';
 
 	let {
 		filterTags,
@@ -27,6 +27,13 @@
 		onChange(
 			filterTags.includes(value) ? filterTags.filter((t) => t !== value) : [...filterTags, value]
 		);
+	}
+
+	// Match the checkbox keyboard controls without creating a form field per tag.
+	function handleKey(event: KeyboardEvent, tag: string) {
+		if (event.key !== ' ' && event.key !== 'Enter') return;
+		event.preventDefault();
+		if (event.key === ' ') toggleTag(tag);
 	}
 </script>
 
@@ -70,14 +77,28 @@
 		{:else}
 			<div class="max-h-[300px] overflow-y-auto px-1">
 				{#each filteredTags as item (item)}
+					{@const checked = filterTags.includes(item)}
 					<label
 						class="flex w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-2 text-sm select-none hover:bg-accent hover:text-accent-foreground"
 					>
-						<Checkbox
-							checked={filterTags.includes(item)}
+						<button
+							type="button"
+							role="checkbox"
+							data-slot="checkbox"
+							data-state={checked ? 'checked' : 'unchecked'}
+							class={checkboxClass}
+							aria-checked={checked}
 							aria-label="Filter by {item}"
-							onCheckedChange={() => toggleTag(item)}
-						/>
+							onkeydown={(event) => handleKey(event, item)}
+							onclick={(event) => {
+								event.preventDefault();
+								toggleTag(item);
+							}}
+						>
+							<span data-slot="checkbox-indicator" class="text-current transition-none">
+								{#if checked}<Check class="size-3.5" />{/if}
+							</span>
+						</button>
 						<span class="wrap-anywhere">{item}</span>
 					</label>
 				{/each}

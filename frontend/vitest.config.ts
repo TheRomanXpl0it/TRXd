@@ -29,6 +29,7 @@ export default defineConfig({
 			'@': resolve('./src/lib'),
 			$routes: resolve('./src/routes'),
 			'$app/navigation': resolve('./src/test/mocks/app-navigation.ts'),
+			'$app/state': resolve('./tests/unit/mocks/app-state.ts'),
 			'$app/stores': resolve('./src/test/mocks/app-stores.ts'),
 			'$app/environment': resolve('./src/test/mocks/app-environment.ts')
 		},

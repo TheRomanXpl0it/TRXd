@@ -143,6 +143,7 @@ for (const route of ['/account', '/team']) {
 				'SolvesTable',
 				'TeamJoinCreate',
 				'country-select',
+				'catalog',
 				'controls',
 				'overlays',
 				'variants'

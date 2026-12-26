@@ -4,6 +4,8 @@ import tailwindcss from '@tailwindcss/vite';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { buildMonaco } from './scripts/build-monaco';
+import { routeHints } from './scripts/route-hints.mjs';
+import { menuAttributes } from './scripts/menu-attributes';
 import { clientChunk } from './scripts/client-chunks';
 import { clientOnlyViews } from './scripts/client-only-views';
 import { optimizeLucideImports } from './scripts/optimize-lucide';
@@ -20,6 +22,8 @@ export default defineConfig(({ command }) => ({
 	},
 	plugins: [
 		clientOnlyViews(),
+		menuAttributes(),
+		routeHints(),
 		buildMonaco(),
 		countryFlagAssets(),
 		optimizeLucideImports(),

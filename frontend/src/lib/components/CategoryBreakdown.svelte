@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { ChartNoAxesColumn, CheckCheck, ChevronRight, Radar } from '@lucide/svelte';
-	import { Skeleton } from '$lib/components/ui/skeleton';
+	import Skeleton from '$lib/components/ui/skeleton/decoration.svelte';
 	import CategoryIcon from './challenges/CategoryIcon.svelte';
 	import RadarChart from './RadarChart.svelte';
 	import type { CategoryProgress } from '$lib/utils/profile';

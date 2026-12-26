@@ -3,13 +3,14 @@
 	import { useQueryClient } from '@tanstack/svelte-query';
 	import { adminStopInstance } from '$lib/instances';
 	import { adminInstancesKey, loadAdminInstances } from '$lib/utils/admin-instances';
+	import { expiryLabel, nextExpiryTick } from '$lib/utils/instance-expiry';
 	import { authState } from '$lib/stores/auth';
 	import type { AdminInstance } from '$lib/types';
 	import { AdminListState } from '$lib/utils/admin-list.svelte';
 	import { formatConnectionString } from '$lib/utils/connection';
 	import { isAdmin } from '$lib/utils/roles';
 	import { showSuccess } from '$lib/utils/toast';
-	import { Button } from '$lib/components/ui/button';
+	import { rowActions } from '$lib/components/admin/row-actions';
 	import * as Table from '$lib/components/ui/table';
 	import AdminList from '$lib/components/admin/AdminList.svelte';
 	import AdminDialog from '$lib/components/admin/AdminDialog.svelte';
@@ -29,22 +30,33 @@
 	let selected = $state.raw<AdminInstance | null>(null);
 	let now = $state(Date.now());
 
-	$effect(() => {
-		if (!list.rows.some((instance) => instance.expires_at)) return;
-		now = Date.now();
-		const interval = setInterval(() => (now = Date.now()), 1000);
-		return () => clearInterval(interval);
+	const deadlines = $derived.by(() => {
+		const values = new Map<string, number>();
+		for (const { expires_at } of list.rows) {
+			if (expires_at && !values.has(expires_at)) values.set(expires_at, Date.parse(expires_at));
+		}
+		return values;
 	});
 
-	function timeUntil(expires: string | null) {
-		if (!expires) return 'Never';
-		const diff = Math.ceil((Date.parse(expires) - now) / 1000);
-		if (!Number.isFinite(diff)) return 'Unknown';
-		if (diff <= 0) return 'Expired';
-		if (diff < 60) return `in ${diff}s`;
-		if (diff < 3600) return `in ${Math.round(diff / 60)}m`;
-		return `in ${Math.round(diff / 3600)}h`;
-	}
+	$effect(() => {
+		const active = deadlines;
+		if (!active.size) return;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		function sync() {
+			clearTimeout(timer);
+			if (document.hidden) return;
+			const current = Date.now();
+			now = current;
+			const seconds = nextExpiryTick(active.values(), current);
+			if (Number.isFinite(seconds)) timer = setTimeout(sync, seconds * 1000);
+		}
+		sync();
+		document.addEventListener('visibilitychange', sync);
+		return () => {
+			clearTimeout(timer);
+			document.removeEventListener('visibilitychange', sync);
+		};
+	});
 
 	async function stop(instance: AdminInstance) {
 		if (!admin) return;
@@ -75,7 +87,8 @@
 	]}
 >
 	{#snippet children(instance)}
-		{@const expiry = timeUntil(instance.expires_at)}
+		{@const deadline = instance.expires_at ? deadlines.get(instance.expires_at) : undefined}
+		{@const expiry = expiryLabel(deadline, now)}
 		{@const connection = formatConnectionString({
 			host: instance.host,
 			port: instance.port,
@@ -131,17 +144,17 @@
 		</td>
 		{#if admin}
 			<td data-slot="table-cell" class={Table.cellClass('text-right')}>
-				<Button
-					variant="ghost"
-					size="icon"
-					class="rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+				<button
+					type="button"
+					data-slot="button"
+					class={rowActions.remove}
 					aria-label="Stop instance for {instance.team_name} - {instance.chall_name}"
 					title="Stop instance"
 					onclick={() => (selected = instance)}
 					disabled={list.loading}
 				>
 					<Power aria-hidden="true" />
-				</Button>
+				</button>
 			</td>
 		{/if}
 	{/snippet}

@@ -15,13 +15,14 @@ export function challengeFilter(
 	saved: ReadonlySet<number>
 ) {
 	const query = search.trim().toLowerCase();
+	const selected = selectedTags.length ? new Set(selectedTags) : null;
 	return (challenge: Challenge) => {
 		if (scope === 'solved' && !challenge.solved) return false;
 		if (scope === 'unsolved' && challenge.solved) return false;
 		if (scope === 'saved' && !saved.has(challenge.id)) return false;
-		if (!query && !selectedTags.length) return true;
+		if (!query && !selected) return true;
 		const tags = searchableTags(challenge, privileged);
-		if (selectedTags.length && !tags.some((tag) => selectedTags.includes(tag))) return false;
+		if (selected && !tags.some((tag) => selected.has(tag))) return false;
 		return (
 			!query ||
 			challenge.name.toLowerCase().includes(query) ||

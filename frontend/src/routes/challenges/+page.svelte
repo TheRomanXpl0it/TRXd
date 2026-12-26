@@ -24,9 +24,10 @@
 	import ChallengeCard from '$lib/components/challenges/ChallengeCard.svelte';
 	import ChallengeModal from '$lib/components/challenges/ChallengeModal.svelte';
 	import WaitingPage from '$lib/components/challenges/WaitingPage.svelte';
-	import { Users, Ellipsis, Bookmark, SearchX } from '@lucide/svelte';
+	import CardIcon from '$lib/components/challenges/CardIcon.svelte';
+	import { Users, Ellipsis, SearchX } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button/index.js';
-	import { Skeleton } from '$lib/components/ui/skeleton';
+	import Skeleton from '$lib/components/ui/skeleton/decoration.svelte';
 	import ErrorMessage from '$lib/components/ui/error-message.svelte';
 	import type { Challenge } from '$lib/types';
 
@@ -66,10 +67,9 @@
 	const { author, upcoming, isMissingTeam, canViewChallenges } = $derived(
 		challengeAccess(authState, now)
 	);
-	const ended = $derived.by(() => {
-		if (!authState.ready || !authState.endTime) return false;
-		return new Date(authState.endTime).getTime() <= now;
-	});
+	const startsAt = $derived(Date.parse(authState.startTime ?? ''));
+	const endsAt = $derived(Date.parse(authState.endTime ?? ''));
+	const ended = $derived(authState.ready && endsAt <= now);
 	const submissionsClosed = $derived(ended && !author);
 	const trainingMode = $derived($siteContent.features.trainingMode);
 	const teamLink = $derived(
@@ -112,51 +112,51 @@
 	const loading = $derived(canViewChallenges && challengesQuery.isPending);
 	const error = $derived(challengesQuery.error?.message);
 	const countdownEnds = $derived.by(() => {
-		const deadlines: Record<number, number> = {};
-		for (const { id, instanceExpiresAt } of challenges) {
-			if (instanceExpiresAt) deadlines[id] = instanceExpiresAt;
+		const deadlines: number[] = [];
+		for (const { instanceExpiresAt } of challenges) {
+			if (instanceExpiresAt) deadlines.push(instanceExpiresAt);
 		}
 		return deadlines;
 	});
 
 	// The clock may have been idle before the first instance was created.
 	$effect(() => {
-		if (Object.keys(countdownEnds).length) now = Date.now();
+		if (countdownEnds.length) now = Date.now();
 	});
 
 	// Only tick once per second while a player has a running instance.
 	$effect(() => {
-		const deadlines = Object.values(countdownEnds).filter((time) => time > now);
+		let nextExpiry = Infinity;
+		for (const end of countdownEnds) {
+			if (end > now && end < nextExpiry) nextExpiry = end;
+		}
 		const opening = upcoming && !author && !isMissingTeam;
 		const nextBoundary = Math.min(
-			...[authState.startTime, authState.endTime]
-				.map((date) => Date.parse(date ?? ''))
-				.filter((time) => time > now)
+			startsAt > now ? startsAt : Infinity,
+			endsAt > now ? endsAt : Infinity
 		);
-		if (!deadlines.length && !Number.isFinite(nextBoundary)) return;
+		const ticking = Number.isFinite(nextExpiry);
+		if (!ticking && !Number.isFinite(nextBoundary)) return;
 		const timer = setTimeout(
 			() => {
 				now = Date.now();
 				// Refresh account access once at opening, even without a visible countdown.
-				if (opening && now >= Date.parse(authState.startTime ?? '')) {
+				if (opening && now >= startsAt) {
 					void loadUser(true).catch(() => {});
 				}
-				if (deadlines.some((time) => time <= now)) {
+				if (now >= nextExpiry) {
 					void challengesQuery.refetch({ cancelRefetch: false });
 				}
 			},
-			Math.min(Math.max(0, nextBoundary - Date.now()), deadlines.length ? 1000 : 2_147_483_647)
+			Math.min(Math.max(0, nextBoundary - Date.now()), ticking ? 1000 : 2_147_483_647)
 		);
 		return () => clearTimeout(timer);
 	});
 
-	const countdowns = $derived.by(() => {
-		const res: Record<string, number> = {};
-		for (const [id, end] of Object.entries(countdownEnds)) {
-			res[id] = Math.max(0, Math.ceil((end - now) / 1000));
-		}
-		return res;
-	});
+	// Only cards with a deadline need to subscribe to the one-second clock.
+	function countdown(end?: number) {
+		return end ? Math.max(0, Math.ceil((end - now) / 1000)) : 0;
+	}
 
 	// Handle errors
 	let lastHandledError: unknown = null;
@@ -186,10 +186,13 @@
 
 	// Group first so filtering never promotes a later category above an earlier one.
 	const categories = $derived(
-		groupByCategory(challenges, admin && fixedOrderEnabled).map(([category, entries]) => {
-			const items = author && !showHidden ? entries.filter((entry) => !entry.hidden) : entries;
-			return { category, items, solved: items.filter((item) => item.solved).length };
-		})
+		groupByCategory(challenges, admin && fixedOrderEnabled)
+			.map(([category, entries]) => {
+				const items = author && !showHidden ? entries.filter((entry) => !entry.hidden) : entries;
+				const solved = items.filter((item) => item.solved).length;
+				return { category, items, solved, count: items.length, visible: null };
+			})
+			.filter(({ count }) => count > 0)
 	);
 	const total = $derived(categories.reduce((sum, group) => sum + group.items.length, 0));
 	const solved = $derived(categories.reduce((sum, group) => sum + group.solved, 0));
@@ -206,20 +209,23 @@
 	// Stable shells preserve ordering and scroll geometry across searches.
 	const createItem = createViewport();
 	const largeBoard = $derived(total >= LARGE_BOARD);
-	const grouped = $derived(
-		categories
+	const noMatches: ReadonlySet<Challenge> = new Set();
+	const grouped = $derived.by(() => {
+		if (!filtering) return categories;
+		const { matches } = results;
+		return categories
 			.map((group) => {
-				const matches = filtering ? group.items.filter(results.matches) : group.items;
-				return {
-					...group,
-					items: largeBoard ? group.items : matches,
-					count: matches.length,
-					visible: largeBoard && matches.length !== group.items.length ? new Set(matches) : null
-				};
+				const found = group.items.filter(matches);
+				// Reuse the full category and the empty visibility set across keystrokes.
+				if (found.length === group.count) return group;
+				const visible = largeBoard ? (found.length ? new Set(found) : noMatches) : null;
+				return { ...group, items: largeBoard ? group.items : found, count: found.length, visible };
 			})
-			.filter(({ items }) => items.length)
-	);
-	const hasResults = $derived(grouped.some((group) => group.count > 0));
+			.filter(({ items }) => items.length);
+	});
+	const matchCount = $derived(grouped.reduce((sum, group) => sum + group.count, 0));
+	// A single result can be interactive immediately, before the next viewport callback.
+	const singleMatch = $derived(matchCount === 1);
 
 	function toggleCategory(category: string) {
 		if (!filtering) return uiStore.toggleCategory(category);
@@ -277,6 +283,9 @@
 	}
 
 	function openChallenge(ch: Challenge) {
+		// Start fetching the renderer before mounting the dialog. Markdown
+		// still handles loading and falls back to plain text on failure.
+		if (ch.description) void import('$lib/utils/markdown').catch(() => {});
 		selectedId = ch.id;
 		openModal = true;
 	}
@@ -441,7 +450,7 @@
 					onclick={() => toggleCategory(category)}
 				/>
 				{#if !isCollapsed}
-					<div class={cardGrid}>
+					<div class={cardGrid} {...reorder.targets(items)}>
 						{#each items as ch (ch.id)}
 							{@const shown = !visible || visible.has(ch)}
 							{@const item = largeBoard ? createItem() : undefined}
@@ -456,17 +465,14 @@
 									: ''} {reorder.targetId === ch.id
 									? 'rounded-xl ring-2 ring-primary ring-offset-2'
 									: ''}"
-								ondragover={(e) => reorder.over(e, ch)}
-								ondragleave={(e) => reorder.leave(e, ch)}
-								ondrop={(e) => reorder.drop(e, ch, items)}
 								data-challenge-card={shown ? ch.id : undefined}
 							>
-								{#if shown && item && !item.near && reorder.source?.id !== ch.id && selectedId !== ch.id}
+								{#if shown && item && !singleMatch && !item.near && reorder.source?.id !== ch.id && selectedId !== ch.id}
 									<button
 										type="button"
 										data-preview
 										class="block h-[var(--item-height,8rem)] w-full truncate rounded-xl border bg-card px-4 text-left font-semibold sm:h-[var(--item-height,8.5rem)]"
-										onfocus={item.reveal}
+										onfocusin={item.reveal}
 										onclick={() => openChallenge(ch)}>{ch.name}</button
 									>
 								{:else if shown}
@@ -491,7 +497,7 @@
 									<ChallengeCard
 										challenge={ch}
 										place={podium.places.get(ch.id)}
-										countdown={countdowns[ch.id] ?? 0}
+										countdown={countdown(ch.instanceExpiresAt)}
 										onclick={() => openChallenge(ch)}
 									/>
 									<ChallengeBookmark
@@ -507,10 +513,10 @@
 				{/if}
 			</section>
 		{/each}
-		{#if !hasResults}
+		{#if !matchCount}
 			<div class="flex flex-col items-center gap-3 py-16 text-center">
 				{#if scope === 'saved' && !bookmarks.ids.size}
-					<Bookmark class="size-7 text-muted-foreground" />
+					<CardIcon name="bookmark" class="size-7 text-muted-foreground" />
 					<p class="font-semibold">No saved challenges yet</p>
 					<p class="text-sm text-muted-foreground">
 						Use the bookmark on a card to save it in this browser.
@@ -542,7 +548,7 @@
 		onSolved={refreshResults}
 		onSolves={podium.onSolves}
 		onRepeated={refreshResults}
-		countdown={countdowns[selectedChallenge.id] ?? 0}
+		countdown={countdown(selectedChallenge.instanceExpiresAt)}
 		{submissionsClosed}
 	/>
 {/if}

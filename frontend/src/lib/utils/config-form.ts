@@ -113,7 +113,7 @@ function serialize(type: string, value: string) {
 }
 
 export function hasChanged({ type, value, saved, problem }: ConfigField): boolean {
-	return !!problem || serialize(type, value) !== serialize(type, saved);
+	return !!problem || (value !== saved && serialize(type, value) !== serialize(type, saved));
 }
 
 export function configUpdate({ key, type, value }: ConfigField): ConfigUpdate {

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 
 const phone = { width: 375, height: 812 };
@@ -359,3 +360,35 @@ for (const action of ['join', 'create'] as const) {
 		await expect(page.getByRole('heading', { name: team.name })).toBeVisible();
 	});
 }
+
+test('registration labels focus their input without downloading checkbox controls', async ({
+	page
+}) => {
+	const manifest = JSON.parse(
+		readFileSync('.svelte-kit/output/client/.vite/manifest.json', 'utf8')
+	) as Record<string, { file: string; name?: string }>;
+	const names = new Map(Object.values(manifest).map(({ file, name }) => ['/' + file, name]));
+	const loaded = new Set<string>();
+	page.on('request', (request) => {
+		const name = names.get(new URL(request.url()).pathname);
+		if (name) loaded.add(name);
+	});
+	await setup(page);
+	await page.goto('/signUp');
+	const label = page.locator('label[for=email]');
+	await label.click();
+	await expect(page.getByLabel('Email', { exact: true })).toBeFocused();
+	await expect(label).toHaveAttribute('data-slot', 'label');
+	expect(
+		await label.evaluate((node) =>
+			node.dispatchEvent(
+				new MouseEvent('mousedown', { bubbles: true, cancelable: true, detail: 2 })
+			)
+		)
+	).toBe(false);
+	expect(loaded.has('fields')).toBe(false);
+	expect(loaded.has('bits-core')).toBe(false);
+	await page.goto('/signIn');
+	await expect(page.getByRole('checkbox')).toBeVisible();
+	expect(loaded.has('fields')).toBe(true);
+});

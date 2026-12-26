@@ -28,6 +28,15 @@ test('edit the original, paste artwork, keep the artwork on the homepage and pre
 	await btn('Apply SVG').click();
 	await expect(page.getByText(/Paste a complete SVG/)).toBeVisible();
 	await expect(img).toHaveAttribute('src', /22aacc/);
+	for (const invalid of [
+		'<svg OnLoad=""/>',
+		'<svg xmlns:ui="urn:ui"><rect/><g><circle cx="5" ui:onClick=""/></g></svg>'
+	]) {
+		await editor.fill(invalid);
+		await btn('Apply SVG').click();
+		await expect(page.getByText(/without scripts, HTML or event handlers/)).toBeVisible();
+		await expect(img).toHaveAttribute('src', /22aacc/);
+	}
 	await editor.fill(svg);
 	await page.getByLabel('Preview page').selectOption('scoreboard');
 	await expect(preview.getByRole('img', { name: 'Score history' })).toBeVisible();

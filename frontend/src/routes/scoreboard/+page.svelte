@@ -12,7 +12,7 @@
 	import { siteContent } from '$lib/site-content';
 	import { authState } from '$lib/stores/auth';
 	import { pageFromUrl } from '$lib/utils/pagination';
-	import { formatScore, historyReader, milliseconds } from '$lib/utils/score-history';
+	import { formatScore, historyCache, historyReader, milliseconds } from '$lib/utils/score-history';
 
 	const perPage = 20;
 	const currentPage = $derived(pageFromUrl($page.url));
@@ -68,9 +68,12 @@
 	const leader = $derived(
 		displayedPage > 2 ? leaders.data?.data[0]?.score : (rankings.data?.leader ?? rows[0]?.score)
 	);
-	// TanStack keeps the same data reference for structurally identical responses.
+	// TanStack preserves each unchanged team even when another team's scores change.
+	const parsedRows = historyCache();
 	const graphData = $derived(graph.data);
-	const readHistory = $derived(historyReader(graphData ?? [], info?.startTime, info?.endTime));
+	const readHistory = $derived(
+		historyReader(graphData ?? [], info?.startTime, info?.endTime, parsedRows)
+	);
 	const history = $derived(readHistory(graph.dataUpdatedAt || Date.now()));
 	const refreshing = $derived(rankings.isFetching || graph.isFetching || leaders.isFetching);
 	const hasLegend = $derived(graph.isPending || history.series.length > 0);

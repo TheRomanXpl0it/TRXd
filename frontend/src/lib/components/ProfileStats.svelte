@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Solve } from '$lib/types';
 	import { ArrowUpRight, Droplet, Flag, Layers, Trophy } from '@lucide/svelte';
-	import { Skeleton } from '$lib/components/ui/skeleton';
+	import Skeleton from '$lib/components/ui/skeleton/decoration.svelte';
 	import { formatDateTime24h } from '$lib/utils/formatting';
 	import { formatScore } from '$lib/utils/score-history';
 	import { solveChart, type CategoryProgress, type solveHistory } from '$lib/utils/profile';

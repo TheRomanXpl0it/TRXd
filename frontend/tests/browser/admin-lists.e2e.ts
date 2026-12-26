@@ -401,3 +401,37 @@ test('instance stops and submission deletions require explicit confirmation', as
 	expect(changes[1]).toEqual({ sub_id: 51 });
 	await expect(page.getByRole('button', { name: 'Go to next page' })).toHaveCount(0);
 });
+
+test('table actions keep keyboard access, expansion and profile link semantics', async ({
+	page
+}) => {
+	for (const section of ['users', 'teams']) {
+		await page.goto('/admin/' + section);
+		const row = page.locator('tbody tr').first();
+		const link = row.getByRole('link', { name: 'Profile' });
+		await expect(link).toHaveAttribute('href', section === 'users' ? '/account/9' : '/team/7');
+		await expect(link).toHaveAttribute('target', '_blank');
+		await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+		await expect(link).toHaveAttribute('data-slot', 'button');
+		const reset = row.getByRole('button', { name: 'Reset' });
+		await expect(reset).toHaveAttribute('type', 'button');
+		await reset.focus();
+		await page.keyboard.press('Tab');
+		await expect(link).toBeFocused();
+	}
+
+	for (const section of ['instances', 'submissions']) {
+		await page.goto('/admin/' + section);
+		const row = page.locator('tbody tr').first();
+		const expand = row.getByRole('button', { name: /^Expand/ });
+		await expect(expand).toHaveAttribute('aria-expanded', 'false');
+		await expect(expand).toHaveAttribute('type', 'button');
+		await expand.press('Enter');
+		const collapse = row.getByRole('button', { name: /^Collapse/ });
+		await expect(collapse).toBeFocused();
+		await expect(collapse).toHaveAttribute('aria-expanded', 'true');
+		await collapse.press('Space');
+		await expect(expand).toBeFocused();
+		await expect(expand).toHaveAttribute('aria-expanded', 'false');
+	}
+});

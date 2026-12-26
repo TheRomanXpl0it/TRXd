@@ -36,8 +36,8 @@
 	}: Props = $props();
 	const uid = $props.id();
 
-	let width = $state(800);
-	let height = $state(250);
+	let width = $state(0);
+	let height = $state(0);
 	let pointerY = $state<number | null>(null);
 	const ticks = $derived(scoreTicks(series));
 	const maxScore = $derived(ticks[ticks.length - 1]);
@@ -48,12 +48,39 @@
 	const right = $derived(Math.max(left + 1, width - 10));
 	const top = 10;
 	const bottom = $derived(Math.max(top + 1, height - 31));
-	const times = $derived(timeTicks(start, end, (right - left) * 0.5));
+	const times = $derived(width && height ? timeTicks(start, end, (right - left) * 0.5) : []);
 
-	const x = (t: number) => left + ((t - start) / (end - start)) * (right - left);
-	const y = (score: number) => bottom - (score / maxScore) * (bottom - top);
-	// The SVG geometry stays unchanged while replay and hover move the cursor.
-	const paths = $derived(series.map((item) => stepPath(item.points, start, end, x, y)));
+	// Read the reactive bounds once per scale change, outside the per-solve loop.
+	const x = $derived.by(() => {
+		const origin = start;
+		const duration = end - origin;
+		const offset = left;
+		const span = right - offset;
+		return (t: number) => offset + ((t - origin) / duration) * span;
+	});
+	const y = $derived.by(() => {
+		const base = bottom;
+		const span = base - top;
+		const peak = maxScore;
+		return (score: number) => base - (score / peak) * span;
+	});
+	// A changed scale invalidates every line. Otherwise a refresh only needs
+	// new geometry for teams whose points changed.
+	const pathFor = $derived.by(() => {
+		const from = start;
+		const to = end;
+		const projectX = x;
+		const projectY = y;
+		const paths = new WeakMap<CurrentSeries['points'], string>();
+		return (points: CurrentSeries['points']) => {
+			let line = paths.get(points);
+			if (line === undefined) {
+				line = stepPath(points, from, to, projectX, projectY);
+				paths.set(points, line);
+			}
+			return line;
+		};
+	});
 	const featured = $derived(
 		Math.max(
 			0,
@@ -181,10 +208,10 @@
 				</clipPath>
 			</defs>
 			<g clip-path="url(#{uid}-clip)">
-				{#each series as item, index (item.id)}
+				{#each series as item (item.id)}
 					<path
 						data-series={item.id}
-						d={paths[index]}
+						d={width && height ? pathFor(item.points) : undefined}
 						fill="none"
 						stroke={item.color}
 						stroke-width={focus === item.id ? 3.3 : width < 500 ? 1.9 : 2.55}

@@ -9,7 +9,7 @@
 	import { isAdmin } from '$lib/utils/roles';
 	import { formatTimeAgo } from '$lib/utils/time';
 	import { showSuccess } from '$lib/utils/toast';
-	import { Button } from '$lib/components/ui/button';
+	import { rowActions } from '$lib/components/admin/row-actions';
 	import * as Table from '$lib/components/ui/table';
 	import AdminList from '$lib/components/admin/AdminList.svelte';
 	import AdminDialog from '$lib/components/admin/AdminDialog.svelte';
@@ -126,17 +126,17 @@
 		</td>
 		{#if admin}
 			<td data-slot="table-cell" class={Table.cellClass('text-right')}>
-				<Button
-					variant="ghost"
-					size="icon"
-					class="rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+				<button
+					type="button"
+					data-slot="button"
+					class={rowActions.remove}
 					aria-label="Delete submission {submission.id}"
 					title="Delete submission"
 					onclick={() => (selected = submission)}
 					disabled={list.loading}
 				>
 					<Trash2 aria-hidden="true" />
-				</Button>
+				</button>
 			</td>
 		{/if}
 	{/snippet}

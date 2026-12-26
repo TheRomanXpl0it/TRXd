@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Clock3, Eye, EyeOff, Hash, Link2, LockKeyhole, Mail, Type } from '@lucide/svelte';
 	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
+	import FieldLabel from './FieldLabel.svelte';
 	import { Textarea } from '$lib/components/ui/textarea';
 	import SettingsToggle from './SettingsToggle.svelte';
 	import { settingsControl as control } from './styles';
@@ -45,9 +45,9 @@
 	class="row-span-2 grid min-w-0 grid-rows-subgrid gap-y-2 {type === 'text' ? 'md:col-span-2' : ''}"
 >
 	<div class="flex min-h-5 flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
-		<Label id={id + '-label'} for={id} class="min-w-0 leading-5 font-semibold wrap-anywhere">
+		<FieldLabel id={id + '-label'} for={id} class="min-w-0 leading-5 wrap-anywhere">
 			{field.name}
-		</Label>
+		</FieldLabel>
 		{#if field.name !== id}
 			<code class="min-w-0 text-[11px] wrap-anywhere text-muted-foreground" title="{id} ({type})"
 				>{id}</code

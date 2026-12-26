@@ -3,7 +3,6 @@
 	import type { Snippet } from 'svelte';
 	import type { HTMLInputAttributes } from 'svelte/elements';
 	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
 
 	let {
 		id,
@@ -35,6 +34,7 @@
 		leading?: Snippet;
 	} = $props();
 
+	const labelId = $props.id();
 	let visible = $state(false);
 	let touched = $state(false);
 	const secret = $derived(type === 'password');
@@ -56,7 +56,18 @@
 
 <div class="min-w-0 space-y-2">
 	<div class="flex min-h-5 flex-wrap items-center justify-between gap-x-2 gap-y-1">
-		<Label for={id} class="text-sm font-semibold">{label}</Label>
+		<!-- The native label handles focus. Only suppress repeated mouse selection. -->
+		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+		<label
+			id="bits-{labelId}"
+			for={id}
+			data-slot="label"
+			data-label-root=""
+			class="flex items-center gap-2 text-sm font-semibold select-none group-data-[disabled=true]:pointer-events-none group-data-[disabled=true]:opacity-50 peer-disabled:cursor-not-allowed peer-disabled:opacity-50"
+			onmousedown={(event) => {
+				if (event.detail > 1) event.preventDefault();
+			}}>{label}</label
+		>
 		{@render aside?.()}
 		{#if minlength}
 			<span

@@ -7,7 +7,7 @@
 	import { loadAdminInstances } from '$lib/utils/admin-instances';
 	import { authState } from '$lib/stores/auth';
 	import ErrorMessage from '$lib/components/ui/error-message.svelte';
-	import { Skeleton } from '$lib/components/ui/skeleton';
+	import Skeleton from '$lib/components/ui/skeleton/decoration.svelte';
 
 	let { loading = $bindable(true) }: { loading: boolean } = $props();
 

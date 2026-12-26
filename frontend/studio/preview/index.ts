@@ -24,6 +24,7 @@ authState.startTime = new Date(started).toISOString();
 authState.endTime = new Date(started + 48 * hour).toISOString();
 
 let active: PreviewPage | undefined;
+let appliedTheme: SiteContent['theme'] | undefined;
 const receiveImages = previewImages('receive');
 let focused: Section | undefined;
 // Wait for the first item in an optional section before scrolling to it.
@@ -45,8 +46,19 @@ window.addEventListener('message', (event: MessageEvent<RenderMessage>) => {
 	if (!content || !isPreviewPage(page)) return;
 	const root = document.documentElement;
 	root.classList.toggle('dark', mode === 'dark');
-	root.style.colorScheme = mode;
-	applyTheme(content.theme, root);
+	if (root.style.colorScheme !== mode) root.style.colorScheme = mode;
+	// Each message clones the theme. Text edits can leave inherited CSS variables untouched.
+	const { theme } = content;
+	if (
+		!appliedTheme ||
+		theme.primary !== appliedTheme.primary ||
+		theme.secondary !== appliedTheme.secondary ||
+		theme.font !== appliedTheme.font ||
+		theme.radius !== appliedTheme.radius
+	) {
+		applyTheme(theme, root);
+		appliedTheme = theme;
+	}
 	siteContent.set(receiveImages(content));
 
 	if (active !== page) {

@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/svelte';
+import { screen, waitFor } from '@testing-library/svelte';
 import { renderWithProviders } from '../../../render';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -147,7 +147,10 @@ describe('ChallengeFilters Component', () => {
 			}
 		});
 
-		const toggleButton = await screen.findByTestId('toggle-hidden-challenges');
+		await waitFor(() =>
+			expect(screen.getByTestId('toggle-hidden-challenges')).toHaveAttribute('data-state', 'closed')
+		);
+		const toggleButton = screen.getByTestId('toggle-hidden-challenges');
 		expect(toggleButton).toBeInTheDocument();
 		expect(toggleButton).toHaveAttribute('aria-label', 'Hide hidden challenges');
 

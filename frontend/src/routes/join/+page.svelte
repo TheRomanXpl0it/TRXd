@@ -3,7 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { useQueryClient } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
-	import { Spinner } from '$lib/components/ui/spinner/index.js';
+	import Loader2Icon from '@lucide/svelte/icons/loader-2';
 	import { loadUser, authState } from '$lib/stores/auth';
 	import { joinTeamWithToken } from '$lib/team';
 	import { invalidateResults } from '$lib/utils/challenge-cache';
@@ -66,7 +66,11 @@
 	{#if accountError}
 		<ErrorMessage title="You joined the team" message={accountError} onRetry={loadTeam} />
 	{:else}
-		<Spinner class="mb-4 h-12 w-12 text-primary" />
+		<Loader2Icon
+			role="status"
+			aria-label="Loading"
+			class="mb-4 h-12 w-12 animate-spin text-primary"
+		/>
 		<h1 class="text-3xl font-black tracking-tight">Processing Invite...</h1>
 		<p class="mt-2 max-w-sm text-muted-foreground">
 			Please wait while we validate your invite and add you to the team.

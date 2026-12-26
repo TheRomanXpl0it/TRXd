@@ -1,8 +1,9 @@
 import { screen, fireEvent } from '@testing-library/svelte';
 import { renderWithProviders } from '../../render';
 import { tick } from 'svelte';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import SolvesTable from '$lib/components/SolvesTable.svelte';
+import { solveHistory } from '$lib/utils/profile';
 
 const solves = [
 	{ id: 1, name: 'X', category: 'Web', points: 50, timestamp: '2024-01-02T00:00:00Z' },
@@ -10,17 +11,46 @@ const solves = [
 ];
 
 describe('Player solves', () => {
+	it('reuses chart order without reversing ties and follows a same-size refresh', async () => {
+		const rows = [
+			{ ...solves[0], name: 'First', timestamp: '2026-03-20T14:20:00.123456789Z' },
+			{ ...solves[1], name: 'Oldest' },
+			{ ...solves[0], name: 'Second', timestamp: '2026-03-20T14:20:00.123Z' },
+			{ ...solves[0], name: 'Newest', timestamp: '2026-03-21T00:00:00Z' }
+		];
+		const history = solveHistory(rows);
+		const { rerender } = renderWithProviders(SolvesTable, { solves: rows, history });
+		const names = () => screen.getAllByRole('link').map((a) => a.textContent);
+		const toggle = () => fireEvent.click(screen.getByRole('button', { name: 'Solved' }));
+		expect(names()).toEqual(['Newest', 'First', 'Second', 'Oldest']);
+		await toggle();
+		expect(names()).toEqual(['Oldest', 'First', 'Second', 'Newest']);
+		await toggle();
+		expect(names()).toEqual(['Newest', 'First', 'Second', 'Oldest']);
+		expect(history.map((row) => row.solve.name)).toEqual(['Oldest', 'First', 'Second', 'Newest']);
+
+		const updated = [rows[1], rows[2], rows[0], { ...rows[3], name: 'Updated', category: 'Misc' }];
+		await rerender({ solves: updated, history: solveHistory(updated) });
+		expect(names()).toEqual(['Updated', 'Second', 'First', 'Oldest']);
+		await fireEvent.change(screen.getByLabelText('Filter by category'), {
+			target: { value: 'Misc' }
+		});
+		expect(names()).toEqual(['Updated']);
+	});
+
 	it('preserves timestamp ties and keeps undated solves visible in both directions', async () => {
 		const history = [
 			{ ...solves[0], name: 'First', timestamp: '2026-03-20T14:20:00.123456789Z' },
 			{ ...solves[0], name: 'Undated', timestamp: 'invalid' },
-			{ ...solves[0], name: 'Second', timestamp: '2026-03-20T14:20:00.123Z' }
+			{ ...solves[0], name: 'Second', timestamp: '2026-03-20T14:20:00.123Z' },
+			{ ...solves[0], name: 'Epoch', timestamp: '1970-01-01T00:00:00Z' }
 		];
-		renderWithProviders(SolvesTable, { solves: history });
+		const rows = [...history, { id: 5, name: 'Missing' }];
+		renderWithProviders(SolvesTable, { solves: rows, history: solveHistory(history) });
 		const names = () => screen.getAllByRole('link').map((a) => a.textContent);
-		expect(names()).toEqual(['First', 'Second', 'Undated']);
+		expect(names()).toEqual(['First', 'Second', 'Undated', 'Epoch', 'Missing']);
 		await fireEvent.click(screen.getByRole('button', { name: 'Solved' }));
-		expect(names()).toEqual(['Undated', 'First', 'Second']);
+		expect(names()).toEqual(['Undated', 'Epoch', 'Missing', 'First', 'Second']);
 		expect(history[0].name).toBe('First');
 	});
 
@@ -32,7 +62,15 @@ describe('Player solves', () => {
 			points: 100 + i,
 			timestamp: new Date(Date.UTC(2026, 2, 20, 10, i)).toISOString()
 		}));
-		renderWithProviders(SolvesTable, { solves: history });
+		const chart = solveHistory(history);
+		const parse = vi.spyOn(Date, 'parse');
+		try {
+			renderWithProviders(SolvesTable, { solves: history, history: chart });
+			// Only visible rows need to parse their dates for the relative-time labels.
+			expect(parse).not.toHaveBeenCalledWith(history[0].timestamp);
+		} finally {
+			parse.mockRestore();
+		}
 		const links = () => screen.getAllByRole('link');
 		const next = () => fireEvent.click(screen.getByRole('button', { name: 'Next solves' }));
 		expect(links()).toHaveLength(20);

@@ -8,6 +8,7 @@
 	import { ArrowDown, ArrowUp, Droplet, Trophy } from '@lucide/svelte';
 	import SolveTime from './SolveTime.svelte';
 	import { formatNumber } from '$lib/utils/formatting';
+	import type { solveHistory } from '$lib/utils/profile';
 	import { milliseconds } from '$lib/utils/score-history';
 	import type { Solve } from '$lib/types';
 
@@ -23,21 +24,25 @@
 
 	let {
 		solves = [],
+		history,
 		members,
 		loading = false,
 		category = $bindable(''),
 		solver = $bindable('')
 	}: {
 		solves?: SolveRow[];
+		history?: ReturnType<typeof solveHistory>;
 		members?: Member[];
 		loading?: boolean;
 		category?: string;
 		solver?: string;
 	} = $props();
 
-	const categories = $derived(
-		Array.from(new Set(solves.map((s) => s.category).filter(Boolean))).sort()
-	);
+	const categories = $derived.by(() => {
+		const names = new Set<string>();
+		for (const { category } of solves) if (category) names.add(category);
+		return Array.from(names).sort();
+	});
 	const showSolver = $derived(Array.isArray(members));
 	const columns = $derived([
 		{ key: 'name', label: 'Challenge' },
@@ -88,9 +93,26 @@
 		}
 	}
 
-	// Compute one key per row, including when timestamps are out of order.
-	// Changing a filter can now reuse the sort and preserves stable ties.
-	const ordered = $derived.by(() => {
+	// Walk the chart's timestamp groups newest first, keeping input order within ties.
+	function newestFirst(rows: ReturnType<typeof solveHistory>) {
+		const result = new Array<Solve>(rows.length);
+		let next = 0;
+		let end = rows.length;
+		while (end > 0) {
+			let start = end - 1;
+			const time = rows[start].time;
+			while (start > 0 && rows[start - 1].time === time) start--;
+			for (let i = start; i < end; i++) result[next++] = rows[i].solve;
+			end = start;
+		}
+		return result;
+	}
+
+	const ordered = $derived.by<SolveRow[]>(() => {
+		// The chart omits undated solves. Keep the table's zero-time fallback for those.
+		if (sortKey === 'timestamp' && history && history.length === solves.length) {
+			return ascending ? history.map((row) => row.solve) : newestFirst(history);
+		}
 		const direction = ascending ? 1 : -1;
 		return solves
 			.map((solve) => ({ solve, value: sortValue(solve) }))

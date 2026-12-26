@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
-	import Spinner from '$lib/components/ui/spinner/spinner.svelte';
+	import Loader2Icon from '@lucide/svelte/icons/loader-2';
 	import { userError } from '$lib/utils/errors';
 	import { logout } from '$lib/auth';
 	import { clearUser } from '$lib/stores/auth';
@@ -46,7 +46,11 @@
 		</div>
 		<div class="flex flex-wrap justify-center gap-3">
 			<Button onclick={signOut} disabled={busy} class="h-11">
-				{#if busy}<Spinner />Signing out...{:else}Retry sign-out{/if}
+				{#if busy}<Loader2Icon
+						role="status"
+						aria-label="Loading"
+						class="size-4 animate-spin"
+					/>Signing out...{:else}Retry sign-out{/if}
 			</Button>
 			<Button
 				href="/home"
@@ -59,7 +63,7 @@
 			</Button>
 		</div>
 	{:else}
-		<Spinner />
+		<Loader2Icon role="status" aria-label="Loading" class="size-4 animate-spin" />
 		<p class="text-sm font-medium text-muted-foreground">Signing out...</p>
 	{/if}
 </div>

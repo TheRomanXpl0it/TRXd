@@ -34,12 +34,12 @@
 				stroke="currentColor"
 				stroke-opacity=".1"
 			/>
-			{#each [48, 34, 41] as width, index}
-				<g transform="translate(181 {79 + index * 19})">
-					<circle r="4.5" fill={['#14b8a6', '#a78bfa', '#f59e0b'][index]} />
-					<rect x="10" y="-2.5" {width} height="5" rx="2.5" opacity=".4" />
-				</g>
-			{/each}
+			<circle cx="181" cy="79" r="4.5" fill="#14b8a6" />
+			<rect x="191" y="76.5" width="48" height="5" rx="2.5" opacity=".4" />
+			<circle cx="181" cy="98" r="4.5" fill="#a78bfa" />
+			<rect x="191" y="95.5" width="34" height="5" rx="2.5" opacity=".4" />
+			<circle cx="181" cy="117" r="4.5" fill="#f59e0b" />
+			<rect x="191" y="114.5" width="41" height="5" rx="2.5" opacity=".4" />
 		</g>
 		<g fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
 			<path d="M29 122H62V113H95V98H129V88H154" stroke="#a78bfa" />

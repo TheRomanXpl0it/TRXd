@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import ChallengeModal from '$lib/components/challenges/ChallengeModal.svelte';
 import { toast } from 'svelte-sonner';
 import { getSolves } from '$lib/challenges';
+import { QueryCache } from '@tanstack/svelte-query';
 import { authState } from '$lib/stores/auth';
 
 // Mock toast
@@ -120,6 +121,30 @@ describe('ChallengeModal Component', () => {
 			expect(screen.getByRole('button', { name: action })).toBeVisible();
 		}
 	);
+
+	it('allocates a solves cache entry only when opening that tab', async () => {
+		const add = vi.spyOn(QueryCache.prototype, 'add');
+		const solves = () => add.mock.calls.filter(([q]) => q.queryKey[0] === 'challenge-solves');
+		try {
+			const user = userEvent.setup();
+			renderWithProviders(ChallengeModal, { open: true, challenge: createTestChallenge() });
+			const tab = await screen.findByRole('tab', { name: 'Solves' });
+			expect(solves()).toHaveLength(0);
+			await user.click(tab);
+			expect(await screen.findByText('No solves yet')).toBeVisible();
+			await user.click(screen.getByRole('tab', { name: 'Details' }));
+			const [query] = solves()[0];
+			expect(query.getObserversCount()).toBe(1);
+			expect(query.isActive()).toBe(false);
+			expect(screen.queryByText('No solves yet')).not.toBeInTheDocument();
+			await user.click(tab);
+			expect(await screen.findByText('No solves yet')).toBeVisible();
+			expect(solves()).toHaveLength(1);
+			expect(getSolves).toHaveBeenCalledTimes(1);
+		} finally {
+			add.mockRestore();
+		}
+	});
 
 	it('loads solves on demand and can retry a failed request', async () => {
 		const user = userEvent.setup();

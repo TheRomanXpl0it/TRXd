@@ -98,9 +98,18 @@ export async function load({ url }: { url: URL }) {
 		navigator.onLine &&
 		challengeAccess(authState, Date.now()).canViewChallenges
 	) {
+		const target = url.searchParams.get('id') || url.searchParams.get('challenge');
 		void queryClient.prefetchQuery({
 			queryKey: ['challenges'],
-			queryFn: async () => (await import('$lib/challenges')).getChallenges()
+			queryFn: async () => {
+				const rows = await (await import('$lib/challenges')).getChallenges();
+				// For a direct link, download the renderer while the board mounts.
+				// Markdown still handles loading and fallback independently.
+				if (target && rows.find((row) => row.id === Number(target))?.description) {
+					void import('$lib/utils/markdown').catch(() => {});
+				}
+				return rows;
+			}
 		});
 		return { prefetchedChallenges: true, background: await background() };
 	}

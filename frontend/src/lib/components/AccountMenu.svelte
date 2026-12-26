@@ -67,7 +67,7 @@
 			{/if}
 
 			<DropdownMenu.Item
-				onclick={() => goto('/settings')}
+				onclick={() => goto('/settings/profile')}
 				class="cursor-pointer gap-3 rounded-md px-3 py-2.5 text-sm font-medium transition-colors"
 			>
 				<Settings class="h-4.5 w-4.5 opacity-70" />

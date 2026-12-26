@@ -8,7 +8,7 @@
 	import * as Popover from '$lib/components/ui/popover/index.js';
 
 	type DayCell = {
-		key: string;
+		key: number;
 		date: Date;
 		label: number;
 		inMonth: boolean;
@@ -16,28 +16,27 @@
 		isToday: boolean;
 	};
 
-	const monthFormatter = new Intl.DateTimeFormat(undefined, {
-		month: 'long',
-		year: 'numeric'
-	});
-
+	// Keep local formatters scoped to this picker. A later visit may be
+	// in a different time zone. Only create calendar controls on first use.
 	const displayFormatter = new Intl.DateTimeFormat(undefined, {
 		dateStyle: 'medium',
 		timeStyle: 'short'
 	});
 
-	const weekdayFormatter = new Intl.DateTimeFormat(undefined, {
-		weekday: 'short'
-	});
+	function calendarOptions() {
+		const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
+		const timeOption = (_: unknown, index: number) => String(index).padStart(2, '0');
+		return {
+			monthFormatter: new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }),
+			weekdayLabels: Array.from({ length: 7 }, (_, index) =>
+				weekday.format(new Date(2024, 0, index + 1))
+			),
+			hours: Array.from({ length: 24 }, timeOption),
+			minutes: Array.from({ length: 60 }, timeOption)
+		};
+	}
 
-	const weekdayLabels = Array.from({ length: 7 }, (_, index) => {
-		const date = new Date(2024, 0, 1 + index);
-		return weekdayFormatter.format(date);
-	});
-
-	const hours = Array.from({ length: 24 }, (_, index) => String(index).padStart(2, '0'));
-	const minutes = Array.from({ length: 60 }, (_, index) => String(index).padStart(2, '0'));
-
+	const calendar = $derived(calendarOptions());
 	let {
 		id = undefined,
 		label,
@@ -61,6 +60,9 @@
 	const landscape = new MediaQuery('(width >= 34rem) and (height < 34rem)');
 
 	let open = $state(false);
+	// The desktop popover sets up positioning before it opens. The compact
+	// picker only needs its fixed overlay on first use. Retain it through close.
+	let activated = $state(false);
 	let visibleMonth = $state(startOfMonth(now));
 	let hour = $state(String(now.getHours()).padStart(2, '0'));
 	let minute = $state(String(now.getMinutes()).padStart(2, '0'));
@@ -117,9 +119,7 @@
 		return Array.from({ length: 42 }, (_, index) => {
 			const date = addDays(firstVisibleDay, index);
 			return {
-				key: formatLocalDateTime(
-					new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, 0)
-				),
+				key: date.getTime(),
 				date,
 				label: date.getDate(),
 				inMonth: date.getMonth() === month.getMonth(),
@@ -172,6 +172,7 @@
 	bind:open
 	onOpenChange={(isOpen) => {
 		if (!isOpen) return;
+		activated = true;
 		visibleMonth = startOfMonth(selectedDate ?? new Date());
 	}}
 >
@@ -196,29 +197,31 @@
 		{/snippet}
 	</Popover.Trigger>
 
-	{#if compact.current}
-		<PopoverPrimitive.Portal>
-			<PopoverPrimitive.Overlay class="fixed inset-0 z-50 bg-black/50" />
-			<PopoverPrimitive.ContentStatic
-				preventScroll
+	{#if !compact.current || activated}
+		{#if compact.current}
+			<PopoverPrimitive.Portal>
+				<PopoverPrimitive.Overlay class="fixed inset-0 z-50 bg-black/50" />
+				<PopoverPrimitive.ContentStatic
+					preventScroll
+					aria-label={label || placeholder}
+					data-slot="popover-content"
+					class="fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-1rem)] max-w-[calc(100vw-2rem)] -translate-1/2 overflow-y-auto overscroll-contain rounded-xl border bg-popover p-3 text-popover-foreground shadow-lg outline-none {landscape.current
+						? 'w-[36rem]'
+						: 'w-[22rem]'}"
+				>
+					{@render picker()}
+				</PopoverPrimitive.ContentStatic>
+			</PopoverPrimitive.Portal>
+		{:else}
+			<Popover.Content
+				align="start"
 				aria-label={label || placeholder}
-				data-slot="popover-content"
-				class="fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-1rem)] max-w-[calc(100vw-2rem)] -translate-1/2 overflow-y-auto overscroll-contain rounded-xl border bg-popover p-3 text-popover-foreground shadow-lg outline-none {landscape.current
-					? 'w-[36rem]'
-					: 'w-[22rem]'}"
+				collisionPadding={8}
+				class="max-h-(--bits-popover-content-available-height) w-[22rem] overflow-y-auto overscroll-contain rounded-xl p-3"
 			>
 				{@render picker()}
-			</PopoverPrimitive.ContentStatic>
-		</PopoverPrimitive.Portal>
-	{:else}
-		<Popover.Content
-			align="start"
-			aria-label={label || placeholder}
-			collisionPadding={8}
-			class="max-h-(--bits-popover-content-available-height) w-[22rem] overflow-y-auto overscroll-contain rounded-xl p-3"
-		>
-			{@render picker()}
-		</Popover.Content>
+			</Popover.Content>
+		{/if}
 	{/if}
 </Popover.Root>
 
@@ -236,7 +239,7 @@
 					<ChevronLeft class="size-4" />
 				</Button>
 
-				<div class="text-sm font-semibold">{monthFormatter.format(visibleMonth)}</div>
+				<div class="text-sm font-semibold">{calendar.monthFormatter.format(visibleMonth)}</div>
 
 				<Button
 					type="button"
@@ -252,7 +255,7 @@
 			<div
 				class="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold tracking-[0.16em] text-muted-foreground uppercase"
 			>
-				{#each weekdayLabels as weekday}
+				{#each calendar.weekdayLabels as weekday}
 					<div class="py-1">{weekday}</div>
 				{/each}
 			</div>
@@ -261,17 +264,16 @@
 				{#each calendarDays as day (day.key)}
 					<button
 						type="button"
-						class={cn(
-							'inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors outline-none',
-							landscape.current ? 'h-8' : 'h-9',
-							'focus-visible:ring-2 focus-visible:ring-teal-600 dark:focus-visible:ring-teal-400',
-							day.isSelected && 'bg-teal-700 text-white dark:bg-teal-400 dark:text-zinc-950',
-							!day.isSelected && day.inMonth && 'hover:bg-accent hover:text-accent-foreground',
-							!day.isSelected &&
-								!day.inMonth &&
-								'text-muted-foreground/50 hover:bg-accent/50 hover:text-foreground',
-							day.isToday && !day.isSelected && 'ring-1 ring-primary/30'
-						)}
+						class="inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-teal-600 dark:focus-visible:ring-teal-400 {landscape.current
+							? 'h-8'
+							: 'h-9'} {day.isSelected
+							? 'bg-teal-700 text-white dark:bg-teal-400 dark:text-zinc-950'
+							: day.inMonth
+								? 'hover:bg-accent hover:text-accent-foreground'
+								: 'text-muted-foreground/50 hover:bg-accent/50 hover:text-foreground'} {day.isToday &&
+						!day.isSelected
+							? 'ring-1 ring-primary/30'
+							: ''}"
 						onclick={() => selectDate(day.date)}
 						aria-pressed={day.isSelected}
 						aria-label={displayFormatter.format(
@@ -305,7 +307,7 @@
 						onchange={(event) => setHour((event.currentTarget as HTMLSelectElement).value)}
 						aria-label="Hour"
 					>
-						{#each hours as option}
+						{#each calendar.hours as option}
 							<option value={option}>{option}</option>
 						{/each}
 					</select>
@@ -318,7 +320,7 @@
 						onchange={(event) => setMinute((event.currentTarget as HTMLSelectElement).value)}
 						aria-label="Minute"
 					>
-						{#each minutes as option}
+						{#each calendar.minutes as option}
 							<option value={option}>{option}</option>
 						{/each}
 					</select>

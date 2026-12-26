@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input/index.js';
-	import * as Tooltip from '$lib/components/ui/tooltip/index.js';
-	import { Search, X, Eye, EyeOff, LockKeyhole, Bookmark } from '@lucide/svelte';
+	import { Search, X, Eye, EyeOff, LockKeyhole } from '@lucide/svelte';
+	import CardIcon from './CardIcon.svelte';
 	import type { ChallengeScope } from '$lib/utils/challenge-filter';
 	import TagFilterPopover from './TagFilterPopover.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
@@ -22,6 +22,31 @@
 		canSeeHidden?: boolean;
 		allTags: string[];
 	} = $props();
+
+	// The two staff controls are the board's only users of tooltips. Their
+	// native titles and buttons remain usable if this optional chunk is late.
+	let Tooltip = $state.raw<typeof import('$lib/components/ui/tooltip/index.js')>();
+	let focused = $state(false);
+	const plain = {
+		'data-native-tip': '',
+		onfocus: () => (focused = true),
+		onblur: (event: FocusEvent) => {
+			// Blur fires before the next button receives focus. Don't replace it mid-tab.
+			const next = event.relatedTarget;
+			focused = next instanceof Element && next.hasAttribute('data-native-tip');
+		}
+	};
+	$effect(() => {
+		if (!canSeeHidden) {
+			focused = false;
+			return;
+		}
+		if (Tooltip) return;
+		void import('$lib/components/ui/tooltip/index.js').then(
+			(module) => (Tooltip = module),
+			() => {}
+		);
+	});
 
 	const scopes = [
 		{ value: 'all', label: 'All' },
@@ -69,6 +94,40 @@
 	}
 </script>
 
+{#snippet hiddenToggle(props: Record<string, unknown>)}
+	<Button
+		{...props}
+		variant={showHidden ? 'outline' : 'secondary'}
+		size="icon"
+		class="size-9 md:size-10"
+		onclick={() => (showHidden = !showHidden)}
+		aria-label={hiddenLabel}
+		title={hiddenLabel}
+		data-testid="toggle-hidden-challenges"
+	>
+		{#if showHidden}
+			<Eye />
+		{:else}
+			<EyeOff class="text-muted-foreground" />
+		{/if}
+	</Button>
+{/snippet}
+
+{#snippet authorToggle(props: Record<string, unknown>)}
+	<Button
+		{...props}
+		variant={uiStore.showAuthorTags ? 'outline' : 'secondary'}
+		size="icon"
+		class="size-9 md:size-10"
+		onclick={() => uiStore.toggleAuthorTags()}
+		aria-label={authorLabel}
+		title={authorLabel}
+		data-testid="toggle-author-tags"
+	>
+		<LockKeyhole class={uiStore.showAuthorTags ? '' : 'text-muted-foreground'} />
+	</Button>
+{/snippet}
+
 <svelte:window onkeydown={focusSearch} />
 
 <div class="flex flex-col gap-3 md:flex-row md:items-center md:gap-5">
@@ -84,7 +143,10 @@
 				class="inline-flex h-7 flex-1 items-center justify-center gap-1.5 rounded-md px-2 text-xs font-semibold whitespace-nowrap text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm sm:h-8 sm:px-4 sm:text-sm md:flex-none md:px-3 lg:px-4"
 				onclick={() => (scope = option.value)}
 			>
-				{#if option.value === 'saved'}<Bookmark class="size-3.5 max-[360px]:hidden" />{/if}
+				{#if option.value === 'saved'}<CardIcon
+						name="bookmark"
+						class="size-3.5 max-[360px]:hidden"
+					/>{/if}
 				{option.label}
 			</button>
 		{/each}
@@ -124,49 +186,28 @@
 		</div>
 		<div class="flex items-center gap-1.5 md:gap-2">
 			{#if canSeeHidden}
-				<Tooltip.Root>
-					<Tooltip.Trigger>
-						{#snippet child({ props })}
-							<Button
-								{...props}
-								variant={showHidden ? 'outline' : 'secondary'}
-								size="icon"
-								class="size-9 md:size-10"
-								onclick={() => (showHidden = !showHidden)}
-								aria-label={hiddenLabel}
-								title={hiddenLabel}
-								data-testid="toggle-hidden-challenges"
-							>
-								{#if showHidden}
-									<Eye />
-								{:else}
-									<EyeOff class="text-muted-foreground" />
-								{/if}
-							</Button>
-						{/snippet}
-					</Tooltip.Trigger>
-					<Tooltip.Content>{hiddenLabel}</Tooltip.Content>
-				</Tooltip.Root>
+				{#if Tooltip && !focused}
+					<Tooltip.Root>
+						<Tooltip.Trigger>
+							{#snippet child({ props })}
+								{@render hiddenToggle(props)}
+							{/snippet}
+						</Tooltip.Trigger>
+						<Tooltip.Content>{hiddenLabel}</Tooltip.Content>
+					</Tooltip.Root>
 
-				<Tooltip.Root>
-					<Tooltip.Trigger>
-						{#snippet child({ props })}
-							<Button
-								{...props}
-								variant={uiStore.showAuthorTags ? 'outline' : 'secondary'}
-								size="icon"
-								class="size-9 md:size-10"
-								onclick={() => uiStore.toggleAuthorTags()}
-								aria-label={authorLabel}
-								title={authorLabel}
-								data-testid="toggle-author-tags"
-							>
-								<LockKeyhole class={uiStore.showAuthorTags ? '' : 'text-muted-foreground'} />
-							</Button>
-						{/snippet}
-					</Tooltip.Trigger>
-					<Tooltip.Content>{authorLabel}</Tooltip.Content>
-				</Tooltip.Root>
+					<Tooltip.Root>
+						<Tooltip.Trigger>
+							{#snippet child({ props })}
+								{@render authorToggle(props)}
+							{/snippet}
+						</Tooltip.Trigger>
+						<Tooltip.Content>{authorLabel}</Tooltip.Content>
+					</Tooltip.Root>
+				{:else}
+					{@render hiddenToggle(plain)}
+					{@render authorToggle(plain)}
+				{/if}
 			{/if}
 
 			<TagFilterPopover {filterTags} onChange={(tags) => (filterTags = tags)} {allTags} />

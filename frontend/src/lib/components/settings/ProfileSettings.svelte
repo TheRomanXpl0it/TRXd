@@ -2,13 +2,15 @@
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { RefreshCw, Shield, UserRound } from '@lucide/svelte';
 	import { authState } from '$lib/stores/auth';
-	import { getTeam, updateTeam } from '$lib/team';
-	import { getUserData, updateUser } from '$lib/user';
+	import { page } from '$app/state';
+	import { profileQuery, settingsId } from './profile-query';
+	import { updateTeam } from '$lib/team';
+	import { updateUser } from '$lib/user';
 	import { userError } from '$lib/utils/errors';
-	import { profileId } from '$lib/utils/profile';
+	import { profileId } from '$lib/utils/profile-id';
 	import { refreshProfile } from '$lib/utils/profile-cache';
 	import { Button } from '$lib/components/ui/button';
-	import { Label } from '$lib/components/ui/label';
+	import FieldLabel from './FieldLabel.svelte';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import CountrySelect from '$lib/components/ui/country-select.svelte';
 	import Spinner from '$lib/components/ui/spinner/spinner.svelte';
@@ -21,13 +23,12 @@
 
 	const user = $derived(authState.user);
 	const title = $derived(team ? 'Team details' : 'Profile details');
-	const id = $derived(profileId(team || authState.userMode ? user?.team_id : user?.id));
+	const id = $derived(settingsId(team));
 	const client = useQueryClient();
 	const query = createQuery(() => ({
-		queryKey: team ? ['team', id] : ['user', id, authState.userMode],
-		queryFn: () => (team ? getTeam(id!) : getUserData(id!, authState.userMode)),
-		enabled: id !== null,
-		staleTime: 10_000
+		...profileQuery(team, id),
+		// A failed first read belongs to this form. Keep its explicit retry button.
+		retryOnMount: page.data.prefetchedProfile !== id
 	}));
 	const profile = $derived(id && profileId(query.data?.id) === id ? query.data : undefined);
 	const loading = $derived(id !== null && !profile && query.isPending);
@@ -104,7 +105,9 @@
 							}
 						/>
 						<div class="space-y-2">
-							<Label for="settings-country" class="min-h-5 font-semibold">Nationality</Label>
+							<FieldLabel for="settings-country" class="min-h-5 leading-none"
+								>Nationality</FieldLabel
+							>
 							<CountrySelect
 								id="settings-country"
 								showName

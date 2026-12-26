@@ -1,7 +1,6 @@
 <script lang="ts">
 	import type { UserRound } from '@lucide/svelte';
 	import type { Snippet } from 'svelte';
-	import { cn } from '$lib/utils.js';
 
 	let {
 		icon: Icon,
@@ -18,12 +17,10 @@
 	} = $props();
 
 	const classes = $derived(
-		cn(
-			'-mb-px inline-flex min-h-11 min-w-0 items-center gap-1.5 border-b-2 px-0.5 text-[13px] font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none min-[380px]:text-sm sm:gap-2 sm:px-1.5',
-			active
+		'-mb-px inline-flex min-h-11 min-w-0 items-center gap-1.5 border-b-2 px-0.5 text-[13px] font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none min-[380px]:text-sm sm:gap-2 sm:px-1.5 ' +
+			(active
 				? 'border-teal-500 text-foreground'
-				: 'border-transparent text-muted-foreground hover:text-foreground'
-		)
+				: 'border-transparent text-muted-foreground hover:text-foreground')
 	);
 </script>
 

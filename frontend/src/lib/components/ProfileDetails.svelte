@@ -258,7 +258,7 @@
 							{#await import('./SolvesTable.svelte')}
 								<LoadingSection label="Loading solve history" />
 							{:then module}
-								<module.default {solves} {members} {loading} bind:category bind:solver />
+								<module.default {solves} {history} {members} {loading} bind:category bind:solver />
 							{:catch error}
 								<ErrorMessage
 									title="Could not load solve history"

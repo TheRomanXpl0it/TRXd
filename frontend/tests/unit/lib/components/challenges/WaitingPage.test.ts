@@ -1,4 +1,5 @@
 import { screen } from '@testing-library/svelte';
+import { tick } from 'svelte';
 import { renderWithProviders } from '../../../render';
 import { describe, it, expect, vi } from 'vitest';
 import WaitingPage from '$lib/components/challenges/WaitingPage.svelte';
@@ -55,4 +56,39 @@ describe('WaitingPage', () => {
 		expect(screen.getByText('TBD')).toBeInTheDocument();
 		expect(screen.getByText('To be announced')).toBeInTheDocument();
 	});
+});
+
+it('stops rendering while hidden and resumes at wall time without moving the start', async () => {
+	vi.useFakeTimers();
+	const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+	const setHidden = async (value: boolean) => {
+		hidden.mockReturnValue(value);
+		document.dispatchEvent(new Event('visibilitychange'));
+		await tick();
+	};
+	try {
+		const startTime = new Date(Date.now() + 86_400_000 + 3_600_000 + 60_000 + 4500).toISOString();
+		const { unmount } = renderWithProviders(WaitingPage, { startTime });
+		const digits = () =>
+			['Days', 'Hours', 'Minutes', 'Seconds'].map((name) =>
+				screen.getByText(name).previousElementSibling?.textContent?.trim()
+			);
+		expect(digits()).toEqual(['01', '01', '01', '04']);
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(digits()).toEqual(['01', '01', '01', '03']);
+		await setHidden(true);
+		await vi.advanceTimersByTimeAsync(65_000);
+		expect(digits()).toEqual(['01', '01', '01', '03']);
+		await setHidden(false);
+		expect(digits()).toEqual(['01', '00', '59', '58']);
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(digits()).toEqual(['01', '00', '59', '57']);
+		unmount();
+		const active = vi.getTimerCount();
+		await setHidden(false);
+		expect(vi.getTimerCount()).toBe(active);
+	} finally {
+		hidden.mockRestore();
+		vi.useRealTimers();
+	}
 });

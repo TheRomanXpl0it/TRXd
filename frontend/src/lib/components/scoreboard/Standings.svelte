@@ -2,11 +2,10 @@
 	import { Globe, Trophy } from '@lucide/svelte';
 	import * as Table from '$lib/components/ui/table';
 	import * as Tooltip from '$lib/components/ui/tooltip';
-	import { Skeleton } from '$lib/components/ui/skeleton';
-	import CountryFlag from '$lib/components/ui/country-flag.svelte';
+	import Skeleton from '$lib/components/ui/skeleton/decoration.svelte';
 	import EmptyState from '$lib/components/ui/empty-state.svelte';
 	import GeneratedAvatar from '$lib/components/ui/avatar/generated-avatar.svelte';
-	import { getCountryByIso3 } from '$lib/utils/countries';
+	import { getCountryByIso3, getCountryFlag } from '$lib/utils/countries';
 	import { badgeDescription } from '$lib/utils/profile';
 	import { formatScore } from '$lib/utils/score-history';
 	import type { Ranking } from '$lib/scoreboard';
@@ -30,6 +29,22 @@
 		refreshing: boolean;
 	} = $props();
 </script>
+
+{#snippet flag(iso2: string, url: string | undefined, className: string)}
+	{#if url}
+		<img
+			src={url}
+			loading="lazy"
+			decoding="async"
+			alt={iso2 + ' flag'}
+			width="32"
+			height="32"
+			class={className}
+		/>
+	{:else}
+		<div class="bg-muted {className}"></div>
+	{/if}
+{/snippet}
 
 <div id="scoreboard-table" class="overflow-hidden rounded-xl border bg-card shadow-sm">
 	<div class="flex items-center justify-between border-b px-4 py-4 sm:px-6">
@@ -93,8 +108,10 @@
 				{#each rows as row, i (row.id)}
 					{@const rank = offset + i + 1}
 					{@const country = getCountryByIso3(row.country ?? '')}
+					{@const flagUrl = country ? getCountryFlag(country.iso2) : undefined}
 					{@const own = ownId != null && row.id === ownId}
 					{@const gap = leader == null || leader < row.score ? null : leader - row.score}
+					{@const gapText = gap === null ? null : gap === 0 ? 'Tied' : '−' + formatScore(gap)}
 					<tr
 						data-slot="table-row"
 						data-podium={rank <= 3 ? rank : undefined}
@@ -123,7 +140,7 @@
 										<div
 											class="absolute -right-0.5 -bottom-0.5 h-3 w-4 overflow-hidden rounded-xs border border-card shadow-sm md:hidden"
 										>
-											<CountryFlag country={country.iso2} class="size-full object-cover" />
+											{@render flag(country.iso2, flagUrl, 'size-full object-cover')}
 										</div>
 									{/if}
 								</div>
@@ -163,10 +180,11 @@
 						<td data-slot="table-cell" class={Table.cellClass('hidden md:table-cell')}>
 							<div class="flex items-center gap-2 text-sm text-muted-foreground">
 								{#if country}
-									<CountryFlag
-										country={country.iso2}
-										class="h-3.5 w-5 shrink-0 rounded-[2px] object-cover"
-									/>
+									{@render flag(
+										country.iso2,
+										flagUrl,
+										'h-3.5 w-5 shrink-0 rounded-[2px] object-cover'
+									)}
 									<span class="truncate" title={country.label}>{country.label}</span>
 									<span class="sr-only">{row.country}</span>
 								{:else}
@@ -186,8 +204,8 @@
 								>
 									<Trophy class="size-3.5" />Leader
 								</span>
-							{:else if gap !== null}
-								{gap === 0 ? 'Tied' : '−' + formatScore(gap)}
+							{:else if gapText !== null}
+								{gapText}
 							{:else}
 								<span aria-label="Gap unavailable">–</span>
 							{/if}
@@ -212,11 +230,9 @@
 									<div style:width={Math.min(100, (row.score / leader) * 100) + '%'}></div>
 								</div>
 							{/if}
-							{#if gap !== null && rank > 1}
+							{#if gapText !== null && rank > 1}
 								<div class="text-[11px] text-muted-foreground sm:hidden">
-									{gap === 0 ? 'Tied' : '−' + formatScore(gap)}<span class="sr-only">
-										to first</span
-									>
+									{gapText}<span class="sr-only"> to first</span>
 								</div>
 							{/if}
 						</td>

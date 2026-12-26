@@ -11,46 +11,41 @@
 		trainingMode?: boolean;
 	} = $props();
 
-	let timeLeft = $state({
-		days: 0,
-		hours: 0,
-		minutes: 0,
-		seconds: 0,
-		total: 0
-	});
+	let remaining = $state(0);
+	const units = [
+		{ label: 'Days', divisor: 86400, limit: Infinity },
+		{ label: 'Hours', divisor: 3600, limit: 24 },
+		{ label: 'Minutes', divisor: 60, limit: 60 },
+		{ label: 'Seconds', divisor: 1, limit: 60 }
+	];
 
 	$effect(() => {
 		if (trainingMode) return;
-		const target = startTime ? new Date(startTime).getTime() : NaN;
-		if (!startTime || Number.isNaN(target)) {
-			timeLeft = { days: 0, hours: 0, minutes: 0, seconds: 0, total: 0 };
+		const target = Date.parse(startTime ?? '');
+		if (!Number.isFinite(target)) {
+			remaining = 0;
 			return;
 		}
 
-		const updateCountdown = () => {
+		// The board handles event access independently. Only the visible
+		// countdown needs one-second updates.
+		let timer: ReturnType<typeof setInterval> | undefined;
+		function update() {
 			const diff = target - Date.now();
-			if (diff <= 0) {
-				timeLeft = { days: 0, hours: 0, minutes: 0, seconds: 0, total: 0 };
-				return false;
-			}
-
-			timeLeft = {
-				days: Math.floor(diff / (1000 * 60 * 60 * 24)),
-				hours: Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60)),
-				minutes: Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60)),
-				seconds: Math.floor((diff % (1000 * 60)) / 1000),
-				total: diff
-			};
-			return true;
+			remaining = Math.max(0, Math.floor(diff / 1000));
+			if (diff <= 0) clearInterval(timer);
+			return diff > 0;
+		}
+		function sync() {
+			clearInterval(timer);
+			if (!document.hidden && update()) timer = setInterval(update, 1000);
+		}
+		sync();
+		document.addEventListener('visibilitychange', sync);
+		return () => {
+			clearInterval(timer);
+			document.removeEventListener('visibilitychange', sync);
 		};
-
-		if (!updateCountdown()) return;
-
-		const interval = setInterval(() => {
-			if (!updateCountdown()) clearInterval(interval);
-		}, 1000);
-
-		return () => clearInterval(interval);
 	});
 
 	const formattedStartTime = $derived.by(() => {
@@ -119,12 +114,12 @@
 
 			<!-- Countdown Units -->
 			<div class="grid grid-cols-2 gap-8 md:grid-cols-4">
-				{#each [{ label: 'Days', value: timeLeft.days }, { label: 'Hours', value: timeLeft.hours }, { label: 'Minutes', value: timeLeft.minutes }, { label: 'Seconds', value: timeLeft.seconds }] as unit}
+				{#each units as unit}
 					<div class="group flex flex-col items-center">
 						<span
 							class="font-mono text-5xl font-black tracking-tighter text-foreground tabular-nums md:text-8xl"
 						>
-							{String(unit.value).padStart(2, '0')}
+							{String(Math.floor(remaining / unit.divisor) % unit.limit).padStart(2, '0')}
 						</span>
 						<span
 							class="mt-4 text-[11px] font-black tracking-[0.3em] text-muted-foreground uppercase opacity-50"

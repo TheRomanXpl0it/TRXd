@@ -163,6 +163,34 @@ describe('Challenges Page', () => {
 			);
 		});
 
+		it('coalesces simultaneous expiries and continues until the last instance ends', async () => {
+			vi.useFakeTimers();
+			const refetch = vi.fn();
+			const delays = [2, 4, 2, 0];
+			vi.mocked(createQuery).mockReturnValueOnce({
+				data: delays.map((delay, id) => ({
+					id: id + 1,
+					name: 'Puzzle ' + id,
+					category: 'Web',
+					points: 100,
+					instanceExpiresAt: delay ? Date.now() + delay * 1000 : undefined
+				})),
+				refetch
+			} as any);
+			renderWithProviders(Page);
+			const labels = () =>
+				screen.queryAllByTitle('Time remaining').map((node) => node.textContent?.trim());
+			expect(labels()).toEqual(['2', '4', '2']);
+			await vi.advanceTimersByTimeAsync(2000);
+			expect(labels()).toEqual(['2']);
+			expect(refetch).toHaveBeenCalledTimes(1);
+			await vi.advanceTimersByTimeAsync(2000);
+			expect(labels()).toEqual([]);
+			expect(refetch).toHaveBeenCalledTimes(2);
+			await vi.advanceTimersByTimeAsync(5000);
+			expect(refetch).toHaveBeenCalledTimes(2);
+		});
+
 		it('closes submissions on schedule while keeping the instance timer in training', async () => {
 			vi.useFakeTimers();
 			authState.endTime = new Date(Date.now() + 1000).toISOString();
@@ -309,6 +337,49 @@ describe('Challenges Page', () => {
 		expect(first).toBeVisible();
 	});
 
+	it('mounts a sole match immediately and releases filtered previews', async () => {
+		const user = userEvent.setup();
+		authState.user = { role: 'Player' };
+		uiStore.collapsedCategories = [];
+		vi.mocked(createQuery).mockReturnValueOnce({
+			data: Array.from({ length: 60 }, (_, i) => ({
+				id: i + 1,
+				name: `Puzzle ${i + 1}`,
+				category: i < 30 ? 'Web' : 'Misc',
+				points: 100
+			}))
+		} as any);
+		vi.stubGlobal(
+			'IntersectionObserver',
+			class {
+				observe() {}
+				unobserve() {}
+				disconnect() {}
+			}
+		);
+		try {
+			const { container } = renderWithProviders(Page);
+			const preview = () => container.querySelector('[data-challenge-card="45"] [data-preview]');
+			const distant = preview();
+			expect(distant).toBeVisible();
+			expect(container.querySelector('[data-bookmark]')).toBeNull();
+
+			const search = screen.getByRole('textbox', { name: 'Search challenges' });
+			await user.click(search);
+			await user.paste('Puzzle 60');
+			expect(distant).not.toBeInTheDocument();
+			expect(screen.getByRole('button', { name: 'View details for Puzzle 60' })).toBeVisible();
+			expect(container.querySelectorAll('[data-bookmark]')).toHaveLength(1);
+
+			await user.keyboard('{Escape}');
+			expect(search).toHaveFocus();
+			expect(preview()).toBeVisible();
+			expect(container.querySelector('[data-bookmark]')).toBeNull();
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
 	it.each(['Author', 'Admin', 'Player'])(
 		'searches author tags only for privileged roles: %s',
 		async (role) => {
@@ -408,6 +479,9 @@ describe('Challenges Page', () => {
 		expect(await screen.findByText('Public Chall')).toBeInTheDocument();
 		expect(screen.getByText('Secret Hidden Chall')).toBeInTheDocument();
 
+		await waitFor(() =>
+			expect(screen.getByTestId('toggle-hidden-challenges')).toHaveAttribute('data-state', 'closed')
+		);
 		const toggleButton = screen.getByTestId('toggle-hidden-challenges');
 		expect(toggleButton).toBeInTheDocument();
 		expect(toggleButton).toHaveAttribute('aria-label', 'Hide hidden challenges');

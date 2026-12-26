@@ -1,16 +1,10 @@
 <script lang="ts">
 	import { authState } from '$lib/stores/auth';
+	import { searchableTags } from '$lib/utils/challenge-filter';
 	import { isAuthor } from '$lib/utils/roles';
 	import { uiStore } from '$lib/stores/ui.svelte';
-	import {
-		CircleCheck,
-		Clock,
-		EyeOff,
-		Flag,
-		LockKeyhole,
-		UsersRound,
-		Droplet
-	} from '@lucide/svelte';
+	import { Clock, EyeOff, LockKeyhole } from '@lucide/svelte';
+	import CardIcon from './CardIcon.svelte';
 	import { fmtTimeLeft } from '$lib/utils/time';
 	import type { Challenge } from '$lib/types';
 	import type { SolvePlace } from '$lib/utils/solve-place';
@@ -29,15 +23,9 @@
 
 	const privileged = $derived(isAuthor(authState.user?.role));
 	const hidden = $derived(privileged && challenge.hidden);
-	const tags = $derived([
-		...(challenge.tags ?? []).map((name) => ({ name, author: false })),
-		...(privileged && uiStore.showAuthorTags ? (challenge.author_tags ?? []) : []).map((name) => ({
-			name,
-			author: true
-		}))
-	]);
+	const tags = $derived(searchableTags(challenge, privileged && uiStore.showAuthorTags));
 	const limit = $derived(3 - Number(!!hidden) - Number(countdown > 0));
-	const extra = $derived(tags.slice(limit));
+	const displayed = $derived(tags.length > limit ? tags.slice(0, limit) : tags);
 	const meta = $props.id();
 	const podium = $derived(challenge.solved ? (challenge.first_blood ? 1 : place) : undefined);
 	const titles = { 1: 'First blood', 2: 'Second blood', 3: 'Third blood' };
@@ -62,10 +50,10 @@
 			title="{titles[podium]} earned"
 			class="award relative flex items-center gap-1.5 font-mono text-[11px] leading-4 font-bold tracking-widest uppercase"
 		>
-			<Droplet
+			<CardIcon
+				name="droplet"
 				class="size-3.5 {podium === 1 ? 'text-red-500' : ''}"
 				fill="currentColor"
-				aria-hidden="true"
 			/>
 			{titles[podium]}
 			<span id="{meta}-place" class="sr-only">{titles[podium]} earned</span>
@@ -109,21 +97,19 @@
 						Hidden
 					</span>
 				{/if}
-				{#each tags.slice(0, limit) as tag}
+				{#each displayed as tag, index}
+					{@const author = index >= (challenge.tags?.length ?? 0)}
 					<span
 						class="inline-flex min-w-0 items-center gap-1 rounded bg-foreground/[0.055] px-2 text-muted-foreground dark:bg-white/[0.065] dark:text-zinc-300"
-						title={tag.author ? `Author-only tag: ${tag.name}` : tag.name}
+						title={author ? `Author-only tag: ${tag}` : tag}
 					>
-						{#if tag.author}<LockKeyhole
-								class="size-3 shrink-0"
-								aria-label="Author-only tag"
-							/>{/if}
-						<span class="truncate">{tag.name}</span>
+						{#if author}<LockKeyhole class="size-3 shrink-0" aria-label="Author-only tag" />{/if}
+						<span class="truncate">{tag}</span>
 					</span>
 				{/each}
-				{#if extra.length}
-					<span class="shrink-0 text-muted-foreground" title={extra.map((t) => t.name).join(', ')}
-						>+{extra.length}</span
+				{#if tags.length > limit}
+					<span class="shrink-0 text-muted-foreground" title={tags.slice(limit).join(', ')}
+						>+{tags.length - limit}</span
 					>
 				{/if}
 			</div>
@@ -142,9 +128,9 @@
 						: 'text-foreground'}"
 			>
 				{#if challenge.solved}
-					<CircleCheck class="size-4" aria-hidden="true" />
+					<CardIcon name="circle-check" class="size-4" />
 				{:else}
-					<Flag class="size-3.5 text-muted-foreground" aria-hidden="true" />
+					<CardIcon name="flag" class="size-3.5 text-muted-foreground" />
 				{/if}
 				{challenge.points} pts
 			</span>
@@ -156,11 +142,11 @@
 				>
 					{#if challenge.solves === 0 && !challenge.solved}
 						<span title="First blood available">
-							<Droplet class="size-3.5 text-red-500" fill="none" aria-hidden="true" />
+							<CardIcon name="droplet" class="size-3.5 text-red-500" />
 							<span class="sr-only">First blood available</span>
 						</span>
 					{:else}
-						<UsersRound class="size-3.5" aria-hidden="true" />
+						<CardIcon name="users-round" class="size-3.5" />
 					{/if}
 					{challenge.solves}
 					{challenge.solves === 1 ? 'solve' : 'solves'}

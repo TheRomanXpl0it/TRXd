@@ -11,7 +11,7 @@
 	import { invalidateResults } from '$lib/utils/challenge-cache';
 	import { canViewUserProfile, isAdmin } from '$lib/utils/roles';
 	import { showError, showSuccess } from '$lib/utils/toast';
-	import { Button } from '$lib/components/ui/button';
+	import { rowActions } from '$lib/components/admin/row-actions';
 	import * as Table from '$lib/components/ui/table';
 	import GeneratedAvatar from '$lib/components/ui/avatar/generated-avatar.svelte';
 	import AdminList from './AdminList.svelte';
@@ -153,26 +153,25 @@
 		<td data-slot="table-cell" class={Table.cellClass()}>
 			<div class="flex items-center justify-end gap-1">
 				{#if admin && id !== null}
-					<Button
-						variant="ghost"
-						size="sm"
-						class="rounded-lg text-xs text-muted-foreground @max-sm/admin:has-[>svg]:px-1.5"
+					<button
+						type="button"
+						data-slot="button"
+						class={rowActions.reset}
 						onclick={() => (reset = { id, name: entry.name })}
 					>
 						<KeyRound class="size-3.5" aria-hidden="true" />Reset
-					</Button>
+					</button>
 				{/if}
 				{#if team || canViewUserProfile(authState.user, entry, authState.userMode)}
-					<Button
-						variant="ghost"
-						size="sm"
+					<a
+						data-slot="button"
 						href={team ? `/team/${entry.id}` : `/account/${entry.id}`}
 						target="_blank"
 						rel="noopener noreferrer"
-						class="rounded-lg text-xs text-teal-700 hover:bg-teal-500/10 hover:text-teal-800 @max-sm/admin:has-[>svg]:px-1.5 dark:text-teal-400 dark:hover:text-teal-300"
+						class={rowActions.profile}
 					>
 						<ExternalLink class="size-3.5" aria-hidden="true" />Profile
-					</Button>
+					</a>
 				{:else}
 					<span class="text-xs text-muted-foreground">Private profile</span>
 				{/if}

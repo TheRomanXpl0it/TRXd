@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { tick } from 'svelte';
 import { setMode } from 'mode-watcher';
 import MonacoEditor from '$lib/components/MonacoEditor.svelte';
 import { editor, languages } from '../../mocks/monaco-editor';
@@ -34,6 +35,23 @@ describe('MonacoEditor', () => {
 		await waitFor(() => expect(editor.setTheme).toHaveBeenLastCalledWith('trxd-dark'));
 		expect(editor.create).toHaveBeenCalledOnce();
 		expect(editor.create.mock.results[0].value.setValue).not.toHaveBeenCalled();
+	});
+
+	it('reads each local edit once and still accepts a previous draft after a reset', async () => {
+		const onChange = vi.fn();
+		const { rerender } = render(MonacoEditor, { value: 'first', onChange });
+		await waitFor(() => expect(editor.create).toHaveBeenCalledOnce());
+		const instance = editor.create.mock.results[0].value;
+		const read = vi.spyOn(instance, 'getValue');
+		instance.setValue('typed');
+		await tick();
+		expect(read).toHaveBeenCalledOnce();
+		expect(onChange).toHaveBeenCalledExactlyOnceWith('typed');
+		await rerender({ value: 'reset' });
+		expect(instance.getValue()).toBe('reset');
+		await rerender({ value: 'typed' });
+		expect(instance.getValue()).toBe('typed');
+		expect(onChange).toHaveBeenCalledOnce();
 	});
 
 	it('applies external changes without echoing them and disposes the editor on unmount', async () => {

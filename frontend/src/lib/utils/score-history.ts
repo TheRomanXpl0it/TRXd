@@ -18,14 +18,19 @@ export interface Series {
 export const hour = 3_600_000;
 const scores = new Intl.NumberFormat('en-GB');
 export const formatScore = scores.format;
+const highPrecision = /\.\d{4,}/;
 
 export function milliseconds(value?: Timestamp | null) {
 	if (value == null) return NaN;
 	if (typeof value === 'number') return Math.abs(value) < 1e11 ? value * 1000 : value;
 	if (value instanceof Date) return value.getTime();
 	if (typeof value !== 'string') return NaN;
-	// Go can emit nanosecond precision. Browsers only need milliseconds.
-	return Date.parse(value.replace(/\.(\d{3})\d+/, '.$1'));
+	// Most timestamps are ready to parse. Truncate only longer Go fractions,
+	// keeping the timezone suffix and leaving date validation to the browser.
+	const fraction = highPrecision.exec(value);
+	if (!fraction) return Date.parse(value);
+	const { index } = fraction;
+	return Date.parse(value.slice(0, index + 4) + value.slice(index + fraction[0].length));
 }
 
 const palette = [
@@ -41,39 +46,69 @@ const palette = [
 	'light-dark(#57790c, #a3da4c)'
 ];
 
-function collectSeries(data: ScoreHistory[], eventStart: number, end: number) {
-	let first = Infinity;
+function collectPoints(entry: ScoreHistory, eventStart: number, end: number) {
 	let next = Infinity;
-	const series: Series[] = [];
-
-	for (const entry of Array.isArray(data) ? data : []) {
-		const points: ScorePoint[] = [];
-		function add(timestamp: Timestamp, value: number, firstBlood = false) {
-			const time = milliseconds(timestamp);
-			const score = Number(value);
-			if (!Number.isFinite(time) || time < eventStart || !Number.isFinite(score)) return;
-			if (time > end) {
-				next = Math.min(next, time);
-				return;
-			}
-			points.push({ time, score, firstBlood, firstBloods: 0 });
+	const points: ScorePoint[] = [];
+	let chronological = true;
+	let bloods = 0;
+	function add(timestamp: Timestamp, value: number, firstBlood = false) {
+		const time = milliseconds(timestamp);
+		const score = Number(value);
+		if (!Number.isFinite(time) || time < eventStart || !Number.isFinite(score)) return;
+		if (time > end) {
+			next = Math.min(next, time);
+			return;
 		}
+		if (points.length && time < points[points.length - 1].time) chronological = false;
+		if (firstBlood) bloods++;
+		points.push({ time, score, firstBlood, firstBloods: bloods });
+	}
 
-		if (Array.isArray(entry?.submissions)) {
-			for (const solve of entry.submissions)
-				add(solve?.timestamp, solve?.score, solve?.first_blood);
-		} else if (Array.isArray(entry?.solves)) {
-			for (const solve of entry.solves) add(solve?.[2], solve?.[1]);
-		}
+	if (Array.isArray(entry?.submissions)) {
+		for (const solve of entry.submissions) add(solve?.timestamp, solve?.score, solve?.first_blood);
+	} else if (Array.isArray(entry?.solves)) {
+		for (const solve of entry.solves) add(solve?.[2], solve?.[1]);
+	}
 
+	// In-order rows already have the correct cumulative counts. Only repair
+	// out-of-order rows, retaining server order for simultaneous solves.
+	if (!chronological) {
 		points.sort((a, b) => a.time - b.time);
-		const last = points.at(-1);
-		if (!last || last.score <= 0) continue;
-		let bloods = 0;
+		bloods = 0;
 		for (const point of points) {
 			if (point.firstBlood) bloods++;
 			point.firstBloods = bloods;
 		}
+	}
+	return { points, eventStart, end, next };
+}
+
+// Keep this cache local to the scoreboard. Query results share unchanged rows
+// between refreshes and release the old rows as soon as the query replaces them.
+export function historyCache() {
+	return new WeakMap<ScoreHistory, ReturnType<typeof collectPoints>>();
+}
+
+function collectSeries(
+	data: ScoreHistory[],
+	eventStart: number,
+	end: number,
+	cache: ReturnType<typeof historyCache>
+) {
+	let first = Infinity;
+	let next = Infinity;
+	const series: Series[] = [];
+	for (const entry of Array.isArray(data) ? data : []) {
+		if (!entry || typeof entry !== 'object') continue;
+		let row = cache.get(entry);
+		if (!row || !Object.is(row.eventStart, eventStart) || end < row.end || end >= row.next) {
+			row = collectPoints(entry, eventStart, end);
+			cache.set(entry, row);
+		}
+		next = Math.min(next, row.next);
+		const { points } = row;
+		const last = points.at(-1);
+		if (!last || last.score <= 0) continue;
 		const name = entry.team_name || entry.name;
 		const id = String(entry.team_id ?? entry.id ?? name);
 		first = Math.min(first, points[0].time);
@@ -99,7 +134,8 @@ export interface History {
 export function historyReader(
 	data: ScoreHistory[],
 	startTime?: Timestamp | null,
-	endTime?: Timestamp | null
+	endTime?: Timestamp | null,
+	cache = historyCache()
 ) {
 	const eventStart = milliseconds(startTime);
 	const eventEnd = milliseconds(endTime);
@@ -109,7 +145,7 @@ export function historyReader(
 		const end = Number.isFinite(eventEnd) ? Math.min(eventEnd, now) : now;
 		if (previous?.end === end) return previous;
 		if (!source || !previous || end < previous.end || end >= source.next) {
-			source = collectSeries(data, eventStart, end);
+			source = collectSeries(data, eventStart, end, cache);
 		}
 		const start = Math.min(Number.isFinite(eventStart) ? eventStart : source.first, end - 1000);
 		previous = { series: source.series, start, end };
@@ -211,11 +247,12 @@ export function stepPath(
 	// Start at the first solve instead of painting a stack of coloured zero baselines.
 	if (!initial.solves && (!points.length || points[0].time > end)) return '';
 	const from = initial.solves ? start : points[0].time;
-	let d = `M${x(from)} ${y(initial.score).toFixed(2)}`;
+	const segments = [`M${x(from)} ${y(initial.score).toFixed(2)}`];
 	for (let i = initial.solves; i < points.length; i++) {
 		const point = points[i];
 		if (point.time > end) break;
-		d += `H${x(point.time).toFixed(2)}V${y(point.score).toFixed(2)}`;
+		segments.push('H', x(point.time).toFixed(2), 'V', y(point.score).toFixed(2));
 	}
-	return d + `H${x(end)}`;
+	segments.push('H', String(x(end)));
+	return segments.join('');
 }

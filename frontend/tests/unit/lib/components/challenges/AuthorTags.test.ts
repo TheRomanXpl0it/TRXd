@@ -51,6 +51,33 @@ describe('Author-only tags', () => {
 		}
 	);
 
+	it.each(['Author', 'Player'])(
+		'keeps private tags and their overflow title scoped to the role for %s',
+		(role) => {
+			authState.user = { role } as any;
+			renderWithProviders(ChallengeCard, {
+				challenge: {
+					id: 42,
+					name: 'Web Challenge',
+					tags: ['web'],
+					author_tags: ['web', 'review', 'pending', 'private']
+				},
+				onclick: vi.fn()
+			});
+
+			expect(screen.getByTitle('web')).toBeVisible();
+			if (role === 'Author') {
+				expect(screen.getByTitle('Author-only tag: web')).toBeVisible();
+				expect(screen.getByTitle('Author-only tag: review')).toBeVisible();
+				expect(screen.getByTitle('pending, private')).toHaveTextContent('+2');
+			} else {
+				expect(screen.queryByTitle(/Author-only tag/)).not.toBeInTheDocument();
+				expect(screen.queryByTitle('pending, private')).not.toBeInTheDocument();
+				expect(screen.queryByText('+2')).not.toBeInTheDocument();
+			}
+		}
+	);
+
 	it('displays author tags in the challenge detail dialog', async () => {
 		authState.user = { role: 'Author' } as any;
 		const { unmount } = renderWithProviders(ChallengeModal, {

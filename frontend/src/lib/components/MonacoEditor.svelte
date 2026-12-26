@@ -24,6 +24,9 @@
 	let api: typeof Monaco;
 	let loadingFailed = $state(false);
 	let updating = false;
+	// Reuse the text Monaco just sent instead of reading the complete model
+	// again when the bound value is echoed back into the editor.
+	let typed: string | undefined;
 	const theme = $derived(mode.current === 'dark' ? 'trxd-dark' : 'trxd-light');
 
 	function notifyChange(next: string) {
@@ -71,7 +74,9 @@
 
 				editor = instance;
 				subscription = instance.onDidChangeModelContent(() => {
-					if (!updating) notifyChange(instance.getValue());
+					if (updating) return;
+					typed = instance.getValue();
+					notifyChange(typed);
 				});
 			} catch {
 				if (!disposed) loadingFailed = true;
@@ -96,7 +101,9 @@
 	});
 
 	$effect(() => {
-		if (!editor || editor.getValue() === value) return;
+		if (!editor || value === typed) return;
+		typed = undefined;
+		if (editor.getValue() === value) return;
 		updating = true;
 		try {
 			editor.setValue(value);

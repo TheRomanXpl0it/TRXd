@@ -31,3 +31,27 @@ if (location.pathname === '/scoreboard' && navigator.onLine) {
 	preload('/graph');
 	if (page > 2) preload('?offset=0&limit=1');
 }
+
+// Studio assigns its configuration at the end of this script.
+queueMicrotask(() => {
+	const hints = document.querySelector('meta[name="trxd-hints-v1"]');
+	if (!hints) return;
+	hints.remove();
+	let files;
+	try {
+		files = JSON.parse(hints.content);
+	} catch {
+		return;
+	}
+	const home = window.__TRXD_CONFIG__?.features?.noLandingPage ?? files.noLandingPage;
+	const route = location.pathname === '/' && home ? '/home' : location.pathname;
+	for (const file of files[route] ?? []) {
+		const link = document.createElement('link');
+		const css = file.endsWith('.css');
+		link.rel = css ? 'preload' : 'modulepreload';
+		link.as = css ? 'style' : 'script';
+		link.crossOrigin = '';
+		link.href = '/' + file;
+		document.head.append(link);
+	}
+});

@@ -1,18 +1,9 @@
 <script lang="ts">
 	import * as Dialog from '$lib/components/ui/dialog/index.js';
 	import { Button } from '$lib/components/ui/button';
-	import {
-		Download,
-		Droplet,
-		Pen,
-		Trash2,
-		UserRound,
-		Flag,
-		UsersRound,
-		Link2,
-		X
-	} from '@lucide/svelte';
+	import { Download, Droplet, Pen, Trash2, UserRound, Flag, Link2, X } from '@lucide/svelte';
 	import ChallengeBookmark from './ChallengeBookmark.svelte';
+	import CardIcon from './CardIcon.svelte';
 	import CategoryIcon from './CategoryIcon.svelte';
 	import { toast } from 'svelte-sonner';
 	import InstanceControls from './InstanceControls.svelte';
@@ -175,7 +166,7 @@
 							class="inline-flex items-center gap-1.5 underline-offset-4 hover:text-foreground hover:underline focus-visible:underline"
 							aria-label="View {challenge.solves} solve{challenge.solves === 1 ? '' : 's'}"
 						>
-							<UsersRound class="size-4" aria-hidden="true" />
+							<CardIcon name="users-round" class="size-4" />
 							{challenge.solves}
 							{challenge.solves === 1 ? 'solve' : 'solves'}
 						</button>

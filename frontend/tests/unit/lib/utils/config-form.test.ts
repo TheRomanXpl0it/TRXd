@@ -52,6 +52,22 @@ describe('configuration values', () => {
 		expect(validationMessage(type, '')).toBe('');
 	});
 
+	it('compares edited numeric values by their payload and keeps invalid edits pending', () => {
+		const [
+			{
+				fields: [field]
+			}
+		] = groupConfigs([{ key: 'amount', type: 'float', value: '1.50' }]);
+		expect(hasChanged(field)).toBe(false);
+		field.value = '1.5';
+		expect(hasChanged(field)).toBe(false);
+		field.value = '1.51';
+		expect(hasChanged(field)).toBe(true);
+		field.value = field.saved;
+		field.problem = 'Incomplete number';
+		expect(hasChanged(field)).toBe(true);
+	});
+
 	it('distinguishes unfinished number input from deliberately clearing a field', () => {
 		expect(validationMessage('float', '', true)).toBeTruthy();
 		expect(validationMessage('float', '')).toBe('');

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { challengeSolvesQuery } from '$lib/utils/challenge-solves';
 
 const api = vi.hoisted(() => vi.fn());
 
@@ -133,6 +134,21 @@ describe('frontend challenge requests', () => {
 		} finally {
 			clock.mockRestore();
 		}
+	});
+
+	it('keeps already ordered solves and uses a stable order for corrections', async () => {
+		const rows = [
+			'invalid',
+			'2026-12-01T10:00:00.0019Z',
+			'2026-12-01T10:00:00.0011Z',
+			'2026-12-01T12:00:00Z'
+		].map((timestamp, id) => ({ id, timestamp, name: String(id) }));
+		api.mockResolvedValueOnce(rows);
+		const query = challengeSolvesQuery(42, rows.length);
+		expect((await query.queryFn()).rows).toBe(rows);
+		const unordered = Object.freeze([rows[3], rows[1], rows[0], rows[2]]);
+		api.mockResolvedValueOnce(unordered);
+		expect(await query.queryFn()).toEqual({ count: rows.length, rows });
 	});
 
 	it('loads solves through the player-accessible solves endpoint', async () => {

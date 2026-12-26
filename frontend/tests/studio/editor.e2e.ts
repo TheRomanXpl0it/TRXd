@@ -75,6 +75,37 @@ test('the offline editor previews five player pages without HTTP traffic', async
 	expect(issues).toEqual([]);
 });
 
+test('live text edits leave preview colors alone and theme controls update immediately', async ({
+	page
+}) => {
+	await openStudio(page);
+	const frame = preview(page);
+	const root = frame.locator('html');
+	await expect(frame.locator('header h1')).toBeVisible();
+	const writes = await root.evaluateHandle((element) => {
+		const names: string[] = [];
+		const set = element.style.setProperty.bind(element.style);
+		element.style.setProperty = (name, value, priority) => {
+			if (name.startsWith('--brand-')) names.push(name);
+			set(name, value, priority);
+		};
+		return names;
+	});
+	await page.getByLabel('Event name').fill('Orbit Workshop');
+	await expect(frame.locator('header h1')).toContainText('Orbit Workshop');
+	expect(await writes.jsonValue()).toEqual([]);
+	await button(page, 'Theme').click();
+	await button(page, 'Arctic preset').click();
+	await expect(root).toHaveCSS('--brand-primary', '#2584ed');
+	expect(await writes.jsonValue()).toContain('--brand-primary');
+	await page.getByLabel('Corner radius').fill('19');
+	await expect(root).toHaveCSS('--brand-radius', '19px');
+	await page.getByRole('button', { name: /Mono/ }).click();
+	await expect(root).toHaveCSS('--brand-font', /monospace/);
+	await button(page, 'Light mode').click();
+	await expect(root).toHaveCSS('color-scheme', 'light');
+});
+
 test('previews optional sections, reorders prizes and undoes individual button actions', async ({
 	page
 }) => {

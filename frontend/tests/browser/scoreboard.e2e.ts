@@ -209,6 +209,35 @@ test('solo rankings show the right account, country, badge and official gap even
 	await expect.poll(() => calls.rankings).toBe(3);
 });
 
+test('a standings refresh updates country flags and the gap for the same team', async ({
+	page
+}) => {
+	const ranked = structuredClone(teams);
+	await setup(page, { ranked });
+	await page.goto('/scoreboard');
+	const row = page.getByRole('row').filter({ hasText: teams[1].name });
+	const flags = row.locator('img');
+	await expect(row.locator('img[alt="DE flag"]')).toHaveCount(2);
+	const original = await flags.first().getAttribute('src');
+	const refresh = page.getByRole('button', { name: 'Refresh scores' });
+	ranked[1].country = 'ITA';
+	ranked[1].score = ranked[0].score;
+	await refresh.click();
+	await expect(row.locator('img[alt="IT flag"]')).toHaveCount(2);
+	await expect(flags.first()).not.toHaveAttribute('src', original!);
+	await expect(flags.last()).toHaveAttribute('src', (await flags.first().getAttribute('src'))!);
+	await expect(row.getByText('Tied', { exact: true })).toBeVisible();
+	await page.setViewportSize({ width: 390, height: 844 });
+	await expect(flags.first()).toBeVisible();
+	await expect(flags.last()).toBeHidden();
+	await expect(row.getByText(/Tied/).last()).toBeVisible();
+	ranked[1].country = '';
+	ranked[1].score = 750;
+	await refresh.click();
+	await expect(flags).toHaveCount(0);
+	await expect(row.getByText(/−450/).last()).toBeVisible();
+});
+
 test('manual refresh keeps both panels visible and updates them together', async ({ page }) => {
 	const calls = await setup(page);
 	await page.goto('/scoreboard');
@@ -258,6 +287,37 @@ test('a refresh skips unchanged score timestamps and still applies new results',
 	graph[0].submissions.at(-1)!.score = 1300;
 	await refresh.click();
 	await expect(legend).toHaveAccessibleDescription(/^1,300 points/);
+	await expect(refresh).toBeEnabled();
+	expect(await page.evaluate(() => performance.getEntriesByName('score-parsed').length)).toBe(1);
+	graph[1].submissions.at(-1)!.score = 950;
+	await refresh.click();
+	await expect(page.getByRole('button', { name: teams[1].name })).toHaveAccessibleDescription(
+		/^950 points/
+	);
+	expect(await page.evaluate(() => performance.getEntriesByName('score-parsed').length)).toBe(1);
+});
+
+test('a new peak rescales unchanged score lines and their markers together', async ({ page }) => {
+	const graph = structuredClone(history);
+	await setup(page, { graph });
+	await page.goto('/scoreboard');
+	const line = page.locator('path[data-series="13"]');
+	const marker = page
+		.getByRole('region', { name: 'Score progression' })
+		.locator('circle[cy]')
+		.nth(1);
+	await expect(line).toHaveAttribute('d', /^M.+V[\d.]+H[\d.]+$/);
+	const initial = await line.getAttribute('d');
+	const refresh = page.getByRole('button', { name: 'Refresh scores' });
+	graph[0].submissions.at(-1)!.score = 130_000;
+	await refresh.click();
+	await expect(refresh).toBeEnabled();
+	await expect(line).not.toHaveAttribute('d', initial!);
+	const tail = (await line.getAttribute('d'))!.split('V').at(-1)!.split('H')[0];
+	await expect.poll(async () => Number(await marker.getAttribute('cy')).toFixed(2)).toBe(tail);
+	graph[0].submissions.at(-1)!.score = history[0].submissions.at(-1)!.score;
+	await refresh.click();
+	await expect(line).toHaveAttribute('d', initial!);
 });
 
 test('the live window starts polling and stops after the final refresh', async ({ page }) => {
@@ -373,6 +433,38 @@ test('all ten leaders are visible at once on narrow phones, tablets and desktops
 		await expect(entries.first()).toBeInViewport({ ratio: 1 });
 		await expect(entries.last()).toBeInViewport({ ratio: 1 });
 	}
+});
+
+test('score lines use the measured plot on first display and resize', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await setup(page);
+	await page.goto('/scoreboard');
+	const plot = page.getByRole('img', { name: 'Score history' });
+	const first = plot.locator('path[data-series]').first();
+	await expect(first).toHaveAttribute('d', /^M.+H[\d.]+$/);
+	const initial = await first.getAttribute('d');
+	const lineEndsAtEdge = () =>
+		plot.evaluate((el) => {
+			const end = Math.round(el.getBoundingClientRect().width) - 10;
+			const lines = Array.from(el.querySelectorAll('path[data-series]'));
+			return (
+				lines.length > 0 &&
+				lines.every((line) => Number(line.getAttribute('d')?.split('H').at(-1)) === end)
+			);
+		});
+	await expect.poll(lineEndsAtEdge).toBe(true);
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await expect(first).not.toHaveAttribute('d', initial!);
+	await expect.poll(lineEndsAtEdge).toBe(true);
+	await page.setViewportSize({ width: 390, height: 844 });
+	await expect(first).toHaveAttribute('d', initial!);
+
+	const container = page.locator('section[aria-label="Score progression"]');
+	await container.evaluate((el) => (el.style.display = 'none'));
+	await expect(page.locator('path[data-series][d]')).toHaveCount(0);
+	await container.evaluate((el) => el.style.removeProperty('display'));
+	await expect(first).toHaveAttribute('d', initial!);
+	await expect.poll(lineEndsAtEdge).toBe(true);
 });
 
 test('hiding the legend gives the plot its space without moving the standings', async ({

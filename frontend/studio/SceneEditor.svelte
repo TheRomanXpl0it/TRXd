@@ -33,6 +33,18 @@
 		showSample = false;
 	}
 
+	function hasEventHandler(xml: XMLDocument) {
+		// Inspect attribute names in place, even on scenes with thousands of elements.
+		const eventName = /^on/i;
+		for (const element of xml.querySelectorAll('*')) {
+			const attributes = element.attributes;
+			for (let i = 0; i < attributes.length; i++) {
+				if (eventName.test(attributes[i].localName)) return true;
+			}
+		}
+		return false;
+	}
+
 	async function apply() {
 		const current = ++revision;
 		const raw = source.trim();
@@ -60,12 +72,7 @@
 			return;
 		}
 		if (!root.namespaceURI) root.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-		if (
-			xml.querySelector('script, foreignObject') ||
-			Array.from(xml.querySelectorAll('*')).some((el) =>
-				Array.from(el.attributes).some((a) => /^on/i.test(a.localName))
-			)
-		) {
+		if (xml.querySelector('script, foreignObject') || hasEventHandler(xml)) {
 			message = 'Use a standalone illustration without scripts, HTML or event handlers.';
 			return;
 		}

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Bookmark } from '@lucide/svelte';
+	import CardIcon from './CardIcon.svelte';
 	let {
 		name,
 		saved,
@@ -22,5 +22,5 @@
 	{onclick}
 	class="grid size-9 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-pressed:text-amber-600 dark:aria-pressed:text-amber-400 {className}"
 >
-	<Bookmark class="size-4 {saved ? 'fill-current' : ''}" />
+	<CardIcon name="bookmark" class="size-4 {saved ? 'fill-current' : ''}" />
 </button>

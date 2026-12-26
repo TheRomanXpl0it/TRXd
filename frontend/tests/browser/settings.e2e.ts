@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 const player = {
@@ -111,6 +112,84 @@ test('settings reserve fields and keep password and invite actions in place duri
 			await fits(page);
 		}
 	}
+});
+
+for (const section of ['profile', 'team']) {
+	test(`the ${section} nationality label opens the picker without loading form primitives up front`, async ({
+		page
+	}) => {
+		const manifest: Record<string, { name?: string; file: string }> = JSON.parse(
+			readFileSync('.svelte-kit/output/client/.vite/manifest.json', 'utf8')
+		);
+		const assets = new Set(
+			Object.values(manifest)
+				.filter(
+					({ name }) => name && ['fields', 'bits-core', 'entry-forms', 'profile'].includes(name)
+				)
+				.map(({ file }) => '/' + file)
+		);
+		const requests: string[] = [];
+		page.on('request', (request) => {
+			const file = new URL(request.url()).pathname;
+			if (assets.has(file)) requests.push(file);
+		});
+		await page.goto('/settings/' + section);
+		const picker = page.getByRole('combobox', { name: 'Nationality' });
+		await expect(picker).toBeVisible();
+		expect(requests).toEqual([]);
+		await page.locator('label[for="settings-country"]').click();
+		await expect(page.getByRole('textbox', { name: 'Search countries' })).toBeFocused();
+		await page.keyboard.press('Escape');
+		await expect(picker).toBeFocused();
+	});
+}
+
+test('the account menu opens the profile form directly and Back returns home', async ({ page }) => {
+	await page.goto('/home');
+	await page.getByRole('button', { name: player.name, exact: true }).press('ArrowDown');
+	await expect(page.getByRole('menuitem', { name: 'View profile' })).toBeFocused();
+	await page.keyboard.press('ArrowDown');
+	await page.keyboard.press('ArrowDown');
+	await expect(page.getByRole('menuitem', { name: 'Settings' })).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(page).toHaveURL(/\/settings\/profile$/);
+	await expect(page.getByLabel('Display name')).toHaveValue(player.name);
+	await page.goBack();
+	await expect(page).toHaveURL(/\/home$/);
+});
+
+test('an initial profile error stays visible until the user retries', async ({ page }) => {
+	let reads = 0;
+	await page.route('**/api/users/5', (route) => {
+		reads++;
+		return reads === 1
+			? route.fulfill({ status: 403, json: { message: 'Profile temporarily unavailable' } })
+			: route.fulfill({ json: player });
+	});
+	await page.goto('/settings/profile');
+	const form = page.getByRole('form', { name: 'Profile details' });
+	await expect(form.getByRole('alert')).toContainText('Profile temporarily unavailable');
+	expect(reads).toBe(1);
+	await form.getByRole('button', { name: 'Try again' }).click();
+	await expect(form.getByLabel('Display name')).toHaveValue(player.name);
+	expect(reads).toBe(2);
+});
+
+test('team reads are skipped for solo players and players without a team', async ({ page }) => {
+	const reads: string[] = [];
+	page.on('request', (request) => {
+		const url = new URL(request.url());
+		if (url.pathname.startsWith('/api/')) reads.push(url.pathname);
+	});
+	for (const [info, text] of [
+		[{ ...player, user_mode: true }, 'Page not found'],
+		[{ ...player, team_id: null }, 'Find your team']
+	] as const) {
+		await page.route('**/api/info', (route) => route.fulfill({ json: info }), { times: 1 });
+		await page.goto('/settings/team');
+		await expect(page.getByRole('heading', { name: text })).toBeVisible();
+	}
+	expect(reads).toEqual(['/api/info', '/api/info']);
 });
 
 test('account settings preview and discard edits, then save the selected country and name together', async ({
@@ -295,6 +374,15 @@ test('appearance changes stay pending until applied and System follows device ch
 	);
 	const theme = (name: string) => main.getByRole('button', { name, exact: true });
 	const system = theme('System');
+	for (const [label, copies] of [
+		['Light', 1],
+		['Dark', 1],
+		['System', 2]
+	] as const) {
+		const preview = theme(label).locator('svg[viewBox="0 0 272 152"]');
+		await expect(preview).toBeVisible();
+		await expect(preview.locator('circle[r="4.5"]')).toHaveCount(3 * copies);
+	}
 	const light = theme('Light');
 	const apply = theme('Apply changes');
 	const root = page.locator('html');
@@ -324,6 +412,137 @@ test('appearance changes stay pending until applied and System follows device ch
 	await expect(system).toHaveAttribute('aria-pressed', 'true');
 	await expect(main.getByText(/device is using light mode/)).toBeVisible();
 	await fits(page);
+});
+
+function countryChunks() {
+	const manifest = JSON.parse(
+		readFileSync('.svelte-kit/output/client/.vite/manifest.json', 'utf8')
+	) as Record<string, { file: string; name?: string }>;
+	const entries = Object.values(manifest);
+	const file = (name: string) => '/' + entries.find((item) => item.name === name)!.file;
+	return { controls: file('controls'), overlays: file('overlays') };
+}
+
+for (const scope of ['profile', 'team']) {
+	test(
+		scope + ' settings defer country controls and allow cancellation during loading',
+		async ({ page }) => {
+			const { controls, overlays } = countryChunks();
+			const requests: string[] = [];
+			page.on('request', (request) => requests.push(new URL(request.url()).pathname));
+			await page.goto('/settings/' + scope);
+			const trigger = page.getByRole('combobox', { name: 'Nationality' });
+			const search = page.getByRole('textbox', { name: 'Search countries' });
+			await expect(trigger).toContainText('Italy');
+			expect(requests).not.toContain(controls);
+			expect(requests).not.toContain(overlays);
+			expect(requests.filter((url) => url.startsWith('/api/'))).toEqual([
+				'/api/info',
+				scope === 'team' ? '/api/teams/17' : '/api/users/5'
+			]);
+
+			let release!: () => void;
+			const pending = new Promise<void>((resolve) => (release = resolve));
+			await page.route('**' + overlays, async (route) => {
+				await pending;
+				await route.continue();
+			});
+			try {
+				await trigger.focus();
+				await expect.poll(() => requests.includes(overlays)).toBe(true);
+				await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+				await trigger.press('Space');
+				await expect(trigger).toHaveAttribute('aria-busy', 'true');
+				await trigger.press('Escape');
+				await expect(trigger).not.toHaveAttribute('aria-busy', 'true');
+				await expect(trigger).toBeFocused();
+				await trigger.click();
+				await expect(trigger).toHaveAttribute('aria-busy', 'true');
+				await page.locator('#settings-name').focus();
+				await expect(trigger).not.toHaveAttribute('aria-busy', 'true');
+				await trigger.click();
+				await expect(trigger).toHaveAttribute('aria-busy', 'true');
+				await expect(search).toHaveCount(0);
+			} finally {
+				release();
+			}
+			await expect(search).toBeFocused();
+			await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+			await search.press('Escape');
+			await expect(trigger).toBeFocused();
+			await expect(trigger).toContainText('Italy');
+			await trigger.click();
+			await expect(search).toBeFocused();
+			const popup = page.getByRole('listbox', { name: 'Countries' });
+			const id = await popup.getAttribute('id');
+			expect(id).toBeTruthy();
+			await expect(trigger).toHaveAttribute('aria-controls', id!);
+			await trigger.click();
+			await expect(search).toHaveCount(0);
+			await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+			expect(requests.filter((url) => url === overlays)).toHaveLength(1);
+		}
+	);
+}
+
+test('a failed country popup download leaves the settings draft editable', async ({ page }) => {
+	await page.goto('/settings/profile');
+	const name = page.getByLabel('Display name');
+	await name.fill('Aurora');
+	await page.route('**' + countryChunks().overlays, (route) => route.abort());
+	const trigger = page.getByRole('combobox', { name: 'Nationality' });
+	await trigger.click();
+	await expect(page.getByText(/Could not load countries/)).toBeVisible();
+	await expect(trigger).not.toHaveAttribute('aria-busy', 'true');
+	await expect(trigger).toContainText('Italy');
+	await expect(name).toHaveValue('Aurora');
+	await expect(page.getByRole('button', { name: 'Save changes' })).toBeEnabled();
+});
+
+test('offscreen countries retain their labels and exact scroll positions', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('/settings/profile');
+	await page.getByRole('combobox', { name: 'Nationality' }).click();
+	const search = page.getByRole('textbox', { name: 'Search countries' });
+	await expect(search).toBeFocused();
+	const list = page.getByRole('listbox', { name: 'Countries' });
+	const geometry = await list.evaluate(async (element) => {
+		await document.fonts.ready;
+		const rows = Array.from(element.children) as HTMLElement[];
+		const measure = () => [
+			element.scrollHeight,
+			...rows.flatMap((row) => [row.offsetTop, row.offsetHeight])
+		];
+		const initial = measure();
+		// Compare with all content laid out using only the original line height and padding.
+		for (const row of rows) {
+			row.style.contentVisibility = 'visible';
+			row.style.minHeight = '0';
+		}
+		const full = measure();
+		for (const row of rows) {
+			row.style.removeProperty('content-visibility');
+			row.style.removeProperty('min-height');
+		}
+		return { initial, full };
+	});
+	expect(geometry.initial).toEqual(geometry.full);
+	const options = list.getByRole('option');
+	expect(await options.count()).toBeGreaterThan(200);
+	await expect(list.getByRole('option', { name: /Japan/ })).toHaveCount(1);
+	await expect(list.getByRole('option', { selected: true })).toContainText('Italy');
+	for (const [key, option] of [
+		['ArrowUp', options.last()],
+		['ArrowDown', options.first()]
+	] as const) {
+		await search.press(key);
+		await expect(option).toBeInViewport({ ratio: 1 });
+		await expect(search).toHaveAttribute(
+			'aria-activedescendant',
+			(await option.getAttribute('id'))!
+		);
+		await expect(search).toBeFocused();
+	}
 });
 
 test('settings nationality search supports the keyboard and stays inside a short screen', async ({
