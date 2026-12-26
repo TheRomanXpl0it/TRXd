@@ -12,7 +12,7 @@
 	import { siteContent } from '$lib/site-content';
 	import { authState } from '$lib/stores/auth';
 	import { pageFromUrl } from '$lib/utils/pagination';
-	import { buildHistory, formatScore, milliseconds } from '$lib/utils/score-history';
+	import { formatScore, historyReader, milliseconds } from '$lib/utils/score-history';
 
 	const perPage = 20;
 	const currentPage = $derived(pageFromUrl($page.url));
@@ -68,14 +68,10 @@
 	const leader = $derived(
 		displayedPage > 2 ? leaders.data?.data[0]?.score : (rankings.data?.leader ?? rows[0]?.score)
 	);
-	const history = $derived(
-		buildHistory(
-			graph.data ?? [],
-			info?.startTime,
-			info?.endTime,
-			graph.dataUpdatedAt || Date.now()
-		)
-	);
+	// TanStack keeps the same data reference for structurally identical responses.
+	const graphData = $derived(graph.data);
+	const readHistory = $derived(historyReader(graphData ?? [], info?.startTime, info?.endTime));
+	const history = $derived(readHistory(graph.dataUpdatedAt || Date.now()));
 	const refreshing = $derived(rankings.isFetching || graph.isFetching || leaders.isFetching);
 	const hasLegend = $derived(graph.isPending || history.series.length > 0);
 	const showLegend = $derived(hasLegend && !legendHidden);
@@ -110,7 +106,7 @@
 	<title>Scoreboard - {$siteContent.brand.browserTitle}</title>
 </svelte:head>
 
-<div class="relative space-y-4 sm:space-y-6 sm:py-3">
+<div class="relative space-y-4 sm:space-y-5">
 	<header class="flex items-center justify-between gap-2">
 		<div class="flex min-w-0 items-center gap-2 sm:gap-4">
 			<h1
@@ -168,9 +164,9 @@
 				onclick={() => (legendHidden = !legendHidden)}
 			>
 				{#if showLegend}
-					<PanelRightClose class="max-lg:rotate-90" />
+					<PanelRightClose class="rotate-90" />
 				{:else}
-					<PanelRightOpen class="max-lg:rotate-90" />
+					<PanelRightOpen class="rotate-90" />
 				{/if}
 			</Button>
 		</div>
@@ -186,6 +182,8 @@
 	<div use:observeHistory>
 		<ScoreHistory
 			{history}
+			unscheduled={!Number.isFinite(start) && !Number.isFinite(end)}
+			visible={historyVisible}
 			{showLegend}
 			{entity}
 			loading={graph.isPending}

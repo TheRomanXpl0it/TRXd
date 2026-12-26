@@ -1,21 +1,35 @@
 <script lang="ts">
+	import { setContext } from 'svelte';
+	import { avatarEffects } from '$lib/components/ui/avatar/generated-avatar.svelte';
 	import Navbar from '$lib/components/Navbar.svelte';
-	import PixelBackground from '$lib/components/ui/PixelBackground.svelte';
+	import type PixelBackground from '$lib/components/ui/PixelBackground.svelte';
 	import { page } from '$app/state';
 	import {
 		pixelBackgroundOverride,
 		type PixelBackgroundConfig
 	} from '$lib/stores/pixel-background';
 
+	// All avatars in the document share a circular mask and the same two shadows.
+	const effects = $props.id();
+	setContext(avatarEffects, effects);
+
 	interface Props {
 		user: any;
 		userMode: boolean;
 		accountPending?: boolean;
+		background?: typeof PixelBackground;
 		isLandingPage?: boolean;
 		children?: import('svelte').Snippet;
 	}
 
-	let { user, userMode, accountPending = false, isLandingPage = false, children }: Props = $props();
+	let {
+		user,
+		userMode,
+		background: Background,
+		accountPending = false,
+		isLandingPage = false,
+		children
+	}: Props = $props();
 
 	const defaultBackgroundConfig: PixelBackgroundConfig = {
 		theme: 'default',
@@ -35,11 +49,6 @@
 	};
 
 	const isHome = $derived(page.url.pathname === '/home');
-	const shouldShowBackground = $derived.by(() => {
-		const { pathname } = page.url;
-		return pathname === '/' || pathname === '/scoreboard' || pathname.startsWith('/challenges');
-	});
-
 	const routeBackgroundConfig = $derived.by(() => {
 		if (page.url.pathname === '/scoreboard') {
 			return scoreboardBackgroundConfig;
@@ -55,8 +64,11 @@
 </script>
 
 <div class="relative isolate min-h-screen" class:bg-background={!isLandingPage}>
-	{#if shouldShowBackground}
-		<PixelBackground {...backgroundConfig} />
+	<svg width="0" height="0" aria-hidden="true" class="pointer-events-none absolute">
+		<defs>{@render avatarEffects(effects)}</defs>
+	</svg>
+	{#if Background}
+		<Background {...backgroundConfig} />
 	{/if}
 
 	{#if isLandingPage}

@@ -29,6 +29,7 @@
 	import SettingsToggle from '$lib/components/settings/SettingsToggle.svelte';
 	import { settingsInput, settingsSurface } from '$lib/components/settings/styles';
 	import AdminDialog from '$lib/components/admin/AdminDialog.svelte';
+	import { LARGE_BOARD } from '$lib/utils/viewport.svelte';
 	import ChallengeGroup from '$lib/components/admin/ChallengeGroup.svelte';
 
 	const queryClient = useQueryClient();
@@ -234,6 +235,7 @@
 		<ChallengeGroup
 			{category}
 			{items}
+			largeBoard={list.rows.length >= LARGE_BOARD}
 			loading={list.loading}
 			disabled={busy}
 			{selected}

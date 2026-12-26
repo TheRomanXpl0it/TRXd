@@ -4,7 +4,7 @@
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { formatDateTime24h } from '$lib/utils/formatting';
 	import { formatScore } from '$lib/utils/score-history';
-	import type { CategoryProgress, solveHistory } from '$lib/utils/profile';
+	import { solveChart, type CategoryProgress, type solveHistory } from '$lib/utils/profile';
 
 	let {
 		score,
@@ -55,31 +55,15 @@
 				}
 	]);
 
-	// The horizontal spacing represents elapsed time. Each step is one recorded solve.
-	const points = $derived.by(() => {
-		if (!history.length) return [];
-		const first = history[0].time;
-		const span = history[history.length - 1].time - first;
-		return history.map(({ solve, time }, i) => ({
-			solve,
-			x: span ? 4 + (92 * (time - first)) / span : 50,
-			y: 93 - (84 * (i + 1)) / history.length,
-			date: formatDateTime24h(time)
-		}));
-	});
-	const line = $derived('M0 93 ' + points.map((p) => `H${p.x}V${p.y}`).join('') + 'H100');
+	const chart = $derived(solveChart(history));
 	let selected = $state<number | null>(null);
 	const index = $derived(Math.min(selected ?? history.length - 1, history.length - 1));
-	const current = $derived(points[index]);
+	const current = $derived(chart.point(index));
+	const date = $derived(formatDateTime24h(current?.time));
 
 	function preview(event: PointerEvent) {
 		const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-		const x = ((event.clientX - rect.left) / rect.width) * 100;
-		let nearest = 0;
-		for (let i = 1; i < points.length; i++) {
-			if (Math.abs(points[i].x - x) <= Math.abs(points[nearest].x - x)) nearest = i;
-		}
-		selected = nearest;
+		if (rect.width) selected = chart.nearest(((event.clientX - rect.left) / rect.width) * 100);
 	}
 
 	function navigate(event: KeyboardEvent) {
@@ -97,7 +81,7 @@
 				break;
 			case 'ArrowUp':
 			case 'ArrowRight':
-				selected = Math.min(points.length - 1, index + 1);
+				selected = Math.min(history.length - 1, index + 1);
 				break;
 			default:
 				return;
@@ -163,8 +147,8 @@
 				>
 					{selected === null ? 'Last solve' : `Solve ${index + 1}`}
 					<span class="text-muted-foreground/60">·</span>
-					<time class="tabular-nums" datetime={current.solve.timestamp} title={current.date}
-						>{current.date.slice(11, 16)}</time
+					<time class="tabular-nums" datetime={current.solve.timestamp} title={date}
+						>{date.slice(11, 16)}</time
 					>
 				</p>
 				<p class="truncate text-sm font-bold sm:text-base" title={current.solve.name}>
@@ -177,8 +161,8 @@
 				aria-label="Solve history"
 				aria-valuemin={1}
 				aria-valuenow={index + 1}
-				aria-valuemax={points.length}
-				aria-valuetext={`${current.solve.name}, ${current.date}`}
+				aria-valuemax={history.length}
+				aria-valuetext={`${current.solve.name}, ${date}`}
 				tabindex="0"
 				onpointermove={preview}
 				onpointerdown={preview}
@@ -200,9 +184,9 @@
 							<stop offset="1" stop-color="currentColor" stop-opacity=".02" />
 						</linearGradient>
 					</defs>
-					<path d="{line}V100H0Z" fill="url(#{uid}-fill)" />
+					<path d="{chart.line}V100H0Z" fill="url(#{uid}-fill)" />
 					<path
-						d={line}
+						d={chart.line}
 						fill="none"
 						stroke="currentColor"
 						stroke-width="2"

@@ -1,5 +1,43 @@
 import { expect, test } from '@playwright/test';
 
+test('the app downloads alongside the theme and uses the saved mode from the first render', async ({
+	page
+}) => {
+	await page.emulateMedia({ colorScheme: 'light' });
+	await page.addInitScript(() => {
+		localStorage.setItem('mode-watcher-mode', 'dark');
+		const observer = new MutationObserver(() => {
+			if (!document.getElementById('app-loading')) return;
+			sessionStorage.setItem(
+				'initial-dark',
+				String(document.documentElement.classList.contains('dark'))
+			);
+			observer.disconnect();
+		});
+		observer.observe(document, { childList: true, subtree: true });
+	});
+	let release!: () => void;
+	const theme = new Promise<void>((done) => (release = done));
+	let requests = 0;
+	await page.route('**/theme.js', async (route) => {
+		requests++;
+		await theme;
+		await route.continue();
+	});
+	await page.route('**/api/info', (route) => route.fulfill({ json: { user_mode: false } }));
+	const app = page.waitForRequest('**/_app/immutable/entry/app.*.js');
+	try {
+		await page.goto('/home', { waitUntil: 'commit' });
+		await app;
+	} finally {
+		release();
+	}
+	await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();
+	expect(requests).toBe(1);
+	expect(await page.evaluate(() => sessionStorage.getItem('initial-dark'))).toBe('true');
+	expect(await page.pageErrors()).toEqual([]);
+});
+
 test('a direct board visit warms one authorized read and refreshes normally', async ({ page }) => {
 	let release!: () => void;
 	const account = new Promise<void>((done) => (release = done));

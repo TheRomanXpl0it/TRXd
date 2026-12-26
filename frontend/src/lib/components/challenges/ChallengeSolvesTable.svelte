@@ -54,31 +54,47 @@
 							/>
 						{:else}
 							{#each visible as s, i}
-								<Table.Row
-									class="transition-colors @max-md/solves:grid @max-md/solves:grid-cols-[2.5rem_minmax(0,1fr)] @md/solves:border-b-0"
+								<tr
+									data-slot="table-row"
+									class={Table.rowClass(
+										'transition-colors @max-md/solves:grid @max-md/solves:grid-cols-[2.5rem_minmax(0,1fr)] @md/solves:border-b-0'
+									)}
 								>
-									<Table.Cell class="font-medium @max-md/solves:row-span-2 @max-md/solves:px-1">
+									<td
+										data-slot="table-cell"
+										class={Table.cellClass(
+											'font-medium @max-md/solves:row-span-2 @max-md/solves:px-1'
+										)}
+									>
 										{#if offset + i === 0}
 											<Droplet class="h-4 w-4 text-red-500" aria-hidden="true" />
 											<span class="sr-only">First solve</span>
 										{:else}
 											<span class="font-mono text-xs text-muted-foreground">{offset + i + 1}</span>
 										{/if}
-									</Table.Cell>
-									<Table.Cell class="py-2 wrap-anywhere whitespace-normal @max-md/solves:pb-0">
+									</td>
+									<td
+										data-slot="table-cell"
+										class={Table.cellClass(
+											'py-2 wrap-anywhere whitespace-normal @max-md/solves:pb-0'
+										)}
+									>
 										<a
 											href={authState.userMode ? '/account/' + s.id : '/team/' + s.id}
 											class="cursor-pointer font-medium hover:underline"
 										>
 											{s.name}
 										</a>
-									</Table.Cell>
-									<Table.Cell
-										class="py-2 text-right font-mono text-xs text-muted-foreground @max-md/solves:pt-1 @max-md/solves:text-left @max-md/solves:whitespace-normal"
+									</td>
+									<td
+										data-slot="table-cell"
+										class={Table.cellClass(
+											'py-2 text-right font-mono text-xs text-muted-foreground @max-md/solves:pt-1 @max-md/solves:text-left @max-md/solves:whitespace-normal'
+										)}
 									>
 										{formatDate(s.timestamp)}
-									</Table.Cell>
-								</Table.Row>
+									</td>
+								</tr>
 							{/each}
 						{/if}
 					</Table.Body>

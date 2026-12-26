@@ -39,6 +39,7 @@
 		saved = false,
 		onbookmark,
 		submissionsClosed = false,
+		onClosed,
 		onEdit,
 		onDelete,
 		onSolved,
@@ -55,6 +56,7 @@
 		saved?: boolean;
 		onbookmark?: () => void;
 		submissionsClosed?: boolean;
+		onClosed?: () => void;
 		onEdit?: (challenge: any) => void;
 		onDelete?: (challenge: any) => void;
 		onSolved?: () => void;
@@ -91,7 +93,12 @@
 	const needsTeam = $derived(missingChallengeTeam(authState.user, authState.userMode));
 </script>
 
-<Dialog.Root bind:open>
+<Dialog.Root
+	bind:open
+	onOpenChangeComplete={(isOpen) => {
+		if (!isOpen) onClosed?.();
+	}}
+>
 	<Dialog.Content
 		class="max-h-[calc(100dvh-2rem)] grid-cols-1 gap-5 overflow-y-auto rounded-2xl p-4 sm:max-w-[46rem] sm:p-6"
 		showCloseButton={false}

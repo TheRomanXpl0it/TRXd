@@ -6,6 +6,7 @@ import {
 	memberContributions,
 	playerSolves,
 	profileId,
+	solveChart,
 	solveHistory
 } from '$lib/utils/profile';
 
@@ -97,5 +98,56 @@ describe('profile data', () => {
 		expect(history.at(-1)?.time).toBe(Date.parse('2026-03-20T14:20:00.123Z'));
 		expect(rows[0]).toBe(web);
 		expect(solveHistory([])).toEqual([]);
+	});
+});
+
+describe('profile solve chart', () => {
+	it('has no path or selection without valid timestamps', () => {
+		const chart = solveChart([]);
+		expect(chart.line).toBe('');
+		expect(chart.point(0)).toBeUndefined();
+		expect(chart.nearest(50)).toBe(-1);
+	});
+
+	it('centers simultaneous solves and keeps each accessible by index', () => {
+		const chart = solveChart(solveHistory([web, { ...web, id: 2 }]));
+		expect(chart.line).toBe('M0 93 H50V9H100');
+		expect(chart.point(0)).toMatchObject({ solve: { id: 1 }, x: 50, y: 51 });
+		expect(chart.point(1)).toMatchObject({ solve: { id: 2 }, x: 50, y: 9 });
+		for (const x of [0, 50, 100]) expect(chart.nearest(x)).toBe(1);
+	});
+
+	it('selects the later solve for both midpoint ties and duplicate timestamps', () => {
+		const chart = solveChart([0, 0, 10, 10, 20].map((time) => ({ solve: web, time })));
+		for (const [x, index] of [
+			[0, 1],
+			[4, 1],
+			[26.99, 1],
+			[27, 3],
+			[50, 3],
+			[72.99, 3],
+			[73, 4],
+			[100, 4]
+		]) {
+			expect(chart.nearest(x)).toBe(index);
+		}
+	});
+
+	it('keeps the original timing of closely spaced solves on a small chart', () => {
+		const chart = solveChart([0, 1, 10_000].map((time) => ({ solve: web, time })));
+		expect(chart.line).toBe('M0 93 H4V65H4.0092V37H96V9H100');
+		expect(chart.nearest(4.0092)).toBe(1);
+	});
+
+	it('bounds the dense path while selecting original solves within the same column', () => {
+		const history = Array.from({ length: 10_001 }, (_, time) => ({ solve: web, time }));
+		const chart = solveChart(history);
+		expect(chart.line.match(/V/g)?.length).toBeLessThanOrEqual(921);
+		expect(chart.line).toMatch(/H96V9H100$/);
+		for (const i of [0, 1, 2, 4839, 9999, 10000]) {
+			const x = 4 + (92 * i) / 10_000;
+			expect(chart.nearest(x)).toBe(i);
+			expect(chart.point(i)).toMatchObject({ x, time: i, y: 93 - (84 * (i + 1)) / 10_001 });
+		}
 	});
 });

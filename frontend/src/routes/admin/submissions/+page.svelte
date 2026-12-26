@@ -56,28 +56,40 @@
 	{#snippet children(submission)}
 		{@const date = new Date(submission.timestamp)}
 
-		<Table.Cell
-			class="font-mono text-xs wrap-anywhere whitespace-normal text-muted-foreground @max-3xl/admin:col-start-3 @max-3xl/admin:row-start-1 @max-3xl/admin:self-start @max-3xl/admin:text-right"
+		<td
+			data-slot="table-cell"
+			class={Table.cellClass(
+				'font-mono text-xs wrap-anywhere whitespace-normal text-muted-foreground @max-3xl/admin:col-start-3 @max-3xl/admin:row-start-1 @max-3xl/admin:self-start @max-3xl/admin:text-right'
+			)}
 		>
 			<span class="@3xl/admin:hidden">#</span>{submission.id}
-		</Table.Cell>
+		</td>
 		{#if !authState.userMode}
-			<Table.Cell class="wrap-anywhere whitespace-normal @max-3xl/admin:col-span-full">
+			<td
+				data-slot="table-cell"
+				class={Table.cellClass('wrap-anywhere whitespace-normal @max-3xl/admin:col-span-full')}
+			>
 				<ActivityLink kind="user" id={submission.user_id} name={submission.user_name} />
-			</Table.Cell>
+			</td>
 		{/if}
-		<Table.Cell class="wrap-anywhere whitespace-normal @max-3xl/admin:col-span-full">
+		<td
+			data-slot="table-cell"
+			class={Table.cellClass('wrap-anywhere whitespace-normal @max-3xl/admin:col-span-full')}
+		>
 			<ActivityLink kind="team" id={submission.team_id} name={submission.team_name} />
-		</Table.Cell>
-		<Table.Cell
-			class="wrap-anywhere whitespace-normal @max-3xl/admin:col-span-2 @max-3xl/admin:row-start-1"
+		</td>
+		<td
+			data-slot="table-cell"
+			class={Table.cellClass(
+				'wrap-anywhere whitespace-normal @max-3xl/admin:col-span-2 @max-3xl/admin:row-start-1'
+			)}
 		>
 			<ActivityLink kind="challenge" id={submission.chall_id} name={submission.chall_name} />
-		</Table.Cell>
-		<Table.Cell class="min-w-0 @max-3xl/admin:col-span-full">
+		</td>
+		<td data-slot="table-cell" class={Table.cellClass('min-w-0 @max-3xl/admin:col-span-full')}>
 			<ExpandableCode label="flag" value={submission.flag} />
-		</Table.Cell>
-		<Table.Cell>
+		</td>
+		<td data-slot="table-cell" class={Table.cellClass()}>
 			<div class="flex flex-wrap items-center gap-1">
 				{#if submission.status === 'Correct'}
 					<span
@@ -99,18 +111,21 @@
 					</span>
 				{/if}
 			</div>
-		</Table.Cell>
-		<Table.Cell
-			class="text-xs wrap-anywhere whitespace-normal text-muted-foreground tabular-nums last:text-right @max-3xl/admin:last:col-span-2"
+		</td>
+		<td
+			data-slot="table-cell"
+			class={Table.cellClass(
+				'text-xs wrap-anywhere whitespace-normal text-muted-foreground tabular-nums last:text-right @max-3xl/admin:last:col-span-2'
+			)}
 		>
 			<time datetime={submission.timestamp} title={date.toLocaleString()}>
 				<span class="sm:hidden">{formatTimeAgo(submission.timestamp)}</span>
 				<span class="hidden sm:block">{date.toLocaleDateString()}</span>
 				<span class="hidden sm:block">{date.toLocaleTimeString()}</span>
 			</time>
-		</Table.Cell>
+		</td>
 		{#if admin}
-			<Table.Cell class="text-right">
+			<td data-slot="table-cell" class={Table.cellClass('text-right')}>
 				<Button
 					variant="ghost"
 					size="icon"
@@ -122,7 +137,7 @@
 				>
 					<Trash2 aria-hidden="true" />
 				</Button>
-			</Table.Cell>
+			</td>
 		{/if}
 	{/snippet}
 </AdminList>

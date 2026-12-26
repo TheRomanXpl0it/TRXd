@@ -481,3 +481,46 @@ test('editing across all four panels preserves the draft and submits each change
 	await expect(page).toHaveURL(/\/admin\/challenges$/);
 	expect(calls).toEqual(['update', 'flag', 'files']);
 });
+
+for (const width of [390, 1440]) {
+	test(`large challenge tables preserve selection, focus and order at ${width}px`, async ({
+		page
+	}) => {
+		await page.setViewportSize({ width, height: 844 });
+		const rows = Array.from({ length: 300 }, (_, i) => ({
+			...challenge,
+			name: `Puzzle ${i + 1}`,
+			sort_order: i + 1,
+			id: i + 1
+		}));
+		await page.route('**/api/challenges', (route) => route.fulfill({ json: rows }));
+		const moves: unknown[] = [];
+		await page.route('**/api/challenges/order', (route) => {
+			moves.push(route.request().postDataJSON());
+			return route.fulfill({ json: {} });
+		});
+		await page.goto('/admin/challenges');
+		const first = page.locator('#challenge-row-1');
+		const last = page.locator('#challenge-row-300');
+		const check = (id: number) =>
+			page.getByRole('checkbox', { name: `Select Puzzle ${id}`, exact: true });
+		await check(1).click();
+		await check(1).focus();
+		expect(await page.getByRole('checkbox').count()).toBeLessThan(48);
+		await last.scrollIntoViewIfNeeded();
+		await expect(check(300)).toBeInViewport();
+		await expect(check(1)).toBeFocused();
+		await check(300).click();
+		await expect(check(1)).toHaveCount(0);
+		await expect(page.getByRole('button', { name: 'Toggle hidden (2)' })).toBeVisible();
+		await last.getByRole('button', { name: 'Drag to reorder Puzzle 300' }).press('Alt+ArrowUp');
+		await expect.poll(() => moves).toEqual([{ chall_id: 300, new_order: 299 }]);
+		await first.scrollIntoViewIfNeeded();
+		await expect(check(1)).toBeChecked();
+		await expect(check(300)).toHaveCount(0);
+		expect(await page.getByRole('checkbox').count()).toBeLessThan(48);
+		expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+			true
+		);
+	});
+}

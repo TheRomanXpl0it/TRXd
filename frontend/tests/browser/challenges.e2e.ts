@@ -455,3 +455,47 @@ test('long titles and tags stay in the grid and the dialog shows all tags on a n
 	await input.pressSequentially('a/b');
 	await expect(input).toHaveValue('a/b');
 });
+
+test('a single large category releases distant cards and still opens deep links', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	const catalog = Array.from({ length: 300 }, (_, i) => ({
+		id: i + 1,
+		name: `Puzzle ${i + 1}`,
+		category: 'Web',
+		tags: ['intro'],
+		points: 100
+	}));
+	await page.route('**/api/challenges', (route) => route.fulfill({ json: catalog }));
+	await page.goto('/challenges?id=300');
+	const dialog = page.getByRole('dialog');
+	await expect(dialog).toContainText('Puzzle 300');
+	await page.keyboard.press('Escape');
+	await expect(dialog).toHaveCount(0);
+	const titles = page.locator('[data-challenge-card] button[aria-label^="View details"]');
+	const first = page.locator('[data-challenge-card="1"]');
+	const last = page.locator('[data-challenge-card="300"]');
+	await expect(first.locator('[data-bookmark]')).toBeVisible();
+	expect(await titles.count()).toBeLessThan(24);
+	await last.scrollIntoViewIfNeeded();
+	await expect(last.locator('[data-bookmark]')).toBeInViewport();
+	await expect(first.locator('[data-bookmark]')).toHaveCount(0);
+	await last.locator('[data-bookmark]').click();
+	await page.getByRole('textbox', { name: 'Search challenges' }).fill('Puzzle 299');
+	await expect(titles).toHaveCount(1);
+	await expect(titles).toContainText('Puzzle 299');
+	await page.getByRole('textbox', { name: 'Search challenges' }).press('Escape');
+	await expect(first.locator('[data-bookmark]')).toBeVisible();
+	expect(await titles.count()).toBeLessThan(24);
+	await last.scrollIntoViewIfNeeded();
+	await expect(last.locator('[data-bookmark]')).toHaveAttribute('aria-pressed', 'true');
+
+	// A focus jump can reach a distant card before the observer does.
+	// Entering backwards should land on Save, entering forwards on Details.
+	await last.locator('[data-bookmark]').focus();
+	await first.locator('[data-preview]').focus();
+	await expect(first.locator('[data-bookmark]')).toBeFocused();
+	await last.locator('[data-preview]').focus();
+	await expect(last.getByRole('button', { name: 'View details for Puzzle 300' })).toBeFocused();
+});

@@ -59,6 +59,7 @@ export function newProfile(name: string, trainingMode: boolean) {
 	Object.assign(event.home, {
 		template: 'minimal',
 		artwork: '',
+		sceneSvg: '',
 		heroTitle: name,
 		heroDescription: '',
 		rulesTitle: '',

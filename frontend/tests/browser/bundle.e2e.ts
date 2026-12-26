@@ -34,6 +34,9 @@ test('public, player and admin pages keep Monaco out of the initial bundle', asy
 		}
 		const sizes = files.map((file) => ({ file, name: names.get(file), ...assets.get(file)! }));
 		const chunks = sizes.map(({ name }) => name);
+		const animation = '/' + manifest['src/lib/components/ui/PixelBackground.svelte'].file;
+		if (label === 'scoreboard' || label === 'challenges') expect(files, label).toContain(animation);
+		else if (label !== 'open-challenge') expect(files, label).not.toContain(animation);
 		if (label === 'deployment') {
 			expect(chunks, label).toContain('monaco');
 		} else {
@@ -42,6 +45,23 @@ test('public, player and admin pages keep Monaco out of the initial bundle', asy
 		if (['signIn', 'home', 'challenges'].includes(label)) {
 			expect(chunks, label).not.toContain('country-flag');
 		}
+		if (['signIn', 'signUp', 'verify', 'forgot', 'users', 'teams'].includes(label)) {
+			expect(chunks, label).not.toContain('controls');
+			expect(chunks, label).not.toContain('overlays');
+			expect(chunks, label).not.toContain('tooltips');
+			expect(chunks, label).not.toContain('menus');
+		}
+		if (['home', 'signed-in-home', 'challenges', 'scoreboard'].includes(label)) {
+			expect(chunks, label).not.toContain('settings');
+			expect(chunks, label).not.toContain('menus');
+		}
+		if (label === 'home' || label === 'signed-in-home') {
+			expect(chunks).not.toContain('controls');
+			expect(chunks).not.toContain('variants');
+			expect(files).not.toContain('/' + manifest['src/lib/components/AccountMenu.svelte'].file);
+			expect(files).not.toContain('/' + manifest['src/lib/components/ui/sheet/index.ts'].file);
+		}
+		if (label === 'admin' || label === 'editor') expect(chunks, label).not.toContain('tooltips');
 		if (label === 'challenges') expect(chunks).not.toContain('markdown');
 		if (label === 'open-challenge') expect(chunks).toContain('markdown');
 		if (process.env.TRXD_BUNDLE_REPORT) {
@@ -78,6 +98,16 @@ test('public, player and admin pages keep Monaco out of the initial bundle', asy
 								user_mode: false
 							}
 						: { user_mode: false, email_verification: true }
+				});
+			case '/api/users':
+			case '/api/teams':
+				return route.fulfill({
+					json: {
+						total: 40,
+						[endpoint === '/api/users' ? 'users' : 'teams']: [
+							{ id: 1, name: 'Byte Club', score: 100, country: 'ITA' }
+						]
+					}
 				});
 			case '/api/challenges':
 				return route.fulfill({
@@ -133,6 +163,11 @@ test('public, player and admin pages keep Monaco out of the initial bundle', asy
 	await page.goto('/signIn');
 	await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
 	measure('signIn');
+	for (const screen of ['signUp', 'verify', 'forgot']) {
+		await page.goto('/' + screen);
+		await expect(page.locator('#entry-heading')).toBeVisible();
+		measure(screen);
+	}
 	await page.goto('/home');
 	const heading = page.getByRole('main').getByRole('heading', { level: 1 });
 	await expect(heading).toBeVisible();
@@ -142,6 +177,14 @@ test('public, player and admin pages keep Monaco out of the initial bundle', asy
 	const rootAssets = measure('root');
 	if (new URL(page.url()).pathname === '/home') expect(rootAssets).toEqual(homeAssets);
 	signedIn = true;
+	await page.goto('/home');
+	await expect(page.getByRole('button', { name: 'Luna' })).toBeVisible();
+	measure('signed-in-home');
+	for (const directory of ['users', 'teams']) {
+		await page.goto('/' + directory);
+		await expect(page.getByRole('navigation', { name: 'pagination' })).toBeVisible();
+		measure(directory);
+	}
 	await page.goto('/challenges');
 	const card = page.getByRole('button', { name: 'View details for Paper Planes' });
 	await expect(card).toBeVisible();
@@ -158,7 +201,7 @@ test('public, player and admin pages keep Monaco out of the initial bundle', asy
 	measure('to-scoreboard');
 	await page.goto('/scoreboard');
 	await expect(page.getByRole('table').getByText('Byte Club')).toBeVisible();
-	const flag = page.getByRole('img', { name: 'IT flag' });
+	const flag = page.getByRole('table', { name: 'Standings' }).getByRole('img', { name: 'IT flag' });
 	await expect(flag).toHaveAttribute('src', /\/flag-IT\.[\w-]+\.svg$/);
 	await flag.scrollIntoViewIfNeeded();
 	await expect
@@ -179,4 +222,28 @@ test('public, player and admin pages keep Monaco out of the initial bundle', asy
 	expect(editorFiles.filter((file) => file.endsWith('.css'))).toHaveLength(1);
 	if (report.length) console.table(report);
 	expect(await page.pageErrors()).toEqual([]);
+});
+
+test('a direct board visit loads the canvas while account lookup is pending', async ({ page }) => {
+	const manifest = JSON.parse(
+		readFileSync('.svelte-kit/output/client/.vite/manifest.json', 'utf8')
+	);
+	const asset = '/' + manifest['src/lib/components/ui/PixelBackground.svelte'].file;
+	let release!: () => void;
+	const pending = new Promise<void>((resolve) => (release = resolve));
+	await page.route('**/api/**', async (route) => {
+		const url = new URL(route.request().url());
+		if (url.pathname !== '/api/info') return route.fulfill({ json: [] });
+		await pending;
+		await route.fulfill({ json: { id: 8, role: 'Player', name: 'Luna', team_id: 1 } });
+	});
+	const requested = page.waitForRequest((request) => new URL(request.url()).pathname === asset);
+	try {
+		await page.goto('/challenges', { waitUntil: 'commit' });
+		await requested;
+		await expect(page.locator('#pixel-bg')).toHaveCount(0);
+	} finally {
+		release();
+	}
+	await expect(page.locator('#pixel-bg')).toBeVisible();
 });

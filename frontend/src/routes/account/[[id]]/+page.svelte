@@ -21,7 +21,17 @@
 		staleTime: 10_000
 	}));
 	const player = $derived(userQuery.data ?? null);
-	const teamId = $derived(authState.userMode ? null : profileId(player?.team_id));
+	// On our own profile the session already identifies the team. Start both
+	// reads together, then use the profile's membership as soon as it arrives.
+	const teamId = $derived(
+		authState.userMode
+			? null
+			: profileId(
+					!player && userQuery.isPending && id && id === ownId
+						? authState.user?.team_id
+						: player?.team_id
+				)
+	);
 	const teamQuery = createQuery(() => ({
 		queryKey: ['team', teamId],
 		queryFn: () => getTeam(teamId!),

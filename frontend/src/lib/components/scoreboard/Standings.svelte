@@ -32,6 +32,16 @@
 </script>
 
 <div id="scoreboard-table" class="overflow-hidden rounded-xl border bg-card shadow-sm">
+	<div class="flex items-center justify-between border-b px-4 py-4 sm:px-6">
+		<h2 class="flex items-center gap-2 text-lg font-bold tracking-tight sm:text-xl">
+			<Trophy class="size-5 text-teal-700 dark:text-teal-300" />Standings
+		</h2>
+		{#if rows.length}
+			<span class="font-mono text-xs font-medium text-muted-foreground"
+				>#{formatScore(offset + 1)} – #{formatScore(offset + rows.length)}</span
+			>
+		{/if}
+	</div>
 	<Table.Root class="table-fixed" aria-label="Standings" aria-busy={loading || refreshing}>
 		<Table.Header>
 			<Table.Row
@@ -85,15 +95,23 @@
 					{@const country = getCountryByIso3(row.country ?? '')}
 					{@const own = ownId != null && row.id === ownId}
 					{@const gap = leader == null || leader < row.score ? null : leader - row.score}
-					<Table.Row
-						class="h-16 {own
-							? 'bg-teal-500/[0.065] shadow-[inset_3px_0_var(--color-teal-500)] hover:bg-teal-500/10'
-							: ''}"
+					<tr
+						data-slot="table-row"
+						data-podium={rank <= 3 ? rank : undefined}
+						class={Table.rowClass([
+							'h-16',
+							own
+								? 'bg-teal-500/[0.065] shadow-[inset_3px_0_var(--color-teal-500)] hover:bg-teal-500/10'
+								: ''
+						])}
 					>
-						<Table.Cell class="px-0 text-center">
+						<td data-slot="table-cell" class={Table.cellClass('px-0 text-center')}>
 							<Rank {rank} />
-						</Table.Cell>
-						<Table.Cell class="min-w-0 py-2 pl-1 whitespace-normal sm:pl-3">
+						</td>
+						<td
+							data-slot="table-cell"
+							class={Table.cellClass('min-w-0 py-2 pl-1 whitespace-normal sm:pl-3')}
+						>
 							<div class="flex min-w-0 items-center gap-2 sm:gap-3">
 								<div class="relative shrink-0" aria-hidden="true">
 									<GeneratedAvatar
@@ -117,7 +135,7 @@
 												? `/account/${row.id}`
 												: `/team/${row.id}`}
 										title={row.name}
-										class="line-clamp-3 min-w-0 text-[13px] leading-snug font-semibold wrap-anywhere underline-offset-4 sm:text-sm hover:[&[href]]:underline"
+										class="line-clamp-3 min-w-0 text-[13px] leading-snug font-bold wrap-anywhere underline-offset-4 sm:text-[15px] hover:[&[href]]:underline"
 										>{row.name}</a
 									>
 									{#if own}
@@ -141,8 +159,8 @@
 									{/each}
 								</div>
 							</div>
-						</Table.Cell>
-						<Table.Cell class="hidden md:table-cell">
+						</td>
+						<td data-slot="table-cell" class={Table.cellClass('hidden md:table-cell')}>
 							<div class="flex items-center gap-2 text-sm text-muted-foreground">
 								{#if country}
 									<CountryFlag
@@ -155,9 +173,12 @@
 									<Globe class="size-4" />{row.country || 'Unknown'}
 								{/if}
 							</div>
-						</Table.Cell>
-						<Table.Cell
-							class="hidden text-right text-xs text-muted-foreground tabular-nums sm:table-cell"
+						</td>
+						<td
+							data-slot="table-cell"
+							class={Table.cellClass(
+								'hidden text-right text-xs text-muted-foreground tabular-nums sm:table-cell'
+							)}
 						>
 							{#if rank === 1}
 								<span
@@ -170,8 +191,11 @@
 							{:else}
 								<span aria-label="Gap unavailable">–</span>
 							{/if}
-						</Table.Cell>
-						<Table.Cell class="pr-3 pl-0 text-right tabular-nums sm:pr-6">
+						</td>
+						<td
+							data-slot="table-cell"
+							class={Table.cellClass('points pr-3 pl-0 text-right tabular-nums sm:pr-6')}
+						>
 							{#if row.score >= 100_000}
 								<div
 									class="text-[11px] font-bold tracking-tight sm:font-mono sm:text-xs lg:text-sm"
@@ -179,8 +203,13 @@
 									{formatScore(row.score)}<span class="max-lg:sr-only"> pts</span>
 								</div>
 							{:else}
-								<div class="font-mono text-xs font-bold tracking-tight sm:text-sm">
+								<div class="text-[13px] font-extrabold tracking-tight sm:text-base">
 									{formatScore(row.score)} pts
+								</div>
+							{/if}
+							{#if leader && leader > 0}
+								<div class="bar" aria-hidden="true">
+									<div style:width={Math.min(100, (row.score / leader) * 100) + '%'}></div>
 								</div>
 							{/if}
 							{#if gap !== null && rank > 1}
@@ -190,10 +219,53 @@
 									>
 								</div>
 							{/if}
-						</Table.Cell>
-					</Table.Row>
+						</td>
+					</tr>
 				{/each}
 			{/if}
 		</Table.Body>
 	</Table.Root>
 </div>
+
+<style>
+	tr[data-podium='1'] {
+		--metal: light-dark(#925009, #ffcf61);
+	}
+	tr[data-podium='2'] {
+		--metal: light-dark(#42557b, #c0d7fa);
+	}
+	tr[data-podium='3'] {
+		--metal: light-dark(#98401f, #ffab7b);
+	}
+	tr[data-podium] {
+		color-scheme: light;
+		background-image: linear-gradient(
+			90deg,
+			color-mix(in srgb, var(--metal) 10%, transparent),
+			transparent 58%
+		);
+	}
+	:global(.dark) tr[data-podium] {
+		color-scheme: dark;
+	}
+	tr[data-podium] .points {
+		color: var(--metal);
+	}
+	.bar {
+		display: none;
+		width: min(100%, 7.5rem);
+		margin: 0.25rem 0 0 auto;
+		background: var(--muted);
+		border-radius: 0.125rem;
+		overflow: hidden;
+	}
+	.bar div {
+		height: 0.1875rem;
+		background: var(--metal, var(--brand-ink));
+	}
+	@media (min-width: 640px) {
+		.bar {
+			display: block;
+		}
+	}
+</style>

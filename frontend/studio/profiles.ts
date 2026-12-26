@@ -11,6 +11,7 @@ export type Draft = {
 	updated: number;
 };
 
+export const sceneLimit = 262144;
 export const imageSizeLimit = 5 * 1024 * 1024;
 const combinedImageLimit = 24 * 1024 * 1024;
 const itemDefaults = {
@@ -65,6 +66,12 @@ function fieldError(
 	label: string,
 	training: boolean
 ): string | undefined {
+	if (key === 'sceneSvg') {
+		if (value.length > sceneLimit) return 'Limit the scene SVG to 262,144 characters.';
+		if (value && (!/<svg[\s>]/.test(value) || /<!DOCTYPE|<!ENTITY/i.test(value)))
+			return 'Use a standalone SVG for the homepage scene.';
+		return;
+	}
 	if (key === 'rulesMarkdown') {
 		if (value.length > 131072) return 'Limit the rules to 131,072 characters.';
 		return;
@@ -199,6 +206,7 @@ export async function listDrafts(): Promise<Draft[]> {
 	// partial edits such as a prize or sponsor that someone just added.
 	for (const { content } of saved) {
 		content.features.trainingMode ??= false;
+		content.home.sceneSvg ??= '';
 		if ('training' in content) delete content.training;
 	}
 	return saved.sort((a, b) => b.updated - a.updated);

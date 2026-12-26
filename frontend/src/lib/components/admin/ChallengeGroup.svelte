@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { createViewport } from '$lib/utils/viewport.svelte';
 	import { tick } from 'svelte';
 	import { Eye, EyeOff, GripVertical, Joystick, Pencil, Trash2, UserRound } from '@lucide/svelte';
 	import type { HTMLAttributes } from 'svelte/elements';
@@ -19,6 +20,7 @@
 	let {
 		category,
 		items,
+		largeBoard,
 		loading,
 		disabled,
 		selected,
@@ -28,6 +30,7 @@
 	}: {
 		category: string;
 		items: Challenge[];
+		largeBoard: boolean;
 		loading: boolean;
 		disabled: boolean;
 		selected: ReadonlySet<number>;
@@ -36,6 +39,7 @@
 		onaction: (action: 'visibility' | 'delete' | 'position', challenge: Challenge) => void;
 	} = $props();
 
+	const createItem = createViewport();
 	const columns: AdminColumn[] = [
 		{ label: 'Order', hideLabel: true, width: 'w-10', skeleton: 'icon' },
 		{ label: 'Select', hideLabel: true, width: 'w-8', skeleton: 'icon' },
@@ -98,131 +102,143 @@
 			rows={items}
 			rowKey={(item) => item.id}
 			{rowProps}
+			createItem={largeBoard ? createItem : undefined}
 			{loading}
 		>
-			{#snippet children(challenge)}
-				<Cell
-					class="@max-3xl/admin:col-start-4 @max-3xl/admin:row-start-1 @max-3xl/admin:text-right @3xl/admin:pr-0"
-				>
-					<button
-						type="button"
-						aria-label="Drag to reorder {challenge.name}"
-						class="inline-flex size-8 cursor-grab items-center justify-center rounded-lg text-muted-foreground select-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-teal-600 active:cursor-grabbing aria-disabled:cursor-default aria-disabled:opacity-50"
-						draggable={reorder.enabled}
-						aria-disabled={!reorder.enabled}
-						aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-						title="Click to set the global position, drag or press Alt + Up or Down to reorder"
-						aria-haspopup="dialog"
-						onclick={() => {
-							if (reorder.enabled) onaction('position', challenge);
-						}}
-						ondragstart={(event) => reorder.start(event, challenge)}
-						ondragend={() => reorder.clear()}
-						onkeydown={(event) => reorder.keydown(event, challenge, items)}
+			{#snippet children(challenge, item)}
+				{#if item && !item.near && reorder.source?.id !== challenge.id}
+					<td colspan={columns.length} class="min-w-0 px-2 @max-3xl/admin:col-span-full">
+						<a
+							href="/challenges?id={challenge.id}"
+							class="flex h-[calc(var(--item-height,4rem)-1.5rem-1px)] items-center overflow-hidden font-semibold text-teal-700 @max-3xl/admin:h-[calc(var(--item-height,9rem)-1.5rem-1px)] dark:text-teal-400"
+							onfocus={item.reveal}>{challenge.name}</a
+						>
+					</td>
+				{:else}
+					<Cell
+						class="@max-3xl/admin:col-start-4 @max-3xl/admin:row-start-1 @max-3xl/admin:text-right @3xl/admin:pr-0"
 					>
-						<GripVertical class="size-4" aria-hidden="true" />
-					</button>
-				</Cell>
-				<Cell class="@max-3xl/admin:col-start-1 @max-3xl/admin:row-start-1">
-					<Checkbox
-						class="focus-visible:ring-teal-600/20 data-[state=checked]:border-teal-700 data-[state=checked]:bg-teal-700 @max-3xl/admin:mx-auto dark:data-[state=checked]:border-teal-400 dark:data-[state=checked]:bg-teal-400"
-						checked={selected.has(challenge.id)}
-						onCheckedChange={() => select(challenge.id)}
-						aria-label="Select {challenge.name}"
-						{disabled}
-					/>
-				</Cell>
-				<Cell
-					class="text-sm wrap-anywhere whitespace-normal text-muted-foreground tabular-nums @max-3xl/admin:hidden"
-					>{challenge.id}</Cell
-				>
-				<Cell
-					class="min-w-0 wrap-anywhere whitespace-normal @max-3xl/admin:col-span-2 @max-3xl/admin:col-start-2 @max-3xl/admin:row-start-1"
-				>
-					<a
-						href="/challenges?id={challenge.id}"
-						class="font-semibold text-teal-700 no-underline hover:underline dark:text-teal-400"
-						>{challenge.name}</a
+						<button
+							type="button"
+							aria-label="Drag to reorder {challenge.name}"
+							class="inline-flex size-8 cursor-grab items-center justify-center rounded-lg text-muted-foreground select-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-teal-600 active:cursor-grabbing aria-disabled:cursor-default aria-disabled:opacity-50"
+							draggable={reorder.enabled}
+							aria-disabled={!reorder.enabled}
+							aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+							title="Click to set the global position, drag or press Alt + Up or Down to reorder"
+							aria-haspopup="dialog"
+							onclick={() => {
+								if (reorder.enabled) onaction('position', challenge);
+							}}
+							ondragstart={(event) => reorder.start(event, challenge)}
+							ondragend={() => reorder.clear()}
+							onkeydown={(event) => reorder.keydown(event, challenge, items)}
+						>
+							<GripVertical class="size-4" aria-hidden="true" />
+						</button>
+					</Cell>
+					<Cell class="@max-3xl/admin:col-start-1 @max-3xl/admin:row-start-1">
+						<Checkbox
+							class="focus-visible:ring-teal-600/20 data-[state=checked]:border-teal-700 data-[state=checked]:bg-teal-700 @max-3xl/admin:mx-auto dark:data-[state=checked]:border-teal-400 dark:data-[state=checked]:bg-teal-400"
+							checked={selected.has(challenge.id)}
+							onCheckedChange={() => select(challenge.id)}
+							aria-label="Select {challenge.name}"
+							{disabled}
+						/>
+					</Cell>
+					<Cell
+						class="text-sm wrap-anywhere whitespace-normal text-muted-foreground tabular-nums @max-3xl/admin:hidden"
+						>{challenge.id}</Cell
 					>
-					{#if challenge.authors?.length}
-						<div class="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
-							<UserRound class="size-3 shrink-0" aria-hidden="true" />
-							{challenge.authors.join(', ')}
-						</div>
-					{/if}
-				</Cell>
-				<Cell
-					class="whitespace-normal @max-3xl/admin:col-span-2 @max-3xl/admin:empty:hidden @max-3xl/admin:has-[+td:empty]:col-span-full"
-				>
-					{#if challenge.tags?.length}
-						<div class="flex flex-wrap gap-1.5">
-							{#each challenge.tags as tag}
-								<span
-									class="max-w-full rounded-full border border-border/60 bg-muted/75 px-2 py-0.5 text-[11px] font-medium wrap-anywhere text-muted-foreground"
-									>{tag}</span
-								>
-							{/each}
-						</div>
-					{/if}
-				</Cell>
-				<Cell class="whitespace-normal @max-3xl/admin:col-span-2 @max-3xl/admin:empty:hidden">
-					<AuthorTags tags={challenge.author_tags ?? []} />
-				</Cell>
-				<Cell class="text-center @max-3xl/admin:col-start-1 @max-3xl/admin:row-start-2">
-					<Button
-						variant="ghost"
-						size="icon"
-						class="size-8"
-						{disabled}
-						onclick={() => onaction('visibility', challenge)}
-						title={challenge.hidden ? 'Hidden - click to show' : 'Visible - click to hide'}
-						aria-label="{challenge.hidden
-							? 'Hidden. Click to show'
-							: 'Visible. Click to hide'} {challenge.name}"
+					<Cell
+						class="min-w-0 wrap-anywhere whitespace-normal @max-3xl/admin:col-span-2 @max-3xl/admin:col-start-2 @max-3xl/admin:row-start-1"
 					>
-						{#if challenge.hidden}
-							<EyeOff class="text-amber-700 dark:text-amber-400" aria-hidden="true" />
-						{:else}
-							<Eye class="text-teal-700 dark:text-teal-400" aria-hidden="true" />
+						<a
+							href="/challenges?id={challenge.id}"
+							class="font-semibold text-teal-700 no-underline hover:underline dark:text-teal-400"
+							>{challenge.name}</a
+						>
+						{#if challenge.authors?.length}
+							<div class="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+								<UserRound class="size-3 shrink-0" aria-hidden="true" />
+								{challenge.authors.join(', ')}
+							</div>
 						{/if}
-					</Button>
-				</Cell>
-				<Cell
-					class="text-right font-semibold wrap-anywhere whitespace-normal tabular-nums @max-3xl/admin:col-start-2 @max-3xl/admin:row-start-2 @max-3xl/admin:text-left @max-3xl/admin:text-xs"
-				>
-					{challenge.points ?? challenge.max_points}<span class="@3xl/admin:hidden">{' pts'}</span>
-				</Cell>
-				<Cell
-					class="text-right wrap-anywhere whitespace-normal text-muted-foreground tabular-nums @max-3xl/admin:col-start-3 @max-3xl/admin:row-start-2 @max-3xl/admin:text-left @max-3xl/admin:text-xs"
-				>
-					{challenge.solves ?? 0}<span class="@3xl/admin:hidden"
-						>{challenge.solves === 1 ? ' solve' : ' solves'}</span
+					</Cell>
+					<Cell
+						class="whitespace-normal @max-3xl/admin:col-span-2 @max-3xl/admin:empty:hidden @max-3xl/admin:has-[+td:empty]:col-span-full"
 					>
-				</Cell>
-				<Cell class="text-right @max-3xl/admin:col-start-4 @max-3xl/admin:row-start-2">
-					<div class="flex justify-end gap-1">
+						{#if challenge.tags?.length}
+							<div class="flex flex-wrap gap-1.5">
+								{#each challenge.tags as tag}
+									<span
+										class="max-w-full rounded-full border border-border/60 bg-muted/75 px-2 py-0.5 text-[11px] font-medium wrap-anywhere text-muted-foreground"
+										>{tag}</span
+									>
+								{/each}
+							</div>
+						{/if}
+					</Cell>
+					<Cell class="whitespace-normal @max-3xl/admin:col-span-2 @max-3xl/admin:empty:hidden">
+						<AuthorTags tags={challenge.author_tags ?? []} />
+					</Cell>
+					<Cell class="text-center @max-3xl/admin:col-start-1 @max-3xl/admin:row-start-2">
 						<Button
 							variant="ghost"
 							size="icon"
-							class="size-8 text-muted-foreground hover:text-teal-700 dark:hover:text-teal-400"
-							aria-label="Edit {challenge.name}"
+							class="size-8"
 							{disabled}
-							onclick={() => goto('/admin/challenges/' + challenge.id + '/edit')}
+							onclick={() => onaction('visibility', challenge)}
+							title={challenge.hidden ? 'Hidden - click to show' : 'Visible - click to hide'}
+							aria-label="{challenge.hidden
+								? 'Hidden. Click to show'
+								: 'Visible. Click to hide'} {challenge.name}"
 						>
-							<Pencil aria-hidden="true" />
+							{#if challenge.hidden}
+								<EyeOff class="text-amber-700 dark:text-amber-400" aria-hidden="true" />
+							{:else}
+								<Eye class="text-teal-700 dark:text-teal-400" aria-hidden="true" />
+							{/if}
 						</Button>
-						<Button
-							variant="ghost"
-							size="icon"
-							class="size-8 text-muted-foreground hover:text-destructive"
-							aria-label="Delete {challenge.name}"
-							{disabled}
-							onclick={() => onaction('delete', challenge)}
+					</Cell>
+					<Cell
+						class="text-right font-semibold wrap-anywhere whitespace-normal tabular-nums @max-3xl/admin:col-start-2 @max-3xl/admin:row-start-2 @max-3xl/admin:text-left @max-3xl/admin:text-xs"
+					>
+						{challenge.points ?? challenge.max_points}<span class="@3xl/admin:hidden">{' pts'}</span
 						>
-							<Trash2 aria-hidden="true" />
-						</Button>
-					</div>
-				</Cell>
+					</Cell>
+					<Cell
+						class="text-right wrap-anywhere whitespace-normal text-muted-foreground tabular-nums @max-3xl/admin:col-start-3 @max-3xl/admin:row-start-2 @max-3xl/admin:text-left @max-3xl/admin:text-xs"
+					>
+						{challenge.solves ?? 0}<span class="@3xl/admin:hidden"
+							>{challenge.solves === 1 ? ' solve' : ' solves'}</span
+						>
+					</Cell>
+					<Cell class="text-right @max-3xl/admin:col-start-4 @max-3xl/admin:row-start-2">
+						<div class="flex justify-end gap-1">
+							<Button
+								variant="ghost"
+								size="icon"
+								class="size-8 text-muted-foreground hover:text-teal-700 dark:hover:text-teal-400"
+								aria-label="Edit {challenge.name}"
+								{disabled}
+								onclick={() => goto('/admin/challenges/' + challenge.id + '/edit')}
+							>
+								<Pencil aria-hidden="true" />
+							</Button>
+							<Button
+								variant="ghost"
+								size="icon"
+								class="size-8 text-muted-foreground hover:text-destructive"
+								aria-label="Delete {challenge.name}"
+								{disabled}
+								onclick={() => onaction('delete', challenge)}
+							>
+								<Trash2 aria-hidden="true" />
+							</Button>
+						</div>
+					</Cell>
+				{/if}
 			{/snippet}
 		</AdminTable>
 	{/if}

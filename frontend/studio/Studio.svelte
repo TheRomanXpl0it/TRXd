@@ -238,7 +238,8 @@
 					'primaryCtaHref',
 					'secondaryCtaLabel',
 					'secondaryCtaHref',
-					'artwork'
+					'artwork',
+					'sceneSvg'
 				] as const)
 					a[k] = b[k];
 				a.template = b.template;

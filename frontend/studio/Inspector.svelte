@@ -44,6 +44,7 @@
 	import type { SiteContent } from '../src/lib/site-content';
 	import { contrastRatio, themeVariables } from '../src/lib/branding';
 	import { palettes, defaults, rename } from './model';
+	import SceneEditor from './SceneEditor.svelte';
 	import ImageField from './ImageField.svelte';
 	let {
 		content = $bindable(),
@@ -274,7 +275,9 @@
 						>
 					{/each}
 				</div>
-				{#if home.template === 'banner'}<ImageField
+				{#if home.template === 'rome'}
+					<SceneEditor bind:value={home.sceneSvg} />
+				{:else if home.template === 'banner'}<ImageField
 						label="Banner image"
 						bind:value={home.artwork}
 						max={2048}

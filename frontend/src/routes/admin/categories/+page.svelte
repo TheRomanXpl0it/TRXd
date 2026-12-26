@@ -124,13 +124,16 @@
 		</form>
 	{/snippet}
 	{#snippet children(name)}
-		<Table.Cell class="font-semibold wrap-anywhere whitespace-normal">
+		<td
+			data-slot="table-cell"
+			class={Table.cellClass('font-semibold wrap-anywhere whitespace-normal')}
+		>
 			<div class="flex items-center gap-2.5">
 				<CategoryIcon category={name} />
 				<span class="min-w-0">{name}</span>
 			</div>
-		</Table.Cell>
-		<Table.Cell class="text-right">
+		</td>
+		<td data-slot="table-cell" class={Table.cellClass('text-right')}>
 			<div class="flex justify-end gap-1">
 				<Button
 					variant="ghost"
@@ -156,7 +159,7 @@
 					<Trash2 aria-hidden="true" />
 				</Button>
 			</div>
-		</Table.Cell>
+		</td>
 	{/snippet}
 </AdminList>
 

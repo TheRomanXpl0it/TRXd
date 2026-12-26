@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 const members = ['Luna', 'Nico', 'Serena', 'Kai', 'June', 'Paper Lantern Society'].map(
@@ -51,6 +52,131 @@ test.beforeEach(async ({ page }) => {
 test.afterEach(async ({ page }) => {
 	expect(await page.pageErrors()).toEqual([]);
 });
+
+test('a delayed profile editor respects Escape and can open on the next press', async ({
+	page
+}) => {
+	const manifest = JSON.parse(
+		readFileSync('.svelte-kit/output/client/.vite/manifest.json', 'utf8')
+	);
+	const chunk = '**/' + manifest['src/lib/components/ProfileEditor.svelte'].file;
+	let resume!: () => void;
+	const paused = new Promise<void>((resolve) => (resume = resolve));
+	await page.route(chunk, async (route) => {
+		await paused;
+		await route.continue();
+	});
+	await page.goto('/account');
+	const edit = page.getByRole('button', { name: 'Edit profile' });
+	const response = page.waitForResponse(chunk);
+	try {
+		await edit.press('Enter');
+		await expect(edit).toHaveAttribute('aria-busy', 'true');
+		await edit.press('Escape');
+		await expect(edit).toHaveAttribute('aria-busy', 'false');
+	} finally {
+		resume();
+	}
+	await response;
+	await expect(edit).toBeFocused();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await edit.press('Enter');
+	await expect(page.getByRole('dialog')).toBeVisible();
+});
+
+test('own account starts the team read before the player request completes', async ({ page }) => {
+	let resume!: () => void;
+	const pending = new Promise<void>((resolve) => (resume = resolve));
+	await page.route('**/api/users/5', async (route) => {
+		await pending;
+		await route.fulfill({ json: { ...info, team_id: 18, solves: [] } });
+	});
+	await page.route('**/api/teams/18', (route) =>
+		route.fulfill({ json: { ...team, id: 18, name: 'Evening' } })
+	);
+	const sessionTeam = page.waitForResponse('**/api/teams/17');
+	await page.goto('/account');
+	try {
+		await sessionTeam;
+		await expect(page.getByRole('status', { name: 'Loading profile' })).toBeVisible();
+	} finally {
+		resume();
+	}
+	await expect(page.getByRole('link', { name: 'Evening' })).toHaveAttribute('href', '/team/18');
+	await expect(page.getByRole('link', { name: 'Daybreak' })).toHaveCount(0);
+});
+
+test('a public profile only fetches the displayed player and their team', async ({ page }) => {
+	const requests: string[] = [];
+	page.on('request', (request) => {
+		const endpoint = new URL(request.url()).pathname;
+		if (endpoint.startsWith('/api/')) requests.push(endpoint);
+	});
+	await page.route('**/api/users/6', (route) =>
+		route.fulfill({ json: { ...members[1], team_id: 18 } })
+	);
+	await page.route('**/api/teams/18', (route) => route.fulfill({ json: { ...team, id: 18 } }));
+	await page.goto('/account/6');
+	await expect(page.getByRole('link', { name: 'Daybreak' })).toBeVisible();
+	expect(requests).toEqual(['/api/info', '/api/users/6', '/api/teams/18']);
+});
+
+for (const route of ['/account', '/team']) {
+	test(
+		route + ' defers unused controls and supports keyboard navigation on first open',
+		async ({ page }) => {
+			const manifest = JSON.parse(
+				readFileSync('.svelte-kit/output/client/.vite/manifest.json', 'utf8')
+			) as Record<string, { file: string; name?: string }>;
+			const names = new Map(Object.values(manifest).map(({ file, name }) => ['/' + file, name]));
+			const loaded = new Set<string>();
+			page.on('request', (request) => {
+				const name = names.get(new URL(request.url()).pathname);
+				if (name) loaded.add(name);
+			});
+			await page.goto(route);
+			const overview = page.getByRole('tab', { name: 'Overview' });
+			const history = page.getByRole('tab', { name: 'Solves' });
+			await expect(page.getByRole('slider', { name: 'Solve history' })).toBeVisible();
+			for (const name of [
+				'ProfileEditor',
+				'SolvesTable',
+				'TeamJoinCreate',
+				'country-select',
+				'controls',
+				'overlays',
+				'variants'
+			]) {
+				expect(loaded.has(name), name).toBe(false);
+			}
+			await overview.press('ArrowRight');
+			await expect(history).toBeFocused();
+			await expect(page.getByRole('tabpanel', { name: 'Solves' }).getByRole('table')).toBeVisible();
+			expect(loaded.has('SolvesTable')).toBe(true);
+			expect(loaded.has('controls')).toBe(false);
+			const time = page.locator('tbody tr').first().getByRole('button');
+			await time.focus();
+			await expect(page.getByRole('tooltip')).toHaveText(/20\/03\/2026/);
+			await time.press('Escape');
+			await expect(page.getByRole('tooltip')).toHaveCount(0);
+			await history.press('Home');
+			await expect(overview).toBeFocused();
+			await expect(page.getByRole('tabpanel', { name: 'Overview' })).toBeVisible();
+			await overview.press('ArrowLeft');
+			await expect(history).toBeFocused();
+			await history.press('ArrowRight');
+			await expect(overview).toBeFocused();
+			const edit = page.getByRole('button', {
+				name: route === '/team' ? 'Edit team profile' : 'Edit profile'
+			});
+			await edit.press('Enter');
+			await expect(page.getByRole('dialog')).toBeVisible();
+			expect(loaded.has('ProfileEditor')).toBe(true);
+			await page.keyboard.press('Escape');
+			await expect(edit).toBeFocused();
+		}
+	);
+}
 
 async function fits(page: Page) {
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(

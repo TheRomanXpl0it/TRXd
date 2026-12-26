@@ -9,8 +9,10 @@
 	import { homeContent } from '$lib/utils/home-content';
 	import { authState } from '$lib/stores/auth';
 	import CountdownTimer from '$lib/components/CountdownTimer.svelte';
+	import { sceneImage, isPanorama } from '$lib/scene';
 	import Rome from '$lib/components/home/Rome.svelte';
 
+	let failedScene = $state('');
 	const gitHash = __GIT_HASH__;
 	const { home, facts, trainingMode } = $derived(homeContent($siteContent));
 	const brand = $derived($siteContent.brand);
@@ -94,7 +96,25 @@
 			</div>
 		</div>
 		{#if home.template === 'rome'}
-			<div class="scene"><Rome /></div>
+			<div
+				class="scene"
+				class:panorama={home.sceneSvg && isPanorama(home.sceneSvg) && failedScene !== home.sceneSvg}
+			>
+				{#if home.sceneSvg && home.sceneSvg !== failedScene}
+					{#key home.sceneSvg}
+						<img
+							class="custom-scene"
+							src={sceneImage(home.sceneSvg)}
+							alt=""
+							width="352"
+							height="224"
+							onerror={() => (failedScene = home.sceneSvg)}
+						/>
+					{/key}
+				{:else}
+					<Rome />
+				{/if}
+			</div>
 		{/if}
 	</div>
 </header>
@@ -280,7 +300,29 @@
 		background: color-mix(in srgb, var(--action, var(--accent)) 88%, var(--ink));
 	}
 
+	.custom-scene {
+		display: block;
+		width: 100%;
+		aspect-ratio: 352 / 224;
+		object-fit: contain;
+		object-position: bottom;
+	}
+
+	.panorama {
+		aspect-ratio: 352 / 224;
+	}
+	.panorama img {
+		position: absolute;
+		bottom: 0;
+		left: -100%;
+		width: 300%;
+		height: auto;
+		max-width: none;
+		aspect-ratio: 1056 / 256;
+	}
+
 	.scene {
+		position: relative;
 		width: min(112%, 39rem);
 		margin: 0 0 0 50%;
 		transform: translateX(-51%);

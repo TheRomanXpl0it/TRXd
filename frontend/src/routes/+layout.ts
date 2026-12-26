@@ -10,6 +10,24 @@ import { redirect } from '@sveltejs/kit';
 export const ssr = false; // Disable SSR since TRXd relies heavily on client-side state/API
 export const prerender = false;
 
+function importBackground() {
+	return import('$lib/components/ui/PixelBackground.svelte').then((module) => module.default);
+}
+
+// Start the two assets alongside the route files on a direct visit.
+// Navigation still waits for the component and CSS before showing the page.
+const first = browser ? location.pathname : '';
+const startup =
+	first === '/scoreboard' ||
+	first.startsWith('/challenges') ||
+	(first === '/' && !get(siteContent).features.noLandingPage)
+		? importBackground().catch(() => undefined)
+		: undefined;
+
+async function background() {
+	return (await startup) ?? importBackground();
+}
+
 function infoError(error: unknown) {
 	return userError(error, 'Retry to load your account and the event schedule.');
 }
@@ -26,9 +44,10 @@ export async function load({ url }: { url: URL }) {
 	// These pages have public content that can render while the account loads.
 	// A protected navigation still awaits the same in-flight request.
 	if (url.pathname === '/' || url.pathname === '/home' || url.pathname === '/scoreboard') {
-		return {
-			publicInfo: loadUser(false).then(() => null, infoError)
-		};
+		const publicInfo = loadUser(false).then(() => null, infoError);
+		return url.pathname === '/home'
+			? { publicInfo }
+			: { publicInfo, background: await background() };
 	}
 
 	const openingBoard =
@@ -83,7 +102,8 @@ export async function load({ url }: { url: URL }) {
 			queryKey: ['challenges'],
 			queryFn: async () => (await import('$lib/challenges')).getChallenges()
 		});
+		return { prefetchedChallenges: true, background: await background() };
 	}
 
-	return {};
+	return url.pathname.startsWith('/challenges') ? { background: await background() } : {};
 }

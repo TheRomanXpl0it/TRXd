@@ -1,4 +1,4 @@
-import countries from './country-data';
+import countries, { resolveFlag } from './country-data';
 
 export type Country = { name: string; iso2: string; iso3?: string; emoji?: string };
 
@@ -8,19 +8,32 @@ export type CountryItem = {
 	iso2: string;
 };
 
-const sortedCountryItems: CountryItem[] = countries
-	.map(([value, iso2, label]) => ({ value, iso2, label }))
-	.sort((a, b) => a.label.localeCompare(b.label));
-const flagsByIso2 = new Map(countries.map(([, code, , flag]) => [code, flag]));
+const countryMapByIso3 = new Map<string, CountryItem>();
+const flagsByIso2 = new Map<string, string>();
+const flagUrls = new Map<string, string>();
+let sortedCountryItems: CountryItem[] | undefined;
 
-export function getCountryFlag(code: string) {
-	return flagsByIso2.get(code.toUpperCase());
+for (const [value, iso2, label, flag] of countries) {
+	countryMapByIso3.set(value, { value, iso2, label });
+	flagsByIso2.set(iso2, flag);
 }
 
-const countryMapByIso3 = new Map<string, CountryItem>(sortedCountryItems.map((c) => [c.value, c]));
+export function getCountryFlag(code: string) {
+	const iso2 = code.toUpperCase();
+	const flag = flagsByIso2.get(iso2);
+	if (!flag) return;
+	let url = flagUrls.get(iso2);
+	if (!url) {
+		url = resolveFlag(flag);
+		flagUrls.set(iso2, url);
+	}
+	return url;
+}
 
 export function getCountryItems(): CountryItem[] {
-	return sortedCountryItems;
+	return (sortedCountryItems ??= [...countryMapByIso3.values()].sort((a, b) =>
+		a.label.localeCompare(b.label)
+	));
 }
 
 export function filterCountries(items: CountryItem[], search: string): CountryItem[] {

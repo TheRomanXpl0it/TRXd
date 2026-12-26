@@ -20,6 +20,12 @@
 		[282, 182, 7, 25, 2, 4],
 		[289, 179, 5, 23, 2, 4]
 	];
+
+	// Stack a bay's storeys into one path per paint layer. Each SVG use
+	// then clones one set of paths per bay instead of one per floor.
+	function tiers(count: number, draw: (y: number) => string) {
+		return Array.from({ length: count }, (_, i) => draw(i * 32)).join('');
+	}
 </script>
 
 <svg viewBox="0 0 352 224" aria-hidden="true" focusable="false" shape-rendering="crispEdges">
@@ -37,20 +43,48 @@
 		<path id="rome-star" d="M0-3h1v3h3v1H1v3H0V1h-3V0h3z" />
 		<path id="rome-cloud" d="M0 10h8V8h9V6h5V3h5V1h11v2h6v4h9v2h10v2H0zm17 4h26v1H17z" />
 		<path id="rome-bird" d="M0 0h3v1h2v2h1V1h2V0h3v1H9v2H7v2H4V3H2V1H0z" />
-		<g id="rome-arch">
-			<rect width="22.2" height="32" fill="currentColor" />
-			<!-- Cornice, voussoirs and recessed arch -->
-			<path
-				fill="var(--shade)"
-				d="M0 2h22v3H0zm1 14h21v2H1zM4 31V13h1v-3h2V8h3V7h5v1h3v2h2v3h1v18z"
-			/>
-			<path fill="var(--arch)" d="M5 31V14h1v-3h2v-1h2V9h5v1h2v2h1v2h1v17z" />
-			<path fill="var(--edge)" d="M19 30V13h-1v-2h-1V9h2v2h1v2h1v17zM10 6h4v2h-4z" />
-			<path fill="currentColor" d="M0 14h5v3H4v11h1v3H0z" />
-			<path fill="var(--edge)" d="M0 0h22v1H0zm3 6h1v8H3zm0 11h1v11H3zm-1-3h4v1H2zm-1 14h4v1H1z" />
-			<path fill="var(--shade)" d="M0 5h2v9H0zm0 12h1v11H0zm0 13h22v2H0zM6 6h2v1H6z" />
-			<path fill="var(--arch)" opacity=".55" d="M0 3h22v1H0zM4 18h1v10H4z" />
-		</g>
+		{#each [2, 3] as count}
+			<g id="rome-arch-{count}">
+				<rect width="22.2" height={32 * count} fill="currentColor" />
+				<!-- Cornice, voussoirs and recessed arch -->
+				<path
+					fill="var(--shade)"
+					d={tiers(
+						count,
+						(y) =>
+							`M0 ${y + 2}h22v3H0zm1 14h21v2H1zM4 ${y + 31}V${y + 13}h1v-3h2V${y + 8}h3V${y + 7}h5v1h3v2h2v3h1v18z`
+					)}
+				/>
+				<path
+					fill="var(--arch)"
+					d={tiers(count, (y) => `M5 ${y + 31}V${y + 14}h1v-3h2v-1h2V${y + 9}h5v1h2v2h1v2h1v17z`)}
+				/>
+				<path
+					fill="var(--edge)"
+					d={tiers(
+						count,
+						(y) => `M19 ${y + 30}V${y + 13}h-1v-2h-1V${y + 9}h2v2h1v2h1v17zM10 ${y + 6}h4v2h-4z`
+					)}
+				/>
+				<path fill="currentColor" d={tiers(count, (y) => `M0 ${y + 14}h5v3H4v11h1v3H0z`)} />
+				<path
+					fill="var(--edge)"
+					d={tiers(
+						count,
+						(y) => `M0 ${y}h22v1H0zm3 6h1v8H3zm0 11h1v11H3zm-1-3h4v1H2zm-1 14h4v1H1z`
+					)}
+				/>
+				<path
+					fill="var(--shade)"
+					d={tiers(count, (y) => `M0 ${y + 5}h2v9H0zm0 12h1v11H0zm0 13h22v2H0zM6 ${y + 6}h2v1H6z`)}
+				/>
+				<path
+					fill="var(--arch)"
+					opacity=".55"
+					d={tiers(count, (y) => `M0 ${y + 3}h22v1H0zM4 ${y + 18}h1v10H4z`)}
+				/>
+			</g>
+		{/each}
 		<g id="rome-attic">
 			<rect width="22.2" height="24" fill="currentColor" />
 			<path fill="var(--shade)" d="M0 1h22v4H0zm0 5h2v15H0zm0 15h22v3H0zM8 8h9v10H8zM1 0h4v2H1z" />
@@ -119,13 +153,12 @@
 		/>
 		<path fill="var(--arch)" d="M67 158h227v23h-9v6h-12v4h-18v4h-20v6H107v-6H88v-6H76v-5h-9z" />
 		{#each bays as [x, ground, width, height, storeys, light], i}
+			{@const count = Math.min(3, storeys)}
 			<g transform="translate({x} {ground}) scale({width / 22} {height / 32})" class="tone-{light}">
+				<use href="#rome-arch-{count}" y={-32 * count} />
 				{#each [1, 2, 3] as floor}
-					{#if storeys >= floor}
-						<use href="#rome-arch" y={-32 * floor} />
-						{#if (i + 2 * floor) % 5 === 0 || (i === 8 && floor === 1)}
-							<use href="#rome-lamp" y={-32 * floor} />
-						{/if}
+					{#if floor <= count && ((i + 2 * floor) % 5 === 0 || (i === 8 && floor === 1))}
+						<use href="#rome-lamp" y={-32 * floor} />
 					{/if}
 				{/each}
 				{#if storeys === 4}

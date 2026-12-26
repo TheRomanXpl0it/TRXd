@@ -16,6 +16,17 @@ const profile = normalizeSiteContent({
 const encode = (value: string) => new TextEncoder().encode(value);
 
 describe('Studio deployment', () => {
+	it('keeps the theme preload and blocking script on a single URL across exports', () => {
+		const preload = '<link rel="preload" href="/theme.js" as="script" />';
+		let source = preload + html;
+		for (let i = 0; i < 2; i++) {
+			source = String(createBrandingFiles(profile, source, '')['index.html']);
+			const urls = source.match(/\/theme\.js\?v=[a-f0-9-]+/g);
+			expect(urls).toHaveLength(2);
+			expect(urls?.[0]).toBe(urls?.[1]);
+		}
+	});
+
 	it('keeps training mode and hidden event settings in both parts of the branding ZIP', () => {
 		const training = normalizeSiteContent({
 			features: { trainingMode: true },

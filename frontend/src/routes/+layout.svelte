@@ -8,7 +8,6 @@
 	import { authState } from '$lib/stores/auth';
 	import { onlineManager, QueryClientProvider } from '@tanstack/svelte-query';
 	import { queryClient } from '$lib/query-client';
-	import * as Tooltip from '$lib/components/ui/tooltip/index.js';
 	import { page } from '$app/state';
 	import { invalidateAll } from '$app/navigation';
 	import { onMount } from 'svelte';
@@ -55,53 +54,52 @@
 </svelte:head>
 
 <QueryClientProvider client={queryClient}>
-	<Tooltip.Provider delayDuration={400}>
-		<Toaster position="bottom-right" class="!justify-center md:!justify-end" />
-		<ModeWatcher disableHeadScriptInjection />
+	<Toaster position="bottom-right" class="!justify-center md:!justify-end" />
+	<ModeWatcher disableHeadScriptInjection />
 
-		{#if offline}
-			<div
-				role="status"
-				class="relative z-50 bg-amber-100 px-4 py-2 text-center text-sm font-medium text-amber-950 dark:bg-amber-950 dark:text-amber-100"
-			>
-				You're offline. Updates will resume when you reconnect.
-			</div>
-		{/if}
+	{#if offline}
+		<div
+			role="status"
+			class="relative z-50 bg-amber-100 px-4 py-2 text-center text-sm font-medium text-amber-950 dark:bg-amber-950 dark:text-amber-100"
+		>
+			You're offline. Updates will resume when you reconnect.
+		</div>
+	{/if}
 
-		{#if data.infoError && !retrying}
-			<main class="mx-auto max-w-2xl px-4 py-10">
-				<ErrorMessage
-					title="Unable to load event information"
-					message={data.infoError}
-					onRetry={retryInfo}
-				/>
-			</main>
-		{:else if !data.publicInfo && (!authState.ready || retrying)}
-			<div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-				<LoadingSection label="Loading page" />
-			</div>
-		{:else}
-			{#if data.publicInfo && !authState.ready && !retrying}
-				{#await data.publicInfo then error}
-					{#if error}
-						<div class="mx-auto max-w-2xl px-4 py-3">
-							<ErrorMessage
-								title="Unable to load event information"
-								message={error}
-								onRetry={retryInfo}
-							/>
-						</div>
-					{/if}
-				{/await}
-			{/if}
-			<Layout
-				user={authState.user}
-				userMode={authState.userMode ?? false}
-				accountPending={!authState.ready}
-				isLandingPage={page.url.pathname === '/'}
-			>
-				{@render children()}
-			</Layout>
+	{#if data.infoError && !retrying}
+		<main class="mx-auto max-w-2xl px-4 py-10">
+			<ErrorMessage
+				title="Unable to load event information"
+				message={data.infoError}
+				onRetry={retryInfo}
+			/>
+		</main>
+	{:else if !data.publicInfo && (!authState.ready || retrying)}
+		<div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+			<LoadingSection label="Loading page" />
+		</div>
+	{:else}
+		{#if data.publicInfo && !authState.ready && !retrying}
+			{#await data.publicInfo then error}
+				{#if error}
+					<div class="mx-auto max-w-2xl px-4 py-3">
+						<ErrorMessage
+							title="Unable to load event information"
+							message={error}
+							onRetry={retryInfo}
+						/>
+					</div>
+				{/if}
+			{/await}
 		{/if}
-	</Tooltip.Provider>
+		<Layout
+			user={authState.user}
+			userMode={authState.userMode ?? false}
+			accountPending={!authState.ready}
+			background={data.background}
+			isLandingPage={page.url.pathname === '/'}
+		>
+			{@render children()}
+		</Layout>
+	{/if}
 </QueryClientProvider>

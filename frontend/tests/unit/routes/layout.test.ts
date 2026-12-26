@@ -30,10 +30,21 @@ describe('Root Layout Auth Guard', () => {
 			siteContent.set({ ...original, features: { ...original.features, noLandingPage: false } });
 			expect(reroute(root)).toBeUndefined();
 			const landing = await load(root);
+			expect(landing.background).toBeTypeOf('function');
 			await expect(landing.publicInfo).resolves.toBeNull();
 		} finally {
 			siteContent.set(original);
 		}
+	});
+
+	it('shares the animation between the board and standings and skips it on Home', async () => {
+		authState.user = { id: 8 };
+		const scoreboard = await load({ url: new URL('http://localhost/scoreboard') });
+		const challenges = await load({ url: new URL('http://localhost/challenges') });
+		const home = await load({ url: new URL('http://localhost/home') });
+		expect(scoreboard.background).toBeTypeOf('function');
+		expect(challenges.background).toBe(scoreboard.background);
+		expect(home.background).toBeUndefined();
 	});
 
 	beforeEach(() => {
@@ -99,7 +110,7 @@ describe('Root Layout Auth Guard', () => {
 		const url = new URL('http://localhost/challenges?id=42');
 		await expect(load({ url })).resolves.toEqual({ infoError: 'Offline' });
 		authState.user = { id: 8 };
-		await expect(load({ url })).resolves.toEqual({});
+		await expect(load({ url })).resolves.toEqual({ background: expect.any(Function) });
 	});
 
 	it('redirects logged-in users away from guest-only routes', async () => {

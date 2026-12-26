@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { expectLayoutFits, settingsStyles } from './admin-appearance';
 
@@ -49,6 +50,73 @@ test.beforeEach(async ({ page }) => {
 
 test.afterEach(async ({ page }) => {
 	expect(await page.pageErrors()).toEqual([]);
+});
+
+test('each staff directory loads only its own column controls', async ({ page }) => {
+	const manifest = JSON.parse(
+		readFileSync('.svelte-kit/output/client/.vite/manifest.json', 'utf8')
+	) as Record<string, { name?: string; file: string }>;
+	const names = new Map(Object.values(manifest).map(({ file, name }) => ['/' + file, name]));
+	const loaded = new Set<string | undefined>();
+	page.on('request', (request) => loaded.add(names.get(new URL(request.url()).pathname)));
+
+	await page.goto('/admin/teams');
+	await expect(page.getByAltText('IT flag')).toBeVisible();
+	await expect(page.getByTitle('Italy')).toHaveText('ITA');
+	expect(loaded.has('country-flag')).toBe(true);
+	expect(loaded.has('select')).toBe(false);
+	loaded.clear();
+	await page.goto('/admin/users');
+	await expect(page.getByLabel('Role for ' + user.name)).toBeVisible();
+	expect(loaded.has('select')).toBe(true);
+	expect(loaded.has('country-flag')).toBe(false);
+});
+
+test('the first role menu opens from the keyboard, restores focus and accepts a change', async ({
+	page
+}) => {
+	const updates: unknown[] = [];
+	await page.route('**/api/users/role', (route) => {
+		expect(route.request().method()).toBe('PATCH');
+		updates.push(route.request().postDataJSON());
+		return route.fulfill({ json: {} });
+	});
+	await page.goto('/admin/users');
+	const role = page.getByLabel('Role for ' + user.name);
+	await role.press('Enter');
+	await expect(page.getByRole('option', { name: 'Author' })).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('listbox')).toHaveCount(0);
+	await expect(role).toBeFocused();
+	expect(updates).toEqual([]);
+	await role.press('Enter');
+	const author = page.getByRole('option', { name: 'Author' });
+	await expect(author).toBeVisible();
+	await page.keyboard.press('ArrowDown');
+	await expect(author).toHaveAttribute('data-highlighted', '');
+	await page.keyboard.press('Enter');
+	await expect(role).toHaveText('Author');
+	expect(updates).toEqual([{ user_id: user.id, new_role: 'Author' }]);
+});
+
+test('role menus can be revisited after focus moves to another user', async ({ page }) => {
+	const users = [user, { ...user, id: user.id + 1, name: 'Sage', role: 'Author' }];
+	await page.route('**/api/users?**', (route) => route.fulfill({ json: { users, total: 2 } }));
+	await page.emulateMedia({ reducedMotion: 'no-preference' });
+	await page.goto('/admin/users');
+
+	for (const row of [users[0], users[1], users[0]]) {
+		const trigger = page.getByLabel('Role for ' + row.name);
+		await trigger.focus();
+		await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+		await trigger.press('Enter');
+		await expect(page.getByRole('option', { selected: true })).toHaveText(row.role);
+		await page.keyboard.press('Escape');
+		await expect(page.getByRole('listbox')).toHaveCount(0);
+		await expect(trigger).toBeFocused();
+		await page.keyboard.press('Tab');
+		await expect(trigger).not.toBeFocused();
+	}
 });
 
 test('blocks player access to staff pages and hides teams in solo mode', async ({ page }) => {

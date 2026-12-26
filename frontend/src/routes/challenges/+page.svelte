@@ -10,6 +10,7 @@
 		updateChallengeOrder
 	} from '$lib/challenges';
 	import { authState, loadUser } from '$lib/stores/auth';
+	import { createViewport, LARGE_BOARD } from '$lib/utils/viewport.svelte';
 	import { untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
@@ -88,6 +89,8 @@
 		queryKey: ['challenges'],
 		queryFn: getChallenges,
 		enabled: canViewChallenges,
+		// If the preload already failed, show its error and let the player retry.
+		retryOnMount: !$page.data?.prefetchedChallenges,
 		refetchInterval: ended ? false : 60_000
 	}));
 
@@ -200,18 +203,18 @@
 		matches: challengeFilter(search, filterTags, author, scope, bookmarks.ids),
 		collapsed: new SvelteSet<string>()
 	});
-	// On larger boards, clearing a search should reveal existing cards without
-	// rebuilding hundreds of buttons, bookmarks and icons in the same frame.
-	const retainCards = $derived(total >= 48);
+	// Stable shells preserve ordering and scroll geometry across searches.
+	const createItem = createViewport();
+	const largeBoard = $derived(total >= LARGE_BOARD);
 	const grouped = $derived(
 		categories
 			.map((group) => {
 				const matches = filtering ? group.items.filter(results.matches) : group.items;
 				return {
 					...group,
-					items: retainCards ? group.items : matches,
+					items: largeBoard ? group.items : matches,
 					count: matches.length,
-					visible: retainCards && matches.length !== group.items.length ? new Set(matches) : null
+					visible: largeBoard && matches.length !== group.items.length ? new Set(matches) : null
 				};
 			})
 			.filter(({ items }) => items.length)
@@ -240,13 +243,11 @@
 
 	// A saved card can disappear while its dialog still owns keyboard focus.
 	$effect(() => {
-		if (openModal || !board || removedIndex === null) return;
-		const buttons = board.querySelectorAll<HTMLButtonElement>(
-			'[data-challenge-card] [data-bookmark]'
-		);
+		if (selectedId !== null || !board || removedIndex === null) return;
+		const cards = board.querySelectorAll<HTMLElement>('[data-challenge-card]');
+		const nextCard = cards[removedIndex] ?? cards[removedIndex - 1];
 		const next =
-			buttons[removedIndex] ??
-			buttons[removedIndex - 1] ??
+			nextCard?.querySelector<HTMLButtonElement>('[data-bookmark], [data-preview]') ??
 			board.querySelector<HTMLButtonElement>('button:not([hidden] *)');
 		removedIndex = null;
 		next?.focus();
@@ -281,7 +282,7 @@
 	}
 
 	$effect(() => {
-		if (!openModal || !selectedChallenge) {
+		if (!selectedChallenge) {
 			openModal = false;
 			selectedId = null;
 		}
@@ -440,14 +441,12 @@
 					onclick={() => toggleCategory(category)}
 				/>
 				{#if !isCollapsed}
-					<div
-						class={cardGrid}
-						class:defer-grid={retainCards && !canDragReorder}
-						style:--card-count={count}
-					>
+					<div class={cardGrid}>
 						{#each items as ch (ch.id)}
 							{@const shown = !visible || visible.has(ch)}
+							{@const item = largeBoard ? createItem() : undefined}
 							<div
+								{@attach item?.observe}
 								hidden={!shown}
 								role="group"
 								aria-label={`Challenge card ${ch.name}`}
@@ -462,36 +461,46 @@
 								ondrop={(e) => reorder.drop(e, ch, items)}
 								data-challenge-card={shown ? ch.id : undefined}
 							>
-								{#if canDragReorder}
-									<div
-										role="button"
-										tabindex="0"
-										draggable={reorder.enabled}
-										aria-disabled={!reorder.enabled}
-										aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-										title="Drag or press Alt + Up or Down to reorder"
-										aria-label={`Drag to reorder ${ch.name}`}
-										class="absolute -top-2.5 left-1/2 z-20 hidden -translate-x-1/2 cursor-grab items-center justify-center rounded-full border border-border bg-background px-2 py-0.5 text-muted-foreground/60 opacity-0 shadow-sm transition-opacity select-none group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100 active:cursor-grabbing sm:flex"
-										ondragstart={(e) => reorder.start(e, ch)}
-										ondragend={() => reorder.clear()}
-										onclick={(e) => e.stopPropagation()}
-										onkeydown={(e) => reorder.keydown(e, ch, items)}
+								{#if shown && item && !item.near && reorder.source?.id !== ch.id && selectedId !== ch.id}
+									<button
+										type="button"
+										data-preview
+										class="block h-[var(--item-height,8rem)] w-full truncate rounded-xl border bg-card px-4 text-left font-semibold sm:h-[var(--item-height,8.5rem)]"
+										onfocus={item.reveal}
+										onclick={() => openChallenge(ch)}>{ch.name}</button
 									>
-										<Ellipsis class="h-3.5 w-3.5" />
-									</div>
+								{:else if shown}
+									{#if canDragReorder}
+										<div
+											role="button"
+											tabindex="0"
+											draggable={reorder.enabled}
+											aria-disabled={!reorder.enabled}
+											aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+											title="Drag or press Alt + Up or Down to reorder"
+											aria-label={`Drag to reorder ${ch.name}`}
+											class="absolute -top-2.5 left-1/2 z-20 hidden -translate-x-1/2 cursor-grab items-center justify-center rounded-full border border-border bg-background px-2 py-0.5 text-muted-foreground/60 opacity-0 shadow-sm transition-opacity select-none group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100 active:cursor-grabbing sm:flex"
+											ondragstart={(e) => reorder.start(e, ch)}
+											ondragend={() => reorder.clear()}
+											onclick={(e) => e.stopPropagation()}
+											onkeydown={(e) => reorder.keydown(e, ch, items)}
+										>
+											<Ellipsis class="h-3.5 w-3.5" />
+										</div>
+									{/if}
+									<ChallengeCard
+										challenge={ch}
+										place={podium.places.get(ch.id)}
+										countdown={countdowns[ch.id] ?? 0}
+										onclick={() => openChallenge(ch)}
+									/>
+									<ChallengeBookmark
+										name={ch.name}
+										saved={bookmarks.ids.has(ch.id)}
+										onclick={() => toggleSaved(ch.id)}
+										class="absolute top-1.5 right-1.5 sm:top-2 sm:right-2"
+									/>
 								{/if}
-								<ChallengeCard
-									challenge={ch}
-									place={podium.places.get(ch.id)}
-									countdown={countdowns[ch.id] ?? 0}
-									onclick={() => openChallenge(ch)}
-								/>
-								<ChallengeBookmark
-									name={ch.name}
-									saved={bookmarks.ids.has(ch.id)}
-									onclick={() => toggleSaved(ch.id)}
-									class="absolute top-1.5 right-1.5 sm:top-2 sm:right-2"
-								/>
 							</div>
 						{/each}
 					</div>
@@ -524,6 +533,9 @@
 	<ChallengeModal
 		challenge={selectedChallenge}
 		bind:open={openModal}
+		onClosed={() => {
+			if (!openModal) selectedId = null;
+		}}
 		canEdit={author}
 		saved={bookmarks.ids.has(selectedChallenge.id)}
 		onbookmark={() => selectedChallenge && toggleSaved(selectedChallenge.id)}
@@ -534,41 +546,3 @@
 		{submissionsClosed}
 	/>
 {/if}
-
-<style>
-	/* Skip offscreen categories as a unit. Reserve the same row heights and
-	   gaps as the visible grid, leaving room for shadows and keyboard focus. */
-	@supports (height: round(up, 1px, 1px)) and (overflow-clip-margin: 1rem) {
-		.defer-grid {
-			--columns: 1;
-			--gap: 0.75rem;
-			--card-height: 8rem;
-			--rows: round(up, var(--card-count) / var(--columns), 1);
-			content-visibility: auto;
-			overflow-clip-margin: 1rem;
-			contain-intrinsic-block-size: calc(
-				var(--rows) * (var(--card-height) + var(--gap)) - var(--gap)
-			);
-		}
-
-		@media (min-width: 40rem) {
-			.defer-grid {
-				--columns: 2;
-				--gap: 1rem;
-				--card-height: 8.5rem;
-			}
-		}
-
-		@media (min-width: 64rem) {
-			.defer-grid {
-				--columns: 3;
-			}
-		}
-
-		@media (min-width: 80rem) {
-			.defer-grid {
-				--columns: 4;
-			}
-		}
-	}
-</style>

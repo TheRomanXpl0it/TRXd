@@ -11,6 +11,7 @@
 </script>
 
 <script lang="ts" generics="T">
+	import type { ViewportItem } from '$lib/utils/viewport.svelte';
 	import type { Snippet } from 'svelte';
 	import type { HTMLAttributes } from 'svelte/elements';
 	import type { UserRound } from '@lucide/svelte';
@@ -25,6 +26,7 @@
 		rows,
 		rowKey,
 		rowProps,
+		createItem,
 		loading,
 		children
 	}: {
@@ -36,7 +38,8 @@
 		rowKey: (row: T) => string | number;
 		rowProps?: (row: T) => HTMLAttributes<HTMLTableRowElement>;
 		loading: boolean;
-		children: Snippet<[T]>;
+		createItem?: () => ViewportItem;
+		children: Snippet<[T, ViewportItem?]>;
 	} = $props();
 
 	const compact = $derived(layout === 'categories');
@@ -100,7 +103,9 @@
 		{:else}
 			{#each rows as row (rowKey(row))}
 				{@const attributes = rowProps?.(row)}
+				{@const item = createItem?.()}
 				<Table.Row
+					{@attach item?.observe}
 					{...attributes}
 					class={cn(
 						'hover:bg-teal-500/5',
@@ -111,7 +116,7 @@
 						attributes?.class
 					)}
 				>
-					{@render children(row)}
+					{@render children(row, item)}
 				</Table.Row>
 			{/each}
 		{/if}

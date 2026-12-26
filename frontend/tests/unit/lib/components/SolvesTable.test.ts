@@ -10,6 +10,20 @@ const solves = [
 ];
 
 describe('Player solves', () => {
+	it('preserves timestamp ties and keeps undated solves visible in both directions', async () => {
+		const history = [
+			{ ...solves[0], name: 'First', timestamp: '2026-03-20T14:20:00.123456789Z' },
+			{ ...solves[0], name: 'Undated', timestamp: 'invalid' },
+			{ ...solves[0], name: 'Second', timestamp: '2026-03-20T14:20:00.123Z' }
+		];
+		renderWithProviders(SolvesTable, { solves: history });
+		const names = () => screen.getAllByRole('link').map((a) => a.textContent);
+		expect(names()).toEqual(['First', 'Second', 'Undated']);
+		await fireEvent.click(screen.getByRole('button', { name: 'Solved' }));
+		expect(names()).toEqual(['Undated', 'First', 'Second']);
+		expect(history[0].name).toBe('First');
+	});
+
 	it('sorts and filters the whole history and returns to the first page after each change', async () => {
 		const history = Array.from({ length: 41 }, (_, i) => ({
 			id: i + 1,

@@ -29,28 +29,21 @@ export function milliseconds(value?: Timestamp | null) {
 }
 
 const palette = [
-	'light-dark(#0d9488, #2dd4bf)',
-	'light-dark(#7350d4, #a78bfa)',
-	'light-dark(#ca7306, #fbbf24)',
-	'light-dark(#e03265, #fb7185)',
-	'light-dark(#1375cf, #60a5fa)',
-	'light-dark(#679014, #a3e635)',
-	'light-dark(#b236ba, #e879f9)',
-	'light-dark(#177e93, #67e8f9)',
-	'light-dark(#cd5012, #fb923c)',
-	'light-dark(#546478, #cbd5e1)'
+	'light-dark(#a16a00, #ffc625)',
+	'light-dark(#52647d, #a5b8d2)',
+	'light-dark(#b35015, #ee8b39)',
+	'light-dark(#1d59d2, #428aff)',
+	'light-dark(#cb2735, #ff525b)',
+	'light-dark(#00805c, #16cd91)',
+	'light-dark(#7442c7, #a072ff)',
+	'light-dark(#00788d, #0dcce1)',
+	'light-dark(#bb287c, #ff77bc)',
+	'light-dark(#57790c, #a3da4c)'
 ];
 
-export function buildHistory(
-	data: ScoreHistory[],
-	startTime?: Timestamp | null,
-	endTime?: Timestamp | null,
-	now = Date.now()
-) {
-	const eventStart = milliseconds(startTime);
-	const eventEnd = milliseconds(endTime);
-	const end = Number.isFinite(eventEnd) ? Math.min(eventEnd, now) : now;
-	let first = end;
+function collectSeries(data: ScoreHistory[], eventStart: number, end: number) {
+	let first = Infinity;
+	let next = Infinity;
 	const series: Series[] = [];
 
 	for (const entry of Array.isArray(data) ? data : []) {
@@ -58,8 +51,11 @@ export function buildHistory(
 		function add(timestamp: Timestamp, value: number, firstBlood = false) {
 			const time = milliseconds(timestamp);
 			const score = Number(value);
-			if (!Number.isFinite(time) || time > end || time < eventStart || !Number.isFinite(score))
+			if (!Number.isFinite(time) || time < eventStart || !Number.isFinite(score)) return;
+			if (time > end) {
+				next = Math.min(next, time);
 				return;
+			}
 			points.push({ time, score, firstBlood, firstBloods: 0 });
 		}
 
@@ -89,11 +85,46 @@ export function buildHistory(
 	series.forEach((item, index) => {
 		item.color = palette[index % palette.length];
 	});
-	const start = Math.min(Number.isFinite(eventStart) ? eventStart : first, end - 1000);
-	return { series, start, end };
+	return { series, first, next };
 }
 
-export type History = ReturnType<typeof buildHistory>;
+export interface History {
+	series: Series[];
+	start: number;
+	end: number;
+}
+
+// Query refreshes can advance the clock without changing any submissions.
+// Reuse the parsed points until a previously future solve enters the window.
+export function historyReader(
+	data: ScoreHistory[],
+	startTime?: Timestamp | null,
+	endTime?: Timestamp | null
+) {
+	const eventStart = milliseconds(startTime);
+	const eventEnd = milliseconds(endTime);
+	let source: ReturnType<typeof collectSeries> | undefined;
+	let previous: History | undefined;
+	return (now: number): History => {
+		const end = Number.isFinite(eventEnd) ? Math.min(eventEnd, now) : now;
+		if (previous?.end === end) return previous;
+		if (!source || !previous || end < previous.end || end >= source.next) {
+			source = collectSeries(data, eventStart, end);
+		}
+		const start = Math.min(Number.isFinite(eventStart) ? eventStart : source.first, end - 1000);
+		previous = { series: source.series, start, end };
+		return previous;
+	};
+}
+
+export function buildHistory(
+	data: ScoreHistory[],
+	startTime?: Timestamp | null,
+	endTime?: Timestamp | null,
+	now = Date.now()
+) {
+	return historyReader(data, startTime, endTime)(now);
+}
 
 // Find the last recorded score at or before the cursor, including simultaneous solves.
 export function snapshotAt(points: ScorePoint[], time: number) {
@@ -177,7 +208,10 @@ export function stepPath(
 ) {
 	// Carry the previous score into a zoomed window instead of starting from zero.
 	const initial = snapshotAt(points, start);
-	let d = `M${x(start)} ${y(initial.score).toFixed(2)}`;
+	// Start at the first solve instead of painting a stack of coloured zero baselines.
+	if (!initial.solves && (!points.length || points[0].time > end)) return '';
+	const from = initial.solves ? start : points[0].time;
+	let d = `M${x(from)} ${y(initial.score).toFixed(2)}`;
 	for (let i = initial.solves; i < points.length; i++) {
 		const point = points[i];
 		if (point.time > end) break;

@@ -30,7 +30,10 @@
 	} = $props();
 
 	const listId = $props.id();
-	const countryItems = [{ value: '', label: 'No nationality', iso2: '' }, ...getCountryItems()];
+	const countryItems = $derived([
+		{ value: '', label: 'No nationality', iso2: '' },
+		...getCountryItems()
+	]);
 	let countrySearch = $state('');
 	let open = $state(false);
 	let triggerRef = $state<HTMLButtonElement>(null!);

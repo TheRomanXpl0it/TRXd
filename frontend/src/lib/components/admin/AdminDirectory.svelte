@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { useQueryClient } from '@tanstack/svelte-query';
 	import { ExternalLink, KeyRound, Search, Shield, UserRound } from '@lucide/svelte';
@@ -8,19 +9,25 @@
 	import type { Team, User } from '$lib/types';
 	import { AdminListState } from '$lib/utils/admin-list.svelte';
 	import { invalidateResults } from '$lib/utils/challenge-cache';
-	import { getCountryByIso3 } from '$lib/utils/countries';
 	import { canViewUserProfile, isAdmin } from '$lib/utils/roles';
 	import { showError, showSuccess } from '$lib/utils/toast';
 	import { Button } from '$lib/components/ui/button';
 	import * as Table from '$lib/components/ui/table';
 	import GeneratedAvatar from '$lib/components/ui/avatar/generated-avatar.svelte';
-	import CountryFlag from '$lib/components/ui/country-flag.svelte';
 	import AdminList from './AdminList.svelte';
-	import DirectoryRole from './DirectoryRole.svelte';
+	import type DirectoryRole from './DirectoryRole.svelte';
 	import DirectorySearch from './DirectorySearch.svelte';
 	import PasswordReset from './PasswordReset.svelte';
 
-	let { team = false }: { team?: boolean } = $props();
+	// Each route brings its own third column. The user directory doesn't need
+	// the flag catalog, and the team directory doesn't need the role selector.
+	let {
+		country,
+		Role
+	}:
+		| { country: Snippet<[string]>; Role?: never }
+		| { country?: never; Role: typeof DirectoryRole } = $props();
+	const team = $derived(country !== undefined);
 	const client = useQueryClient();
 	const admin = $derived(isAdmin(authState.user?.role));
 	const title = $derived(
@@ -102,13 +109,19 @@
 	{#snippet children(entry)}
 		{@const id = targetId(entry)}
 
-		<Table.Cell
-			class="font-mono text-xs wrap-anywhere whitespace-normal text-muted-foreground @max-3xl/admin:col-start-2 @max-3xl/admin:row-start-1 @max-3xl/admin:self-start @max-3xl/admin:justify-self-end"
+		<td
+			data-slot="table-cell"
+			class={Table.cellClass(
+				'font-mono text-xs wrap-anywhere whitespace-normal text-muted-foreground @max-3xl/admin:col-start-2 @max-3xl/admin:row-start-1 @max-3xl/admin:self-start @max-3xl/admin:justify-self-end'
+			)}
 		>
 			<span class="@3xl/admin:hidden">#</span>{entry.id}
-		</Table.Cell>
-		<Table.Cell
-			class="min-w-0 wrap-anywhere whitespace-normal @max-3xl/admin:col-span-full @max-3xl/admin:row-start-1"
+		</td>
+		<td
+			data-slot="table-cell"
+			class={Table.cellClass(
+				'min-w-0 wrap-anywhere whitespace-normal @max-3xl/admin:col-span-full @max-3xl/admin:row-start-1'
+			)}
 		>
 			<div class="flex items-center gap-3 @max-3xl/admin:pr-20">
 				<GeneratedAvatar seed={entry.name} size={36} class="size-9 shrink-0 ring-1 ring-border" />
@@ -119,26 +132,12 @@
 					{/if}
 				</div>
 			</div>
-		</Table.Cell>
-		<Table.Cell class="min-w-0">
-			{#if team}
-				{@const country = getCountryByIso3(entry.country ?? '')}
-				<span
-					class="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
-					title={country?.label}
-				>
-					{#if country}
-						<CountryFlag
-							country={country.iso2}
-							width={20}
-							height={15}
-							class="h-3.5 w-5 rounded-xs object-cover ring-1 ring-border"
-						/>
-					{/if}
-					{entry.country || 'N/A'}
-				</span>
-			{:else if admin}
-				<DirectoryRole
+		</td>
+		<td data-slot="table-cell" class={Table.cellClass('min-w-0')}>
+			{#if country}
+				{@render country(entry.country ?? '')}
+			{:else if admin && Role}
+				<Role
 					name={entry.name}
 					role={entry.role}
 					unavailable={id === null}
@@ -150,8 +149,8 @@
 					{entry.role === 'User' ? 'Player' : (entry.role ?? 'N/A')}
 				</span>
 			{/if}
-		</Table.Cell>
-		<Table.Cell>
+		</td>
+		<td data-slot="table-cell" class={Table.cellClass()}>
 			<div class="flex items-center justify-end gap-1">
 				{#if admin && id !== null}
 					<Button
@@ -178,7 +177,7 @@
 					<span class="text-xs text-muted-foreground">Private profile</span>
 				{/if}
 			</div>
-		</Table.Cell>
+		</td>
 	{/snippet}
 </AdminList>
 

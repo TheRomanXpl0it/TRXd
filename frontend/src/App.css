@@ -2,6 +2,10 @@
 
 @import 'tw-animate-css';
 
+/* These optional components are not part of the app or Studio preview.
+   The client-css test checks that any newly used directory is scanned. */
+@source not './lib/components/ui/{accordion,badge,carousel,command,hover-card,radio-group,scroll-area,sidebar,slider,switch,tabs}/**';
+
 :root {
 	--navbar-height: 4rem;
 	--brand-primary: #14b8a6;
@@ -222,6 +226,7 @@
 
 @layer components {
 	[data-slot='skeleton'] {
+		@apply rounded-md bg-muted;
 		position: relative;
 		overflow: hidden;
 		pointer-events: none;

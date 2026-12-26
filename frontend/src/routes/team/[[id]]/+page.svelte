@@ -6,7 +6,7 @@
 	import { siteContent } from '$lib/site-content';
 	import { profileId } from '$lib/utils/profile';
 	import ProfileDetails from '$lib/components/ProfileDetails.svelte';
-	import TeamJoinCreate from '$lib/components/team/TeamJoinCreate.svelte';
+	import LoadingSection from '$lib/components/LoadingSection.svelte';
 	import ErrorMessage from '$lib/components/ui/error-message.svelte';
 	import NotFound from '$lib/components/NotFound.svelte';
 
@@ -50,7 +50,17 @@
 		onRetry={() => teamQuery.refetch()}
 	/>
 {:else if !id}
-	<TeamJoinCreate />
+	{#await import('$lib/components/team/TeamJoinCreate.svelte')}
+		<LoadingSection label="Loading team options" />
+	{:then module}
+		<module.default />
+	{:catch error}
+		<ErrorMessage
+			title="Could not load team options"
+			message={error.message}
+			onRetry={() => location.reload()}
+		/>
+	{/await}
 {:else if !team}
 	<NotFound status={404} />
 {:else}

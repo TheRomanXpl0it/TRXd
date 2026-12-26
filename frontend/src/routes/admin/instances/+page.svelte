@@ -83,15 +83,21 @@
 			sslWithoutPort: true
 		})}
 
-		<Table.Cell class="wrap-anywhere whitespace-normal @max-3xl/admin:col-span-full">
+		<td
+			data-slot="table-cell"
+			class={Table.cellClass('wrap-anywhere whitespace-normal @max-3xl/admin:col-span-full')}
+		>
 			<ActivityLink kind="team" id={instance.team_id} name={instance.team_name} showId />
-		</Table.Cell>
-		<Table.Cell
-			class="wrap-anywhere whitespace-normal @max-3xl/admin:col-span-full @max-3xl/admin:row-start-1"
+		</td>
+		<td
+			data-slot="table-cell"
+			class={Table.cellClass(
+				'wrap-anywhere whitespace-normal @max-3xl/admin:col-span-full @max-3xl/admin:row-start-1'
+			)}
 		>
 			<ActivityLink kind="challenge" id={instance.chall_id} name={instance.chall_name} showId />
-		</Table.Cell>
-		<Table.Cell class="min-w-0 @max-3xl/admin:col-span-full">
+		</td>
+		<td data-slot="table-cell" class={Table.cellClass('min-w-0 @max-3xl/admin:col-span-full')}>
 			<div class="flex items-center gap-2 @3xl/admin:block">
 				<span class="shrink-0 text-xs text-muted-foreground @3xl/admin:hidden">Docker ID</span>
 				{#if instance.docker_id}
@@ -100,12 +106,18 @@
 					<span class="text-xs text-muted-foreground">N/A</span>
 				{/if}
 			</div>
-		</Table.Cell>
-		<Table.Cell class="wrap-anywhere whitespace-normal @max-3xl/admin:col-span-full">
+		</td>
+		<td
+			data-slot="table-cell"
+			class={Table.cellClass('wrap-anywhere whitespace-normal @max-3xl/admin:col-span-full')}
+		>
 			<code class="cursor-text text-xs text-muted-foreground select-all">{connection || 'N/A'}</code
 			>
-		</Table.Cell>
-		<Table.Cell class="@max-3xl/admin:last:col-span-full @3xl/admin:last:text-right">
+		</td>
+		<td
+			data-slot="table-cell"
+			class={Table.cellClass('@max-3xl/admin:last:col-span-full @3xl/admin:last:text-right')}
+		>
 			<span class="mr-1 text-xs text-muted-foreground @3xl/admin:hidden">Expires</span>
 			<span
 				title={instance.expires_at ? new Date(instance.expires_at).toLocaleString() : undefined}
@@ -116,9 +128,9 @@
 			>
 				<Clock3 class="size-3.5" aria-hidden="true" />{expiry}
 			</span>
-		</Table.Cell>
+		</td>
 		{#if admin}
-			<Table.Cell class="text-right">
+			<td data-slot="table-cell" class={Table.cellClass('text-right')}>
 				<Button
 					variant="ghost"
 					size="icon"
@@ -130,7 +142,7 @@
 				>
 					<Power aria-hidden="true" />
 				</Button>
-			</Table.Cell>
+			</td>
 		{/if}
 	{/snippet}
 </AdminList>

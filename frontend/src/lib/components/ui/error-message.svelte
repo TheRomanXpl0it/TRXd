@@ -1,6 +1,4 @@
 <script lang="ts">
-	import { Button } from '$lib/components/ui/button';
-
 	let {
 		title = 'Error',
 		message,
@@ -21,8 +19,10 @@
 		<p class="text-sm">{message}</p>
 	</div>
 	{#if onRetry}
-		<Button variant="outline" size="sm" class="text-foreground" onclick={() => onRetry?.()}
-			>Retry</Button
+		<button
+			type="button"
+			class="h-8 shrink-0 rounded-md border bg-background px-3 text-sm font-medium text-foreground shadow-xs transition outline-none hover:bg-accent hover:text-accent-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:border-input dark:bg-input/30 dark:hover:bg-input/50"
+			onclick={() => onRetry?.()}>Retry</button
 		>
 	{/if}
 </div>

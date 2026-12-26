@@ -70,10 +70,15 @@ test('a still background redraws on navigation and phone resize without a full-s
 	await checkCanvas(page);
 	await checkMotion(page, false);
 	const challenges = await frame(page);
+	const originalCanvas = await canvas(page).elementHandle();
 	const opacity = () => canvas(page).evaluate((el) => Number(getComputedStyle(el).opacity));
 	const originalOpacity = await opacity();
 	await page.getByRole('navigation').getByRole('link', { name: 'Scoreboard' }).click();
 	await expect(page).toHaveURL(/\/scoreboard$/);
+	expect(await canvas(page).evaluate((node, mounted) => node === mounted, originalCanvas)).toBe(
+		true
+	);
+	await originalCanvas?.dispose();
 	await checkCanvas(page);
 	await expect.poll(opacity).toBeLessThan(originalOpacity);
 	await expect.poll(async () => (await frame(page)) !== challenges).toBe(true);
@@ -87,6 +92,28 @@ test('a still background redraws on navigation and phone resize without a full-s
 	await checkMotion(page, false);
 	await setReducedMotion(page, false);
 	await checkMotion(page, true);
+});
+
+test('a phone resize keeps the pattern seed sequence in a production build', async ({ page }) => {
+	await page.setViewportSize({ width: 384, height: 768 });
+	await page.goto('/challenges');
+	await checkCanvas(page);
+	const draws = await page.evaluateHandle(() => {
+		const random = Math.random;
+		let calls = 0;
+		Math.random = () => {
+			calls++;
+			return random();
+		};
+		return () => calls;
+	});
+
+	// A shorter viewport crops the old cells. The scratch grid still takes
+	// one draw for each remaining cell, even after production minification.
+	await page.setViewportSize({ width: 384, height: 752 });
+	await expect.poll(() => canvas(page).evaluate((el: HTMLCanvasElement) => el.height)).toBe(47 * 8);
+	expect(await draws.evaluate((read) => read())).toBeGreaterThanOrEqual(24 * 47);
+	await draws.dispose();
 });
 
 test('Game of Life pauses in a hidden tab and respects changes to reduced motion', async ({

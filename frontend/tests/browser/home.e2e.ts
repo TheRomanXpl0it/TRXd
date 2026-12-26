@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import content from '../../static/site-content.json' with { type: 'json' };
 
 for (const colorScheme of ['light', 'dark'] as const) {
@@ -19,6 +20,15 @@ for (const colorScheme of ['light', 'dark'] as const) {
 			await expect(title).toHaveText(content.home.heroTitle || content.brand.shortName);
 			const primary = main.getByRole('link').first();
 			await expect(primary).toBeVisible();
+			if (await main.locator('[data-template="rome"]').count()) {
+				const bays = main.locator('use[href^="#rome-arch-"]');
+				await expect(bays).toHaveCount(16);
+				expect(
+					await bays.evaluateAll((items) =>
+						items.every((bay) => bay.getBoundingClientRect().height > 0)
+					)
+				).toBe(true);
+			}
 			for (const [width, height] of [
 				[1920, 1080],
 				[1440, 900],
@@ -74,4 +84,98 @@ test('the event clock switches from start to finish without reloading', async ({
 	await page.clock.fastForward(48 * 3_600_000);
 	await expect(timer).toHaveCount(0);
 	await expect(page.getByText('Event ended', { exact: true })).toBeVisible();
+});
+
+test('mobile links remain usable when the drawer cannot load', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.route('**/api/info', (route) => route.fulfill({ json: { user_mode: false } }));
+	const manifest = JSON.parse(
+		readFileSync('.svelte-kit/output/client/.vite/manifest.json', 'utf8')
+	);
+	await page.route('**/' + manifest['src/lib/components/ui/sheet/index.ts'].file, (route) =>
+		route.abort()
+	);
+	await page.goto('/home');
+	const nav = page.getByRole('navigation', { name: 'Main navigation' });
+	const button = nav.getByRole('button', { name: 'Open navigation' });
+	await button.press('Enter');
+	await expect(nav.getByRole('link', { name: 'Challenges' })).toBeVisible();
+	await button.press('Escape');
+	await expect(nav.getByRole('link', { name: 'Challenges' })).toHaveCount(0);
+	expect(await page.pageErrors()).toEqual([]);
+});
+
+test('Escape cancels the first profile menu request on a slow connection', async ({ page }) => {
+	await page.route('**/api/info', (route) =>
+		route.fulfill({ json: { id: 5, role: 'Player', name: 'Alex', user_mode: true } })
+	);
+	const manifest = JSON.parse(
+		readFileSync('.svelte-kit/output/client/.vite/manifest.json', 'utf8')
+	);
+	const chunk = '**/' + manifest['src/lib/components/AccountMenu.svelte'].file;
+	let resume!: () => void;
+	const paused = new Promise<void>((resolve) => (resume = resolve));
+	await page.route(chunk, async (route) => {
+		await paused;
+		await route.continue();
+	});
+	await page.goto('/home');
+	const avatar = page.getByRole('button', { name: 'Alex', exact: true });
+	const loaded = page.waitForResponse(chunk);
+	await avatar.press('Enter');
+	await expect(avatar).toHaveAttribute('aria-busy', 'true');
+	await avatar.press('Escape');
+	await expect(avatar).toHaveAttribute('aria-busy', 'false');
+	resume();
+	await loaded;
+	await expect(avatar).toBeFocused();
+	await expect(page.getByRole('menu')).toHaveCount(0);
+	await avatar.press('Enter');
+	await expect(page.getByRole('menuitem', { name: 'View profile' })).toBeFocused();
+	expect(await page.pageErrors()).toEqual([]);
+});
+
+test('guest navigation opens on the first keypress and restores focus on close', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.route('**/api/info', (route) => route.fulfill({ json: { user_mode: false } }));
+	await page.goto('/home');
+	const nav = page.getByRole('navigation', { name: 'Main navigation' });
+	await expect(nav.getByRole('link', { name: 'Sign in' })).toBeVisible();
+	const trigger = nav.getByRole('button', { name: 'Open navigation' });
+	await trigger.press('Enter');
+	const dialog = page.getByRole('dialog');
+	await expect(dialog.getByRole('link', { name: 'Challenges' })).toBeFocused();
+	await expect(dialog.getByRole('link', { name: 'Teams' })).toHaveCount(0);
+	await page.keyboard.press('Escape');
+	await expect(dialog).toHaveCount(0);
+	await expect(trigger).toBeFocused();
+	await trigger.click();
+	await expect(dialog.getByRole('link', { name: 'Scoreboard' })).toBeVisible();
+	await dialog.getByRole('button', { name: 'Close' }).click();
+	await expect(trigger).toBeFocused();
+	expect(await page.pageErrors()).toEqual([]);
+});
+
+test('signed-in Home keeps the profile menu interactive without loading it on entry', async ({
+	page
+}) => {
+	await page.route('**/api/info', (route) =>
+		route.fulfill({ json: { id: 5, role: 'Player', team_id: 12, name: 'Alex', user_mode: false } })
+	);
+	await page.goto('/home');
+	const avatar = page.getByRole('button', { name: 'Alex', exact: true });
+	await expect(avatar).toBeVisible();
+	await avatar.press('ArrowDown');
+	const profile = page.getByRole('menuitem', { name: 'View profile' });
+	await expect(profile).toBeVisible();
+	await expect(profile).toBeFocused();
+	await expect(page.getByRole('menuitem', { name: 'View team' })).toBeVisible();
+	await expect(page.getByRole('menuitem', { name: 'Admin dashboard' })).toHaveCount(0);
+	await page.keyboard.press('Escape');
+	await expect(avatar).toBeFocused();
+	await avatar.click();
+	await expect(profile).toBeVisible();
+	expect(await page.pageErrors()).toEqual([]);
 });

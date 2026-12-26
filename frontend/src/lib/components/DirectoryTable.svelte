@@ -126,10 +126,13 @@
 							{:else}
 								{#each rows as row (row.id)}
 									{@const linked = !canView || canView(row)}
-									<Table.Row
-										class="hover:bg-muted/50 max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-center max-md:py-3 md:border-b-0"
+									<tr
+										data-slot="table-row"
+										class={Table.rowClass(
+											'hover:bg-muted/50 max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-center max-md:py-3 md:border-b-0'
+										)}
 									>
-										<Table.Cell class="min-w-0 py-0 md:py-3">
+										<td data-slot="table-cell" class={Table.cellClass('min-w-0 py-0 md:py-3')}>
 											<svelte:element
 												this={linked ? 'a' : 'span'}
 												href={linked ? `${hrefPrefix}${row.id}` : undefined}
@@ -149,10 +152,13 @@
 													{row.name}
 												</span>
 											</svelte:element>
-										</Table.Cell>
+										</td>
 
-										<Table.Cell
-											class="min-w-0 whitespace-normal text-muted-foreground max-md:col-start-1 max-md:row-start-2 max-md:py-0 max-md:pl-12 max-md:text-xs"
+										<td
+											data-slot="table-cell"
+											class={Table.cellClass(
+												'min-w-0 whitespace-normal text-muted-foreground max-md:col-start-1 max-md:row-start-2 max-md:py-0 max-md:pl-12 max-md:text-xs'
+											)}
 										>
 											{#if row.country}
 												{@const country = getCountryByIso3(row.country)}
@@ -178,30 +184,36 @@
 											{:else}
 												<span class="text-muted-foreground italic">Not specified</span>
 											{/if}
-										</Table.Cell>
+										</td>
 
 										{#if showRole}
-											<Table.Cell
-												class="max-md:col-start-2 max-md:row-start-2 max-md:py-0 max-md:text-right"
+											<td
+												data-slot="table-cell"
+												class={Table.cellClass(
+													'max-md:col-start-2 max-md:row-start-2 max-md:py-0 max-md:text-right'
+												)}
 											>
 												<span
 													class={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${getRoleBadgeVariant(row.role)}`}
 												>
 													{row.role ?? 'Player'}
 												</span>
-											</Table.Cell>
+											</td>
 										{/if}
 
-										<Table.Cell
-											class="text-right max-md:col-start-2 max-md:row-start-1 max-md:py-0"
+										<td
+											data-slot="table-cell"
+											class={Table.cellClass(
+												'text-right max-md:col-start-2 max-md:row-start-1 max-md:py-0'
+											)}
 										>
 											<div
 												class="font-mono text-xs leading-none font-semibold tracking-tight tabular-nums sm:text-sm"
 											>
 												{row.score?.toLocaleString() ?? 0} pts
 											</div>
-										</Table.Cell>
-									</Table.Row>
+										</td>
+									</tr>
 								{/each}
 							{/if}
 						</Table.Body>

@@ -13,12 +13,14 @@ export function previewImages(direction: 'send' | 'receive') {
 	let previous = new Map<string, string>();
 	return (content: SiteContent) => {
 		const next = new Map<string, string>();
-		visitImages(content, (value, key) => {
+		function transfer(value: string, key: string) {
 			const cached = previous.get(key);
 			const url = direction === 'receive' && value === 'unchanged' ? (cached ?? '') : value;
 			next.set(key, url);
 			return direction === 'send' && url && cached === url ? 'unchanged' : url;
-		});
+		}
+		visitImages(content, transfer);
+		content.home.sceneSvg = transfer(content.home.sceneSvg, 'scene');
 		previous = next;
 		return content;
 	};

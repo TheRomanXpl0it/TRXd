@@ -43,12 +43,12 @@
 	const maxScore = $derived(ticks[ticks.length - 1]);
 	const short = new Intl.NumberFormat('en-GB', { notation: 'compact', maximumFractionDigits: 1 });
 	const tickLabel = (value: number) =>
-		maxScore >= 10000 ? short.format(value) : formatScore(value);
-	const left = $derived(11 + 7 * Math.max(...ticks.map((tick) => tickLabel(tick).length)));
+		maxScore >= 100000 ? short.format(value) : formatScore(value);
+	const left = $derived(13 + 8 * Math.max(...ticks.map((tick) => tickLabel(tick).length)));
 	const right = $derived(Math.max(left + 1, width - 10));
-	const top = 12;
+	const top = 10;
 	const bottom = $derived(Math.max(top + 1, height - 31));
-	const times = $derived(timeTicks(start, end, right - left));
+	const times = $derived(timeTicks(start, end, (right - left) * 0.5));
 
 	const x = (t: number) => left + ((t - start) / (end - start)) * (right - left);
 	const y = (score: number) => bottom - (score / maxScore) * (bottom - top);
@@ -133,8 +133,8 @@
 	<svg class="h-full w-full select-none" viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
 		<g
 			fill="var(--muted-foreground)"
-			font-size={width < 400 ? 10 : 11}
-			font-weight="500"
+			font-size={width < 400 ? 10 : 12}
+			font-weight="600"
 			class="tabular-nums"
 		>
 			{#each ticks as tick}
@@ -144,7 +144,7 @@
 					y1={y(tick)}
 					y2={y(tick)}
 					stroke="var(--border)"
-					stroke-dasharray={tick ? '3 4' : 'none'}
+					stroke-dasharray={tick ? '4 5' : 'none'}
 				/>
 				<text x={left - 10} y={y(tick) + 4} text-anchor="end">{tickLabel(tick)}</text>
 			{/each}
@@ -176,25 +176,20 @@
 			aria-label="Score history"
 		>
 			<defs>
-				<linearGradient id="{uid}-shade" x1="0" x2="0" y1="0" y2="1">
-					<stop offset="0%" stop-color={series[featured].color} stop-opacity="0.19" />
-					<stop offset="100%" stop-color={series[featured].color} stop-opacity="0.01" />
-				</linearGradient>
 				<clipPath id="{uid}-clip">
 					<rect x={left - 2} y={top - 4} width={right - left + 4} height={bottom - top + 6} />
 				</clipPath>
 			</defs>
 			<g clip-path="url(#{uid}-clip)">
-				<path d="{paths[featured]}V{bottom}H{left}Z" fill="url(#{uid}-shade)" />
 				{#each series as item, index (item.id)}
 					<path
 						data-series={item.id}
 						d={paths[index]}
 						fill="none"
 						stroke={item.color}
-						stroke-width={index === featured ? 2.8 : 2}
-						stroke-linejoin="round"
-						stroke-linecap="round"
+						stroke-width={focus === item.id ? 3.3 : width < 500 ? 1.9 : 2.55}
+						stroke-linejoin="miter"
+						stroke-linecap="butt"
 						class="motion-safe:transition-opacity"
 						opacity={!focus || focus === item.id ? 1 : 0.12}
 					/>
@@ -219,6 +214,7 @@
 
 	<svg
 		class="pointer-events-none absolute top-0 left-0 h-full w-4"
+		opacity={inspecting || focus ? 1 : 0}
 		aria-hidden="true"
 		style:transform={`translate3d(${cursor - 8}px,0,0)`}
 	>

@@ -26,13 +26,19 @@ export function countryFlagAssets(): Plugin {
 		apply: 'build',
 		enforce: 'pre',
 		applyToEnvironment: ({ config }) => config.consumer === 'client',
+		// Keep Rollup's hashed paths relative to this module. Only turn the flags
+		// that actually appear on screen into absolute URLs.
+		resolveFileUrl({ moduleId, relativePath }) {
+			if (moduleId === entry) return JSON.stringify(relativePath);
+		},
 		load(id) {
 			if (id !== entry) return;
 			const records = rows.map(([iso3, iso2, label, svg]) => {
 				const ref = this.emitFile({ type: 'asset', name: `flag-${iso2}.svg`, source: svg });
 				return `[...${JSON.stringify([iso3, iso2, label])},import.meta.ROLLUP_FILE_URL_${ref}]`;
 			});
-			return `export default [${records.join(',')}]`;
+			return `export default [${records.join(',')}];
+				export function resolveFlag(file) { return new URL(file, import.meta.url).href; }`;
 		}
 	};
 }

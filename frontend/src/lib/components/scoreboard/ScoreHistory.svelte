@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
 	import { ChartLine, ChevronDown, Pause, Play, SkipForward } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Skeleton } from '$lib/components/ui/skeleton';
@@ -9,6 +8,8 @@
 
 	let {
 		history,
+		unscheduled = false,
+		visible,
 		entity,
 		showLegend,
 		loading,
@@ -16,6 +17,8 @@
 		retry
 	}: {
 		history: History;
+		unscheduled?: boolean;
+		visible: boolean;
 		entity: 'team' | 'player' | 'participant';
 		showLegend: boolean;
 		loading: boolean;
@@ -27,14 +30,29 @@
 	let selected = $state<string | null>(null);
 	let preview = $state<number | null>(null);
 	let position = $state<number | null>(null);
-	let playing = $state(false);
-	let range = $state(0);
-	const end = $derived(history.end);
-	const start = $derived(range ? Math.max(history.start, end - range * hour) : history.start);
+	let playback = $state.raw<{ began: number; from: number } | null>(null);
+	const playing = $derived(playback !== null);
+	// On an unscheduled board, a long idle tail can flatten the entire race.
+	// Fit only the display window. All, 1h and 6h still use the real clock.
+	const fittedEnd = $derived.by(() => {
+		if (!unscheduled || !history.series.length) return history.end;
+		let last = history.start;
+		for (const item of history.series) last = Math.max(last, item.last.time);
+		const active = last - history.start;
+		const idle = history.end - last;
+		if (active < 1000 || idle < Math.max(hour, 2 * active)) return history.end;
+		return last + Math.round(active * 0.04);
+	});
+	const canFit = $derived(fittedEnd < history.end);
+	let chosen = $state<number | null>(null);
+	const range = $derived(chosen === null || chosen === -1 ? (canFit ? -1 : 0) : chosen);
+	const end = $derived(range === -1 ? fittedEnd : history.end);
+	const start = $derived(range > 0 ? Math.max(history.start, end - range * hour) : history.start);
 	const time = $derived(Math.min(end, Math.max(start, position ?? preview ?? end)));
 	// Each row tracks its own solves independently of the moving cursor.
+	const lines = $derived(history.series);
 	const series = $derived(
-		history.series.map((item) => {
+		lines.map((item) => {
 			const read = snapshotReader(item.points);
 			const current = $derived(read(time));
 			return {
@@ -61,16 +79,19 @@
 	const second = $derived(Math.floor(time / 1000) * 1000);
 	const clockLabel = $derived(clock.format(second));
 	const label = $derived((multiDay ? date.format(second) + ' ' : '') + clockLabel);
-	const ranges = $derived([1, 6, 0].filter((hours) => hours * hour < end - history.start));
+	const ranges = $derived(
+		[1, 6, ...(canFit ? [-1] : []), 0].filter((hours) => hours * hour < history.end - history.start)
+	);
+	const rangeLabel = (hours: number) => (hours === -1 ? 'Fit' : hours ? hours + 'h' : 'All');
 	const playLabel = $derived(playing ? 'Pause' : position === null ? 'Replay' : 'Play');
 
 	function changeRange(hours: number) {
-		range = hours;
-		seek(end);
+		chosen = hours;
+		seek(history.end);
 	}
 
 	function seek(value: number) {
-		playing = false;
+		playback = null;
 		preview = null;
 		position = value >= end ? null : value;
 	}
@@ -78,22 +99,22 @@
 	function replay() {
 		preview = null;
 		if (position == null) position = start;
-		playing = !playing;
+		playback = playing ? null : { began: performance.now(), from: position };
 	}
 
 	$effect(() => {
 		if (!showLegend || !series.some((item) => item.id === selected)) selected = null;
-		if (!series.length) playing = false;
+		if (!series.length) playback = null;
 	});
 
 	$effect(() => {
-		if (!playing) return;
-		const from = untrack(() => position) ?? start;
+		if (!playback || !visible) return;
+		// Keep the original clock while out of view, without rendering hidden frames.
+		const { began, from } = playback;
 		const speed = (end - start) / 18_000;
-		const began = performance.now();
 		let frame: number;
 		function advance(now: number) {
-			const next = from + (now - began) * speed;
+			const next = from + Math.max(0, now - began) * speed;
 			if (next >= end) {
 				seek(end);
 				return;
@@ -109,14 +130,14 @@
 <section
 	aria-label="Score progression"
 	aria-busy={loading}
-	class="flex h-[clamp(27rem,55svh,31rem)] min-w-0 flex-col overflow-hidden rounded-xl border bg-card [color-scheme:light] shadow-sm sm:h-[clamp(30rem,57svh,37rem)] lg:h-[clamp(25rem,48svh,34rem)] lg:flex-row dark:[color-scheme:dark]"
+	class="history flex min-w-0 flex-col [color-scheme:light] dark:[color-scheme:dark]"
 >
 	{#if error && !series.length}
 		<div class="m-auto w-full max-w-lg p-4">
 			<ErrorMessage title="Score history unavailable" message={error} onRetry={retry} />
 		</div>
 	{:else}
-		<div class="flex min-h-0 min-w-0 flex-1 flex-col gap-3 p-3 sm:gap-4 sm:p-5 lg:px-6">
+		<div class="flex min-h-0 min-w-0 flex-1 flex-col gap-3 sm:gap-4">
 			<div class="flex h-8 shrink-0 items-center gap-1 sm:gap-3">
 				{#if selectedIndex !== -1}
 					{@const item = series[selectedIndex]}
@@ -134,12 +155,7 @@
 						</div>
 					</div>
 				{:else}
-					<h2
-						class="mr-auto flex min-w-0 items-center gap-2 text-sm font-bold tracking-tight sm:text-lg"
-					>
-						<ChartLine class="hidden size-5 text-teal-600 min-[375px]:block dark:text-teal-400" />
-						Score history
-					</h2>
+					<h2 class="mr-auto min-w-0 text-sm font-bold tracking-tight sm:text-lg">Score history</h2>
 				{/if}
 				{#if ranges.length > 1}
 					<div
@@ -154,8 +170,7 @@
 							value={range}
 							onchange={(event) => changeRange(Number(event.currentTarget.value))}
 						>
-							{#each ranges as hours}<option value={hours}>{hours ? hours + 'h' : 'All'}</option
-								>{/each}
+							{#each ranges as hours}<option value={hours}>{rangeLabel(hours)}</option>{/each}
 						</select>
 						<ChevronDown
 							class="pointer-events-none absolute top-2.5 right-1.5 size-3 text-muted-foreground"
@@ -164,15 +179,16 @@
 					<div
 						role="group"
 						aria-label="Time range"
-						class="hidden items-center rounded-lg border bg-background/60 p-0.5 min-[500px]:flex"
+						class="hidden items-center gap-1 min-[500px]:flex"
 					>
 						{#each ranges as hours}
 							<button
 								type="button"
-								class="h-6 rounded-md px-3 text-xs font-medium text-muted-foreground hover:text-foreground aria-pressed:bg-muted aria-pressed:text-foreground"
+								class="h-7 rounded-md px-2.5 text-xs font-semibold text-muted-foreground hover:text-foreground aria-pressed:bg-muted aria-pressed:text-foreground"
+								title={hours === -1 ? 'Fit the timeline to the first and last solves' : undefined}
 								aria-pressed={range === hours}
 								disabled={!series.length}
-								onclick={() => changeRange(hours)}>{hours ? hours + 'h' : 'All'}</button
+								onclick={() => changeRange(hours)}>{rangeLabel(hours)}</button
 							>
 						{/each}
 					</div>
@@ -189,7 +205,7 @@
 					</Button>
 				{/if}
 				<Button
-					variant="outline"
+					variant="ghost"
 					size="sm"
 					aria-label={playLabel}
 					title={playLabel}
@@ -248,74 +264,161 @@
 
 		{#if showLegend}
 			<aside
-				class="flex h-43.5 min-w-0 shrink-0 flex-col border-t bg-muted/25 p-1.5 sm:h-40.5 sm:p-2 lg:h-full lg:w-[32%] lg:max-w-sm lg:border-t-0 lg:border-l lg:p-4"
+				aria-label={entity + ' legend'}
+				class="legend"
+				class:inspecting
+				class:short={!loading && series.length <= 4}
+				class:long={series.length > 10}
 			>
-				<h3
-					class="hidden h-10 shrink-0 items-center justify-between px-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase lg:flex"
-				>
-					<span
-						>{series.length || ''}
-						{entity}{series.length === 1 ? '' : 's'} shown</span
+				{#if loading}
+					{#each Array(10) as _}
+						<div class="entry"><Skeleton class="h-3 w-24 max-w-full" /></div>
+					{/each}
+				{:else}
+					<span class="sr-only" id="{id}-time"
+						>points at {label}. Select to highlight solves and first bloods.</span
 					>
-					<span class="tabular-nums">{inspecting ? clockLabel : 'Points'}</span>
-				</h3>
-
-				<div
-					class="grid min-h-0 flex-1 auto-rows-[minmax(2rem,1fr)] overflow-y-auto [scrollbar-width:thin] sm:auto-rows-[minmax(2.25rem,1fr)] lg:grid-cols-1 {!loading &&
-					series.length <= 3
-						? 'grid-cols-1 lg:auto-rows-[4rem]'
-						: 'grid-cols-2 sm:grid-cols-3 lg:auto-rows-[minmax(1.625rem,1fr)]'}"
-				>
-					{#if loading}
-						{#each Array(10) as _, i}
-							<div class="flex min-w-0 items-center gap-2 px-2">
-								<Skeleton class="size-2 shrink-0 rounded-full" />
-								<Skeleton class="h-3 {i % 2 ? 'w-24' : 'w-16'}" />
-								<Skeleton class="ml-auto h-3 w-8 shrink-0" />
-							</div>
-						{/each}
-					{:else}
-						<span class="sr-only" id="{id}-time"
-							>points at {label}. Select to highlight solves and first bloods.</span
+					{#each series as item, i (item.id)}
+						{@const formatted = formatScore(item.current.score)}
+						<button
+							type="button"
+							class="entry"
+							class:muted={focus !== null && focus !== item.id}
+							style:--line={item.color}
+							aria-label={item.name}
+							aria-describedby="{id}-score-{i} {id}-time"
+							title="{item.name}: {formatted} pts"
+							aria-pressed={focus === item.id}
+							onclick={() => (selected = selected === item.id ? null : item.id)}
 						>
-						{#each series as item, i (item.id)}
-							{@const current = item.current}
-							{@const formatted = formatScore(current.score)}
-							<button
-								type="button"
-								aria-label={item.name}
-								aria-describedby="{id}-score-{i} {id}-time"
-								title="{item.name}: {formatted} pts"
-								aria-pressed={focus === item.id}
-								class="flex min-w-0 items-center gap-1.5 rounded-md px-1.5 text-left text-xs transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 aria-pressed:bg-muted sm:gap-2 sm:px-2 lg:gap-3 lg:text-sm"
-								onclick={() => (selected = selected === item.id ? null : item.id)}
-							>
-								<span class="size-2 shrink-0 rounded-full lg:size-2.5" style:background={item.color}
-								></span>
-								<span class="min-w-0">
-									<span class="block truncate font-medium">{item.name}</span>
-									{#if series.length <= 4}
-										<span
-											class="truncate text-xs text-muted-foreground tabular-nums {series.length <= 3
-												? 'block'
-												: 'hidden lg:block'}"
-										>
-											{current.solves} solve{current.solves === 1 ? '' : 's'}
-											· {current.firstBloods} first blood{current.firstBloods === 1 ? '' : 's'}
-										</span>
-									{/if}
-								</span>
-								<span
-									id="{id}-score-{i}"
-									class="ml-auto font-mono text-[11px] font-semibold tabular-nums lg:text-sm"
-								>
-									{formatted}
-								</span>
-							</button>
-						{/each}
-					{/if}
-				</div>
+							<span class="key" aria-hidden="true"></span>
+							<span class="truncate">{item.name}</span>
+							<span class="value" id="{id}-score-{i}">{formatted}</span>
+						</button>
+					{/each}
+				{/if}
 			</aside>
 		{/if}
 	{/if}
 </section>
+
+<style>
+	.history {
+		height: clamp(24rem, 46svh, 31rem);
+		gap: 1.15rem;
+		padding: 0.4rem 0.8rem 0;
+	}
+	.legend {
+		display: flex;
+		flex-wrap: wrap;
+		flex: none;
+		justify-content: center;
+		align-content: center;
+		max-height: 5.25rem;
+		overflow-y: auto;
+		scrollbar-width: thin;
+	}
+	.legend.long {
+		align-content: flex-start;
+	}
+	.entry {
+		position: relative;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.6rem;
+		min-width: 0;
+		width: 20%;
+		height: 2.625rem;
+		padding: 0 0.45rem;
+		font-size: 0.93rem;
+		font-weight: 700;
+		border-radius: 0.5rem;
+	}
+	.key {
+		width: 0.83rem;
+		height: 0.83rem;
+		border-radius: 50%;
+		flex: none;
+		background: var(--line);
+	}
+	.muted {
+		color: var(--muted-foreground);
+	}
+	.entry:is(:hover, :focus-visible, [aria-pressed='true']) {
+		color: var(--foreground);
+		background: color-mix(in srgb, var(--line) 10%, transparent);
+	}
+	.entry:focus-visible {
+		outline: 2px solid var(--line);
+		outline-offset: -2px;
+	}
+	.value {
+		position: absolute;
+		bottom: 0.1rem;
+		color: var(--line);
+		font-size: 0.74rem;
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
+		line-height: 1;
+		opacity: 0;
+	}
+	.inspecting .entry,
+	.entry:is(:hover, :focus-visible, [aria-pressed='true']) {
+		padding-bottom: 0.85rem;
+	}
+	.inspecting .value,
+	.entry:is(:hover, :focus-visible, [aria-pressed='true']) .value {
+		opacity: 1;
+	}
+	@media (max-width: 1023px) {
+		.history {
+			padding-inline: 0;
+			height: clamp(25rem, 48svh, 29rem);
+			gap: 0.8rem;
+		}
+		.legend {
+			max-height: 9rem;
+		}
+		.entry {
+			width: 33.333%;
+			font-size: 0.84rem;
+			height: 2.25rem;
+			gap: 0.45rem;
+		}
+		.key {
+			width: 0.7rem;
+			height: 0.7rem;
+		}
+	}
+	@media (max-width: 639px) {
+		.history {
+			height: clamp(24rem, 51svh, 27rem);
+			gap: 0.65rem;
+		}
+		.legend {
+			max-height: 11.25rem;
+		}
+		.entry {
+			width: 50%;
+			justify-content: flex-start;
+			font-size: 0.78rem;
+			padding-inline: 0.25rem;
+		}
+		.value {
+			left: 1.4rem;
+			font-size: 0.69rem;
+		}
+		.key {
+			width: 0.65rem;
+			height: 0.65rem;
+		}
+	}
+	@media (min-width: 640px) {
+		.short .entry {
+			width: auto;
+			max-width: 25%;
+			padding-inline: 1rem;
+		}
+	}
+</style>

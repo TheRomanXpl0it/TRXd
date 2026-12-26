@@ -53,3 +53,6 @@ __pycache__/
 site-schema.json
 homepage
 inventory.ini
+
+# Local frontend performance dashboard and measurements
+/performance/

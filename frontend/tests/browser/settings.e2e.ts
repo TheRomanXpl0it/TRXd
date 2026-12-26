@@ -339,6 +339,10 @@ test('settings nationality search supports the keyboard and stays inside a short
 	const list = page.getByRole('listbox', { name: 'Countries' });
 	await expect(search).toBeFocused();
 	await expect(list).toBeInViewport({ ratio: 1 });
+	// Take the baseline after the popover finishes scaling into view.
+	await page.locator('[data-slot="popover-content"]').evaluate(async (popover) => {
+		await Promise.all(popover.getAnimations().map((animation) => animation.finished));
+	});
 	const searchBox = await search.boundingBox();
 	await search.press('ArrowUp');
 	await expect(list.getByRole('option').last()).toBeInViewport({ ratio: 1 });

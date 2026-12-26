@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { createGrid, advanceGrid, stampPattern } from '$lib/utils/pixel-grid';
 	import type { PixelBackgroundTheme } from '$lib/stores/pixel-background';
 
 	let {
@@ -26,13 +27,8 @@
 	// Only the soft edges need more than one sample per cell, even on high-DPI screens.
 	const TILE_SIZE = 8;
 	const FPS = 8;
-	const MAX_AGE = 14;
 
-	let COLS = 0;
-	let ROWS = 0;
-	type Cell = ReturnType<typeof createCell>;
-	let grid: Cell[][] = [];
-	let nextGrid: Cell[][] = [];
+	let grid = createGrid(0, 0);
 	let recentActivity: number[] = [];
 	let isDarkTheme = $state(false);
 
@@ -40,92 +36,50 @@
 		{
 			name: 'glider',
 			weight: 14,
-			cells: [
-				[0, 1, 0],
-				[0, 0, 1],
-				[1, 1, 1]
-			]
+			cells: ['010', '001', '111']
 		},
 		{
 			name: 'lwss',
 			weight: 8,
-			cells: [
-				[0, 1, 1, 1, 1],
-				[1, 0, 0, 0, 1],
-				[0, 0, 0, 0, 1],
-				[1, 0, 0, 1, 0]
-			]
+			cells: ['01111', '10001', '00001', '10010']
 		},
 		{
 			name: 'mwss',
 			weight: 5,
-			cells: [
-				[0, 0, 1, 1, 1, 1],
-				[1, 1, 0, 0, 0, 1],
-				[0, 0, 0, 0, 0, 1],
-				[1, 0, 0, 0, 1, 0],
-				[0, 1, 0, 0, 0, 0]
-			]
+			cells: ['001111', '110001', '000001', '100010', '010000']
 		},
 		{
 			name: 'pulsar',
 			weight: 2,
 			cells: [
-				[0, 0, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 0],
-				[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-				[1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1],
-				[1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1],
-				[1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1],
-				[0, 0, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 0],
-				[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-				[0, 0, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 0],
-				[1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1],
-				[1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1],
-				[1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1],
-				[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-				[0, 0, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 0]
+				'0011100001110',
+				'0000000000000',
+				'1000010100001',
+				'1000010100001',
+				'1000010100001',
+				'0011100001110',
+				'0000000000000',
+				'0011100001110',
+				'1000010100001',
+				'1000010100001',
+				'1000010100001',
+				'0000000000000',
+				'0011100001110'
 			]
 		},
 		{
 			name: 'gosper',
 			weight: 1,
 			cells: [
-				[
-					0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0,
-					0, 0, 0, 0, 0, 0
-				],
-				[
-					0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0,
-					0, 0, 0, 0, 0, 0
-				],
-				[
-					0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0,
-					0, 0, 0, 0, 1, 1
-				],
-				[
-					0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0,
-					0, 0, 0, 0, 1, 1
-				],
-				[
-					1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0,
-					0, 0, 0, 0, 0, 0
-				],
-				[
-					1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0,
-					0, 0, 0, 0, 0, 0
-				],
-				[
-					0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0,
-					0, 0, 0, 0, 0, 0
-				],
-				[
-					0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-					0, 0, 0, 0, 0, 0
-				],
-				[
-					0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-					0, 0, 0, 0, 0, 0
-				]
+				'000000000000000000000000100000000000',
+				'000000000000000000000010100000000000',
+				'000000000000110000001100000000000011',
+				'000000000001000100001100000000000011',
+				'110000000010000010001100000000000000',
+				'110000000010001011000010100000000000',
+				'000000000010000010000000100000000000',
+				'000000000001000100000000000000000000',
+				'000000000000110000000000000000000000'
 			]
 		}
 	];
@@ -161,32 +115,6 @@
 		};
 	}
 
-	function createCell(state = 0, age = 0, glow = 0) {
-		return {
-			s: state,
-			a: age,
-			g: glow,
-			t: Math.random() > 0.5 ? 1 : 0 // 0: teal, 1: gray
-		};
-	}
-
-	function randomCell(probability = 0.035) {
-		const alive = Math.random() < probability ? 1 : 0;
-		return createCell(alive, 0, alive ? 1 : 0);
-	}
-
-	function rotatePattern(pattern: number[][]) {
-		return pattern[0].map((_, x) => pattern.map((row) => row[x]).reverse());
-	}
-
-	function transformPattern(pattern: number[][]) {
-		let p = pattern;
-		const rotations = Math.floor(Math.random() * 4);
-		for (let i = 0; i < rotations; i++) p = rotatePattern(p);
-		if (Math.random() > 0.5) p = p.map((row) => [...row].reverse());
-		return p;
-	}
-
 	function pickPattern() {
 		const total = PATTERNS.reduce((sum, p) => sum + p.weight, 0);
 		let r = Math.random() * total;
@@ -200,75 +128,40 @@
 	function resizeCanvas() {
 		const cols = Math.max(1, Math.ceil(window.innerWidth / TARGET_CELL_SIZE));
 		const rows = Math.max(1, Math.ceil(window.innerHeight / TARGET_CELL_SIZE));
-		if (cols === COLS && rows === ROWS) return;
+		if (cols === grid.cols && rows === grid.rows) return;
 
 		// Keep the pattern in place when the phone address bar changes the viewport.
 		const previous = grid;
-		COLS = cols;
-		ROWS = rows;
-		grid = Array.from({ length: rows }, (_, y) =>
-			Array.from({ length: cols }, (_, x) => previous[y]?.[x] ?? randomCell(0.03))
-		);
-		nextGrid = Array.from({ length: rows }, () => Array.from({ length: cols }, () => createCell()));
-		if (!previous.length) seedInitialPatterns();
+		grid = createGrid(cols, rows, previous);
+		if (!previous.rows) seedInitialPatterns();
 		recentActivity = [];
 
 		canvas.width = cols * TILE_SIZE;
 		canvas.height = rows * TILE_SIZE;
 		canvas.style.width = cols * TARGET_CELL_SIZE + 'px';
 		canvas.style.height = rows * TARGET_CELL_SIZE + 'px';
-		if (previous.length) drawGrid();
+		if (previous.rows) drawGrid();
 	}
 
 	function seedInitialPatterns() {
-		const travelers = Math.max(10, Math.floor((COLS * ROWS) / 140));
-		const bigPatterns = Math.max(1, Math.floor((COLS * ROWS) / 1200));
+		const travelers = Math.max(10, Math.floor((grid.cols * grid.rows) / 140));
+		const bigPatterns = Math.max(1, Math.floor((grid.cols * grid.rows) / 1200));
 
 		for (let i = 0; i < travelers; i++) {
-			injectSpecificPattern(grid, i % 3 === 0 ? 'lwss' : 'glider', true);
+			injectSpecificPattern(i % 3 === 0 ? 'lwss' : 'glider', true);
 		}
 
 		for (let i = 0; i < bigPatterns; i++) {
-			if (Math.random() > 0.65) injectSpecificPattern(grid, 'pulsar', true);
+			if (Math.random() > 0.65) injectSpecificPattern('pulsar', true);
 		}
 
-		if (COLS > 60 && ROWS > 35 && Math.random() > 0.45) {
-			injectSpecificPattern(grid, 'gosper', true);
+		if (grid.cols > 60 && grid.rows > 35 && Math.random() > 0.45) {
+			injectSpecificPattern('gosper', true);
 		}
 	}
 
 	function nextGeneration() {
-		let flips = 0;
-		for (let y = 0; y < ROWS; y++) {
-			const above = grid[y === 0 ? ROWS - 1 : y - 1];
-			const row = grid[y];
-			const below = grid[y === ROWS - 1 ? 0 : y + 1];
-			for (let x = 0; x < COLS; x++) {
-				const left = x === 0 ? COLS - 1 : x - 1;
-				const right = x === COLS - 1 ? 0 : x + 1;
-				const neighbors =
-					above[left].s +
-					above[x].s +
-					above[right].s +
-					row[left].s +
-					row[right].s +
-					below[left].s +
-					below[x].s +
-					below[right].s;
-				const cell = row[x];
-				const next = nextGrid[y][x];
-				next.t = cell.t;
-				next.s = neighbors === 3 || (cell.s && neighbors === 2) ? 1 : 0;
-				next.a = next.s && cell.s ? Math.min(MAX_AGE, cell.a + 1) : 0;
-				if (cell.s !== next.s) {
-					next.g = next.s ? 1 : 0.35;
-					flips++;
-				} else {
-					next.g = Math.max(next.s ? 0.18 : 0, cell.g * 0.94);
-				}
-			}
-		}
-
+		const flips = advanceGrid(grid);
 		recentActivity.push(flips);
 		if (recentActivity.length > 40) recentActivity.shift();
 
@@ -276,58 +169,24 @@
 			? recentActivity.reduce((a, b) => a + b, 0) / recentActivity.length
 			: 0;
 
-		if (avgActivity < Math.max(3, COLS * ROWS * 0.004)) {
-			if (Math.random() > 0.45) injectSpecificPattern(nextGrid, 'glider');
-			if (Math.random() > 0.65) injectSpecificPattern(nextGrid, 'lwss');
-			if (Math.random() > 0.88) injectSpecificPattern(nextGrid, 'mwss');
+		if (avgActivity < Math.max(3, grid.cols * grid.rows * 0.004)) {
+			if (Math.random() > 0.45) injectSpecificPattern('glider');
+			if (Math.random() > 0.65) injectSpecificPattern('lwss');
+			if (Math.random() > 0.88) injectSpecificPattern('mwss');
 		}
 
 		if (Math.random() > 0.992) {
-			injectWeightedPattern(nextGrid);
+			stampPattern(grid, pickPattern().cells);
 		}
 
-		if (Math.random() > 0.997 && COLS > 60 && ROWS > 35) {
-			injectSpecificPattern(nextGrid, 'gosper');
+		if (Math.random() > 0.997 && grid.cols > 60 && grid.rows > 35) {
+			injectSpecificPattern('gosper');
 		}
-
-		const temp = grid;
-		grid = nextGrid;
-		nextGrid = temp;
 	}
 
-	function injectWeightedPattern(targetGrid: Cell[][], gentle = false) {
-		const chosen = pickPattern();
-		injectPatternObject(targetGrid, chosen, gentle);
-	}
-
-	function injectSpecificPattern(targetGrid: Cell[][], name: string, gentle = false) {
+	function injectSpecificPattern(name: string, gentle = false) {
 		const chosen = PATTERNS.find((p) => p.name === name);
-		if (chosen) injectPatternObject(targetGrid, chosen, gentle);
-	}
-
-	function injectPatternObject(
-		targetGrid: Cell[][],
-		patternObj: (typeof PATTERNS)[number],
-		gentle = false
-	) {
-		const pattern = transformPattern(patternObj.cells);
-		const ph = pattern.length;
-		const pw = pattern[0].length;
-		const startX = Math.floor(Math.random() * Math.max(1, COLS - pw));
-		const startY = Math.floor(Math.random() * Math.max(1, ROWS - ph));
-
-		for (let y = 0; y < ph; y++) {
-			for (let x = 0; x < pw; x++) {
-				if (!pattern[y][x]) continue;
-				const gx = startX + x;
-				const gy = startY + y;
-				if (gx >= 0 && gx < COLS && gy >= 0 && gy < ROWS) {
-					targetGrid[gy][gx].s = 1;
-					targetGrid[gy][gx].a = gentle ? Math.floor(Math.random() * 5) : 0;
-					targetGrid[gy][gx].g = 1;
-				}
-			}
-		}
+		if (chosen) stampPattern(grid, chosen.cells, gentle);
 	}
 
 	// Blur a small square once per color. A CSS blur on a fixed, viewport-sized
@@ -366,23 +225,25 @@
 	const gray = $derived(createPalette('finished'));
 
 	function drawGrid() {
-		if (!ctx || !COLS || !ROWS) return;
+		const context = ctx;
+		const { cols, rows, alive, age, glow, tint } = grid;
+		if (!context || !cols || !rows) return;
 		const primary = theme === 'finished' ? gray : teal;
 		const secondary = theme === 'mixed' ? gray : primary;
 		const padding = primary.padding;
-		ctx.clearRect(0, 0, canvas.width, canvas.height);
+		context.clearRect(0, 0, canvas.width, canvas.height);
 		// Adjacent squares contribute to the same softened edge.
-		ctx.globalCompositeOperation = 'lighter';
-		for (let y = 0; y < ROWS; y++) {
-			for (let x = 0; x < COLS; x++) {
-				const cell = grid[y][x];
-				if (!cell.s && cell.g < 0.04) continue;
-				const palette = cell.t ? secondary : primary;
+		context.globalCompositeOperation = 'lighter';
+		for (let y = 0; y < rows; y++) {
+			for (let x = 0; x < cols; x++) {
+				const i = y * cols + x;
+				if (!alive[i] && glow[i] < 0.04) continue;
+				const palette = tint[i] ? secondary : primary;
 				let tile = palette.alive;
-				if (cell.s && cell.a < 2) tile = palette.aliveLight;
-				else if (cell.s && cell.a > 8) tile = palette.aliveDark;
-				ctx.globalAlpha = cell.s ? 0.11 + cell.g * 0.22 : cell.g * 0.06;
-				ctx.drawImage(tile, x * TILE_SIZE - padding, y * TILE_SIZE - padding);
+				if (alive[i] && age[i] < 2) tile = palette.aliveLight;
+				else if (alive[i] && age[i] > 8) tile = palette.aliveDark;
+				context.globalAlpha = alive[i] ? 0.11 + glow[i] * 0.22 : glow[i] * 0.06;
+				context.drawImage(tile, x * TILE_SIZE - padding, y * TILE_SIZE - padding);
 			}
 		}
 	}

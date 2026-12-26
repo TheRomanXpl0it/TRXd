@@ -38,6 +38,7 @@ export interface SiteContent {
 	home: {
 		template: 'rome' | 'minimal' | 'terminal' | 'banner';
 		artwork: string;
+		sceneSvg: string;
 		heroTitle: string;
 		heroDescription: string;
 		primaryCtaLabel: string;
@@ -89,6 +90,7 @@ const defaultSiteContent: SiteContent = {
 	home: {
 		template: 'rome',
 		artwork: '',
+		sceneSvg: '',
 		heroTitle: 'Welcome to TRXD',
 		heroDescription: 'A platform for hackers and cybersecurity enthusiasts',
 		primaryCtaLabel: 'Play',
@@ -223,6 +225,7 @@ export function normalizeSiteContent(value: unknown): SiteContent {
 					? home.template
 					: 'rome',
 			artwork: asString(home.artwork, '').trim(),
+			sceneSvg: asString(home.sceneSvg, '').trim(),
 			heroTitle: asString(home.heroTitle, defaultSiteContent.home.heroTitle),
 			heroDescription: asString(home.heroDescription, defaultSiteContent.home.heroDescription),
 			primaryCtaLabel: asString(home.primaryCtaLabel, defaultSiteContent.home.primaryCtaLabel),

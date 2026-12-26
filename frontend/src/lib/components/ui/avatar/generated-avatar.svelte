@@ -1,4 +1,6 @@
 <script module lang="ts">
+	import { getContext } from 'svelte';
+	export { avatarEffects };
 	let avatarCounter = 0;
 </script>
 
@@ -10,6 +12,8 @@
 	}: { seed: string; size?: number; class?: string } = $props();
 
 	const uid = `av-${++avatarCounter}`;
+	const shared = getContext<string | undefined>(avatarEffects);
+	const group = shared ?? uid;
 
 	// --- 1. Deterministic Randomness ---
 	function cyrb128(input: any) {
@@ -148,11 +152,20 @@
 
 		return {
 			palette,
-			layers,
-			uniqueId: uid
+			layers
 		};
 	});
 </script>
+
+{#snippet avatarEffects(scope: string)}
+	<filter id="{scope}-shadow" x="-50%" y="-50%" width="200%" height="200%">
+		<feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#000" flood-opacity="0.25" />
+		<feDropShadow dx="0" dy="1" stdDeviation="4" flood-color="#000" flood-opacity="0.1" />
+	</filter>
+	<mask id="{scope}-mask">
+		<circle cx="50" cy="50" r="50" fill="white" />
+	</mask>
+{/snippet}
 
 <svg
 	viewBox="0 0 100 100"
@@ -165,7 +178,7 @@
 >
 	<defs>
 		{#if size >= 64}
-			<filter id="{config.uniqueId}-paper">
+			<filter id="{uid}-paper">
 				<feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="3" result="noise" />
 				<feDiffuseLighting in="noise" lighting-color="white" surfaceScale="1">
 					<feDistantLight azimuth="45" elevation="60" />
@@ -174,35 +187,25 @@
 			</filter>
 		{/if}
 
-		<filter id="{config.uniqueId}-shadow" x="-50%" y="-50%" width="200%" height="200%">
-			<feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#000" flood-opacity="0.25" />
-			<feDropShadow dx="0" dy="1" stdDeviation="4" flood-color="#000" flood-opacity="0.1" />
-		</filter>
+		{#if !shared}{@render avatarEffects(uid)}{/if}
 
 		{#each config.layers as layer, i}
-			<linearGradient id="{config.uniqueId}-g-{i}" x1="0%" y1="0%" x2="100%" y2="100%">
+			<linearGradient id="{uid}-g-{i}" x1="0%" y1="0%" x2="100%" y2="100%">
 				<stop offset="0%" stop-color={layer.gradient.start} />
 				<stop offset="100%" stop-color={layer.gradient.end} />
 			</linearGradient>
 		{/each}
-
-		<mask id="{config.uniqueId}-mask">
-			<circle cx="50" cy="50" r="50" fill="white" />
-		</mask>
 	</defs>
 
-	<g mask="url(#{config.uniqueId}-mask)">
-		{#each config.layers as layer, i (layer.id)}
-			{@const seedNum = cyrb128(layer.id + seed)}
-			{@const rand = mulberry32(seedNum)}
-
-			<g transform={`rotate(${layer.rotate} 50 50)`} filter="url(#{config.uniqueId}-shadow)">
+	<g mask="url(#{group}-mask)">
+		{#each config.layers as layer, i}
+			<g transform={`rotate(${layer.rotate} 50 50)`} filter="url(#{group}-shadow)">
 				{#if layer.type === 'circle'}
 					<circle
 						cx={layer.x + layer.size / 2}
 						cy={layer.y + layer.size / 2}
 						r={layer.size / 2}
-						fill={`url(#${config.uniqueId}-g-${i})`}
+						fill={`url(#${uid}-g-${i})`}
 					/>
 				{:else if layer.type === 'rect'}
 					<rect
@@ -211,12 +214,12 @@
 						width={layer.size}
 						height={layer.size}
 						rx="8"
-						fill={`url(#${config.uniqueId}-g-${i})`}
+						fill={`url(#${uid}-g-${i})`}
 					/>
 				{:else if layer.type === 'organic'}
 					<path
-						d={generateOrganic(layer.x, layer.y, layer.size, rand)}
-						fill={`url(#${config.uniqueId}-g-${i})`}
+						d={generateOrganic(layer.x, layer.y, layer.size, mulberry32(cyrb128(layer.id + seed)))}
+						fill={`url(#${uid}-g-${i})`}
 					/>
 				{/if}
 			</g>
@@ -226,7 +229,7 @@
 			<rect
 				width="100"
 				height="100"
-				filter="url(#{config.uniqueId}-paper)"
+				filter="url(#{uid}-paper)"
 				opacity="0.4"
 				style="mix-blend-mode: soft-light;"
 			/>

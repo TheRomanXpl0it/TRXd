@@ -17,7 +17,7 @@ const errors = [];
 const ready = {
 	home: 'main h1',
 	signIn: 'main input#password',
-	challenges: '[data-challenge-card="1"] button',
+	challenges: '[data-challenge-card="1"] button[aria-label^="View details"]',
 	scoreboard: 'table[aria-label="Standings"] tbody tr:not([data-loading-row]) a'
 };
 
@@ -223,8 +223,8 @@ async function interactions() {
 				for (let pass = 0; pass <= repetitions; pass++) {
 					for (const action of ['filter', 'clear']) {
 						const before = await metrics(cdp);
-						// Measure from a single input event until after the next render opportunity.
-						const { count, elapsed } = await page.evaluate(
+						// A lightweight placeholder alone is not an interactive card.
+						const { count, mounted, elapsed } = await page.evaluate(
 							async ({ cards, action }) => {
 								const input = document.querySelector('[aria-label="Search challenges"]');
 								const frame = () => new Promise(requestAnimationFrame);
@@ -233,10 +233,16 @@ async function interactions() {
 								input.value = action === 'filter' ? 'Challenge ' + cards : '';
 								input.dispatchEvent(new Event('input', { bubbles: true }));
 								await frame();
+								const selector = '[data-challenge-card] button[aria-label^="View details"]';
+								while (!document.querySelector(selector)) {
+									if (performance.now() - start > 5000) throw new Error('No interactive cards');
+									await frame();
+								}
 								await frame();
 								const elapsed = performance.now() - start;
 								return {
 									count: document.querySelectorAll('[data-challenge-card]').length,
+									mounted: document.querySelectorAll(selector).length,
 									elapsed
 								};
 							},
@@ -244,11 +250,14 @@ async function interactions() {
 						);
 						const after = await metrics(cdp);
 						assert.equal(count, action === 'filter' ? 1 : cards);
+						if (action === 'filter') assert.equal(mounted, 1);
+						else assert(mounted > 0 && mounted < cards);
 						if (pass)
 							emit({
 								group: 'interact',
 								mobile,
 								cards,
+								mounted,
 								pass,
 								action,
 								elapsed,

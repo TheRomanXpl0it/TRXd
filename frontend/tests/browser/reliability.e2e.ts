@@ -41,13 +41,26 @@ test('permission failures keep the challenge page and the server explanation unt
 }) => {
 	let reads = 0;
 	const reason = 'Your team cannot access this category.';
+	// Force the initial preload to fail before the page subscribes to the query.
+	let mount!: () => void;
+	const board = new Promise<void>((resolve) => (mount = resolve));
+	await page.route('**/_app/immutable/nodes/*.js', async (route) => {
+		if (!/\/nodes\/[01]\./.test(route.request().url())) await board;
+		await route.continue();
+	});
 	await page.route('**/api/info', (route) => route.fulfill({ json: player }));
 	await page.route('**/api/challenges', (route) =>
 		++reads === 1
 			? route.fulfill({ status: 403, json: { error: reason } })
 			: route.fulfill({ json: [challenge] })
 	);
-	await page.goto('/challenges');
+	const first = page.waitForResponse('**/api/challenges');
+	try {
+		await page.goto('/challenges', { waitUntil: 'domcontentloaded' });
+		await (await first).finished();
+	} finally {
+		mount();
+	}
 	await expect(page.getByRole('alert')).toContainText(reason);
 	await expect(page).toHaveURL(/\/challenges$/);
 	expect(reads).toBe(1);

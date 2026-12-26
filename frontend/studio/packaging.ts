@@ -74,6 +74,8 @@ export function createBrandingFiles(
 		.replaceAll('>', '&gt;');
 	const titleBlock = /<!-- app-title:start -->[\s\S]*?<!-- app-title:end -->/;
 	const themeTag = /<script src="\/theme\.js(?:\?[^"]*)?"><\/script>/;
+	const themePreload = /<link rel="preload" href="\/theme\.js(?:\?[^"]*)?"/;
+	const themeUrl = '/theme.js?v=' + version;
 	if (!titleBlock.test(indexHtml) || !themeTag.test(indexHtml))
 		throw new Error('The TRXd build needs its original title and theme markers.');
 	result['index.html'] = indexHtml
@@ -81,7 +83,8 @@ export function createBrandingFiles(
 			titleBlock,
 			() => '<!-- app-title:start -->\n\t\t<title>' + title + '</title>\n\t\t<!-- app-title:end -->'
 		)
-		.replace(themeTag, '<script src="/theme.js?v=' + version + '"></script>');
+		.replace(themePreload, '<link rel="preload" href="' + themeUrl + '"')
+		.replace(themeTag, '<script src="' + themeUrl + '"></script>');
 	result['site-content.json'] = JSON.stringify(config, null, 2) + '\n';
 	const custom =
 		config.theme.primary !== defaultTheme.primary ||

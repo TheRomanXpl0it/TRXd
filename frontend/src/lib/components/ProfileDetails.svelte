@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { Tabs } from 'bits-ui';
 	import { useQueryClient } from '@tanstack/svelte-query';
 	import { CalendarDays, LayoutGrid, List } from '@lucide/svelte';
 	import { tick } from 'svelte';
@@ -9,12 +8,13 @@
 	import { categoryProgress, solveHistory } from '$lib/utils/profile';
 	import ErrorMessage from './ui/error-message.svelte';
 	import ProfileBadges from './ProfileBadges.svelte';
-	import ProfileEditor from './ProfileEditor.svelte';
+	import type ProfileEditor from './ProfileEditor.svelte';
+	import { showError } from '$lib/utils/toast';
+	import LoadingSection from './LoadingSection.svelte';
 	import ProfileHeader from './ProfileHeader.svelte';
 	import ProfileStats from './ProfileStats.svelte';
 	import CategoryBreakdown from './CategoryBreakdown.svelte';
 	import ProfileActivity from './ProfileActivity.svelte';
-	import SolvesTable from './SolvesTable.svelte';
 
 	let {
 		profile,
@@ -38,10 +38,11 @@
 		noTeam?: boolean;
 	} = $props();
 
+	const uid = $props.id();
 	const tabs = [
 		{ id: 'overview', label: 'Overview', icon: LayoutGrid },
 		{ id: 'solves', label: 'Solves', icon: List }
-	];
+	] as const;
 	const isTeam = $derived(members !== undefined);
 	const badges = $derived(affiliation?.badges ?? profile?.badges ?? []);
 	const unavailable = $derived(!!teamError && !solves.length);
@@ -81,11 +82,54 @@
 				: solves.reduce((sum, s) => sum + Number(s.points), 0))
 	);
 
-	let active = $state('overview');
+	let active = $state<(typeof tabs)[number]['id']>('overview');
 	let category = $state('');
 	let solver = $state('');
 	let tabBar: HTMLDivElement;
+	let Editor = $state.raw<typeof ProfileEditor>();
 	let editor = $state<ProfileEditor>();
+	let opening = $state(false);
+
+	async function edit() {
+		if (Editor) return editor?.open();
+		if (opening) {
+			opening = false;
+			return;
+		}
+		opening = true;
+		try {
+			Editor = (await import('./ProfileEditor.svelte')).default;
+			await tick();
+			if (opening) editor?.open();
+		} catch (error) {
+			if (opening) showError(error, 'Could not load the profile editor.');
+		} finally {
+			opening = false;
+		}
+	}
+
+	function moveTab(event: KeyboardEvent, index: number) {
+		let next: number;
+		switch (event.key) {
+			case 'Home':
+				next = 0;
+				break;
+			case 'End':
+				next = tabs.length - 1;
+				break;
+			case 'ArrowRight':
+				next = (index + 1) % tabs.length;
+				break;
+			case 'ArrowLeft':
+				next = (index + tabs.length - 1) % tabs.length;
+				break;
+			default:
+				return;
+		}
+		event.preventDefault();
+		active = tabs[next].id;
+		tabBar.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next].focus({ preventScroll: true });
+	}
 
 	async function showSolves(filter: { category?: string; member?: number }) {
 		category = filter.category ?? '';
@@ -110,34 +154,43 @@
 		{isTeam}
 		{affiliation}
 		{loadingTeam}
-		onEdit={onSave ? () => editor?.open() : undefined}
+		onEdit={onSave ? edit : undefined}
+		bind:opening
 	/>
-	{#if onSave && profile}
-		<ProfileEditor bind:this={editor} {profile} {isTeam} {onSave} />
+	{#if Editor && onSave && profile}
+		<Editor bind:this={editor} {profile} {isTeam} {onSave} />
 	{/if}
 
 	<ProfileStats {score} {solves} {history} {categories} {loading} {emptyLink} {unavailable} />
 
-	<Tabs.Root bind:value={active} class="min-w-0 space-y-4 sm:space-y-5">
+	<div class="min-w-0 space-y-4 sm:space-y-5">
 		<div
 			bind:this={tabBar}
 			class="flex min-w-0 scroll-mt-24 items-center justify-between gap-2 border-b"
 		>
-			<Tabs.List
+			<div
+				role="tablist"
 				aria-label={isTeam ? 'Team sections' : 'Account sections'}
 				class="flex shrink-0 gap-4 sm:gap-5"
 			>
-				{#each tabs as tab}
-					<Tabs.Trigger
-						value={tab.id}
+				{#each tabs as tab, i}
+					<button
+						type="button"
+						role="tab"
+						id="{uid}-{tab.id}"
+						aria-selected={active === tab.id}
+						aria-controls="{uid}-{tab.id}-panel"
+						tabindex={active === tab.id ? 0 : -1}
 						disabled={!profile}
-						class="-mb-px inline-flex h-11 items-center gap-2 border-b-2 border-transparent px-1 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[state=active]:border-teal-500 data-[state=active]:text-foreground"
+						onclick={() => (active = tab.id)}
+						onkeydown={(event) => moveTab(event, i)}
+						class="-mb-px inline-flex h-11 items-center gap-2 border-b-2 border-transparent px-1 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-selected:border-teal-500 aria-selected:text-foreground"
 					>
 						<tab.icon class="size-4" />
 						{tab.label}
-					</Tabs.Trigger>
+					</button>
 				{/each}
-			</Tabs.List>
+			</div>
 			{#if badges.length}
 				<ProfileBadges {badges} shared={!!affiliation} />
 			{/if}
@@ -146,7 +199,14 @@
 			<ErrorMessage title="Error loading team data" message={teamError} {onRetry} />
 		{/if}
 		{#if !unavailable}
-			<Tabs.Content value="overview" class="min-w-0">
+			<div
+				role="tabpanel"
+				id="{uid}-overview-panel"
+				aria-labelledby="{uid}-overview"
+				hidden={active !== 'overview'}
+				tabindex="0"
+				class="min-w-0"
+			>
 				{#if active === 'overview'}
 					<div
 						class="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(19rem,1fr)] lg:gap-5 lg:has-[[aria-expanded=true]]:items-start"
@@ -179,8 +239,15 @@
 						{/if}
 					</div>
 				{/if}
-			</Tabs.Content>
-			<Tabs.Content value="solves" class="min-w-0">
+			</div>
+			<div
+				role="tabpanel"
+				id="{uid}-solves-panel"
+				aria-labelledby="{uid}-solves"
+				hidden={active !== 'solves'}
+				tabindex="0"
+				class="min-w-0"
+			>
 				{#if active === 'solves'}
 					<div class="content-reveal overflow-clip rounded-xl border bg-card shadow-sm">
 						{#if noTeam && !solves.length}
@@ -188,11 +255,21 @@
 								This user has not joined a team yet.
 							</div>
 						{:else}
-							<SolvesTable {solves} {members} {loading} bind:category bind:solver />
+							{#await import('./SolvesTable.svelte')}
+								<LoadingSection label="Loading solve history" />
+							{:then module}
+								<module.default {solves} {members} {loading} bind:category bind:solver />
+							{:catch error}
+								<ErrorMessage
+									title="Could not load solve history"
+									message={error.message}
+									onRetry={() => location.reload()}
+								/>
+							{/await}
 						{/if}
 					</div>
 				{/if}
-			</Tabs.Content>
+			</div>
 		{/if}
-	</Tabs.Root>
+	</div>
 </div>

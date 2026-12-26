@@ -16,3 +16,7 @@ export const queryClient = new QueryClient({
 		}
 	}
 });
+
+// Profile details can include entire solve histories. Keep directory pages on the default lifetime.
+queryClient.setQueryDefaults(['user'], { gcTime: 60_000 });
+queryClient.setQueryDefaults(['team'], { gcTime: 60_000 });

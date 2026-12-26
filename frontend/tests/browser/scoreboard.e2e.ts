@@ -234,6 +234,32 @@ test('manual refresh keeps both panels visible and updates them together', async
 	expect(calls).toEqual({ rankings: 2, graph: 2 });
 });
 
+test('a refresh skips unchanged score timestamps and still applies new results', async ({
+	page
+}) => {
+	const graph = structuredClone(history);
+	await setup(page, { graph });
+	await page.goto('/scoreboard');
+	const legend = page.getByRole('button', { name: 'Byte Club' });
+	await expect(legend).toHaveAccessibleDescription(/^1,200 points/);
+	await expect(page.getByText('Final', { exact: true })).toBeVisible();
+	// Track one solve timestamp, excluding unrelated parsing of the event schedule.
+	await page.evaluate((timestamp) => {
+		const parse = Date.parse;
+		Date.parse = (value) => {
+			if (value === timestamp) performance.mark('score-parsed');
+			return parse(value);
+		};
+	}, at(6));
+	const refresh = page.getByRole('button', { name: 'Refresh scores' });
+	await refresh.click();
+	await expect(refresh).toBeEnabled();
+	expect(await page.evaluate(() => performance.getEntriesByName('score-parsed').length)).toBe(0);
+	graph[0].submissions.at(-1)!.score = 1300;
+	await refresh.click();
+	await expect(legend).toHaveAccessibleDescription(/^1,300 points/);
+});
+
 test('the live window starts polling and stops after the final refresh', async ({ page }) => {
 	await page.clock.install({ time: start });
 	const calls = await setup(page, { upcoming: true });
@@ -372,24 +398,50 @@ test('hiding the legend gives the plot its space without moving the standings', 
 		const frame = await panel.boundingBox();
 		const table = await standings.boundingBox();
 		const original = await plot.boundingBox();
+		const key = await legend.boundingBox();
+		expect(key!.y).toBeGreaterThanOrEqual(original!.y + original!.height - 1);
+		expect(original!.width).toBeGreaterThan(frame!.width * 0.9);
+		await expect(plot.locator('path[data-series]')).toHaveCount(10);
+		await expect(plot.locator('linearGradient')).toHaveCount(0);
 
 		await page.getByRole('button', { name: 'Hide legend', expanded: true }).click();
 		await expect(legend).toBeHidden();
 		expect(await panel.boundingBox()).toEqual(frame);
 		expect(await standings.boundingBox()).toEqual(table);
 		const expanded = await plot.boundingBox();
-		if (width >= 1024) {
-			expect(expanded!.height).toBe(original!.height);
-			expect(expanded!.width).toBeGreaterThan(original!.width);
-		} else {
-			expect(expanded!.height).toBeGreaterThan(original!.height);
-		}
+		// The legend now sits below a full-width plot at every breakpoint.
+		expect(expanded!.width).toBe(original!.width);
+		expect(expanded!.height).toBeGreaterThan(original!.height);
 
 		await page.getByRole('button', { name: 'Show legend', expanded: false }).click();
 		await expect(legend).toBeVisible();
 		expect(await plot.boundingBox()).toEqual(original);
 		expect(await standings.boundingBox()).toEqual(table);
 	}
+});
+
+test('replay skips offscreen frames and catches up to elapsed time on return', async ({ page }) => {
+	await page.clock.install();
+	await page.setViewportSize({ width: 1200, height: 600 });
+	await setup(page);
+	await page.goto('/scoreboard');
+	const chart = page.getByRole('region', { name: 'Score progression' });
+	const slider = page.getByRole('slider');
+	await page.getByRole('button', { name: 'Replay', exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+	await page.getByRole('table').getByRole('row').last().scrollIntoViewIfNeeded();
+	await expect(chart).not.toBeInViewport();
+	await page.clock.runFor(64);
+	const hidden = await slider.inputValue();
+	await page.clock.fastForward(7000);
+	expect(await slider.inputValue()).toBe(hidden);
+	await chart.scrollIntoViewIfNeeded();
+	await expect(chart).toBeInViewport();
+	// Seven seconds of an 18-second replay cover over nine hours of this 24-hour event.
+	await expect.poll(async () => Number(await slider.inputValue())).toBeGreaterThan(9 * hour);
+	await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+	await page.clock.fastForward(20_000);
+	await expect(page.getByRole('button', { name: 'Replay', exact: true })).toBeVisible();
 });
 
 test('a complete replay returns to the latest score', async ({ page }) => {
@@ -421,4 +473,108 @@ test.describe('touch controls', () => {
 		await page.getByRole('button', { name: 'Return to latest scores' }).tap();
 		await expect(entry).toHaveAccessibleDescription(/^900 points/);
 	});
+});
+
+test('a compact heading leads directly into the graph with medals only in the standings', async ({
+	page
+}) => {
+	await setup(page);
+	await page.goto('/scoreboard');
+	const header = page
+		.locator('main header')
+		.filter({ has: page.getByRole('heading', { name: 'Scoreboard', exact: true }) });
+	await expect(page.getByRole('table').locator('[data-medal]')).toHaveCount(3);
+	await expect(page.getByRole('list', { name: 'Podium' })).toHaveCount(0);
+	await expect(header.locator('img, [data-medal], #rome-sun')).toHaveCount(0);
+	for (const width of [320, 390, 768, 1440]) {
+		await page.setViewportSize({ width, height: 800 });
+		await expect(header).toBeVisible();
+		expect((await header.boundingBox())!.height).toBeLessThan(72);
+		await expect(page.getByRole('img', { name: 'Score history' })).toBeInViewport({ ratio: 1 });
+	}
+});
+
+test('a single team remains linked when no graph data is available', async ({ page }) => {
+	await setup(page, { ranked: teams.slice(0, 1), graph: [] });
+	await page.route('**/api/scoreboard?*', (route) =>
+		route.fulfill({ json: { total: 1, teams: teams.slice(0, 1) } })
+	);
+	await page.goto('/scoreboard');
+	const standings = page.getByRole('table', { name: 'Standings' });
+	await expect(standings.getByRole('link')).toHaveCount(1);
+	await expect(standings.getByRole('link')).toHaveAttribute('href', '/team/8');
+	await expect(page.getByText('No score history yet')).toBeVisible();
+});
+
+test('an unscheduled graph fits all solves and can switch back to the full elapsed timeline', async ({
+	page
+}) => {
+	await page.clock.install({ time: start + 24 * 10 * hour });
+	await setup(page);
+	await page.route('**/api/info', (route) => route.fulfill({ json: { user_mode: false } }));
+	await page.goto('/scoreboard');
+	const slider = page.getByRole('slider', { name: 'Explore score history' });
+	const fit = page.getByRole('button', { name: 'Fit', exact: true });
+	await expect(fit).toHaveAttribute('aria-pressed', 'true');
+	const span = Number(await slider.getAttribute('max'));
+	const times = history.flatMap((entry) =>
+		entry.submissions.map((solve) => Date.parse(solve.timestamp))
+	);
+	const active = Math.max(...times) - Math.min(...times);
+	expect(span).toBeGreaterThanOrEqual(active);
+	expect(span).toBeLessThan(active + hour);
+	await expect(page.getByRole('button', { name: 'Chronos' })).toHaveAccessibleDescription(
+		/^900 points/
+	);
+	const team = page.getByRole('button', { name: 'Byte Club' });
+	await expect(team).toHaveAccessibleDescription(/^1,200 points/);
+	await page.getByRole('button', { name: 'All', exact: true }).click();
+	expect(Number(await slider.getAttribute('max'))).toBeGreaterThan(238 * hour);
+	await page.getByRole('button', { name: '1h', exact: true }).click();
+	await expect(slider).toHaveAttribute('max', String(hour));
+	await fit.click();
+	await expect(slider).toHaveAttribute('max', String(span));
+	await slider.press('Home');
+	await expect(team).toHaveAccessibleDescription(/^100 points/);
+	await slider.press('End');
+	await expect(team).toHaveAccessibleDescription(/^1,200 points/);
+});
+
+test('standings avatars share shadows and keep separate gradients across pages', async ({
+	page
+}) => {
+	await setup(page);
+	await page.goto('/scoreboard');
+	const table = page.getByRole('table', { name: 'Standings' });
+	const avatars = table.locator('tbody svg[viewBox="0 0 100 100"]');
+	async function effects(count: number) {
+		await expect(avatars).toHaveCount(count);
+		return avatars.evaluateAll((items) => {
+			const masks = new Set<string>();
+			const shadows = new Set<string>();
+			const gradients = new Set<string>();
+			function resolve(node: Element, attribute: string) {
+				const id = node.getAttribute(attribute)!.slice(5, -1);
+				const effect = document.getElementById(id);
+				if (!effect || effect.namespaceURI !== 'http://www.w3.org/2000/svg')
+					throw new Error('Unresolved avatar effect ' + id);
+				return effect;
+			}
+			for (const svg of items) {
+				masks.add(resolve(svg.querySelector('g[mask]')!, 'mask').id);
+				for (const layer of svg.querySelectorAll('g[filter]')) {
+					const shadow = resolve(layer, 'filter');
+					if (shadow.querySelectorAll('feDropShadow').length !== 2)
+						throw new Error('Missing layer shadows');
+					shadows.add(shadow.id);
+					gradients.add(resolve(layer.firstElementChild!, 'fill').id);
+				}
+			}
+			return { masks: masks.size, shadows: shadows.size, gradients: gradients.size };
+		});
+	}
+	await expect(effects(20)).resolves.toEqual({ masks: 1, shadows: 1, gradients: 60 });
+	await page.getByRole('button', { name: 'Page 2', exact: true }).click();
+	await expect(table.getByText('Astra')).toBeVisible();
+	await expect(effects(1)).resolves.toEqual({ masks: 1, shadows: 1, gradients: 3 });
 });

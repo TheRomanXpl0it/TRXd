@@ -39,9 +39,11 @@ describe('CountrySelect Component', () => {
 
     it('opens popover on click and shows items', async () => {
         const user = userEvent.setup();
+        vi.mocked(countriesUtil.getCountryItems).mockClear();
         renderWithProviders(CountrySelect);
 
         const trigger = screen.getByRole('combobox');
+        expect(countriesUtil.getCountryItems).not.toHaveBeenCalled();
         await user.click(trigger);
 
         // Popover might be async
@@ -50,6 +52,7 @@ describe('CountrySelect Component', () => {
             expect(screen.getByText('Italy')).toBeInTheDocument();
             expect(screen.getByText('United States')).toBeInTheDocument();
         });
+        expect(countriesUtil.getCountryItems).toHaveBeenCalledOnce();
     });
 
     it('filters countries when searching', async () => {

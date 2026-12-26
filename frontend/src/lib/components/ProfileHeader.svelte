@@ -10,8 +10,7 @@
 		UserRound
 	} from '@lucide/svelte';
 	import type { Team, User } from '$lib/types';
-	import * as Popover from '$lib/components/ui/popover';
-	import { Button } from '$lib/components/ui/button';
+	import ProfilePopover from './ProfilePopover.svelte';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import GeneratedAvatar from '$lib/components/ui/avatar/generated-avatar.svelte';
 	import CountryFlag from '$lib/components/ui/country-flag.svelte';
@@ -25,13 +24,15 @@
 		isTeam,
 		affiliation,
 		loadingTeam,
-		onEdit
+		onEdit,
+		opening = $bindable(false)
 	}: {
 		profile: Team | User | null;
 		isTeam: boolean;
 		affiliation?: Team | null;
 		loadingTeam: boolean;
 		onEdit?: () => void;
+		opening?: boolean;
 	} = $props();
 
 	const country = $derived(getCountryByIso3(profile?.country ?? ''));
@@ -40,6 +41,8 @@
 	const metadata = $derived(profile?.country || date || profile?.email);
 	const settings = $derived(isTeam ? 'Settings' : 'Change password');
 	const edit = $derived(isTeam ? 'Edit team profile' : 'Edit profile');
+	const action =
+		'inline-flex shrink-0 items-center justify-center gap-2 rounded-md border bg-background text-sm font-medium whitespace-nowrap shadow-xs transition outline-none hover:bg-accent hover:text-accent-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:border-input dark:bg-input/30 dark:hover:bg-input/50 [&_svg]:size-4 [&_svg]:shrink-0';
 
 	async function share() {
 		if (!profile) return;
@@ -134,12 +137,14 @@
 						</span>
 					{/if}
 					{#if profile.email}
-						<Popover.Root>
-							<Popover.Trigger
-								aria-label="Show email address"
-								title={profile.email}
-								class="-my-1.5 inline-flex h-8 min-w-5 items-center gap-1.5 rounded-sm transition-colors hover:text-foreground"
-							>
+						<ProfilePopover
+							label="Show email address"
+							title={profile.email}
+							triggerClass="-my-1.5 inline-flex h-8 min-w-5 items-center gap-1.5 rounded-sm transition-colors hover:text-foreground"
+							align="start"
+							contentClass="w-fit max-w-[calc(100vw-3rem)] px-3 py-2 text-sm wrap-anywhere select-text"
+						>
+							{#snippet trigger()}
 								<Mail class="size-3.5 shrink-0" />
 								{#if profile.country && date}
 									<span class="hidden @xs/meta:inline @md/meta:hidden">Email</span>
@@ -147,15 +152,9 @@
 								{:else}
 									<span class="truncate">{profile.email}</span>
 								{/if}
-							</Popover.Trigger>
-							<Popover.Content
-								align="start"
-								collisionPadding={16}
-								class="w-fit max-w-[calc(100vw-3rem)] px-3 py-2 text-sm wrap-anywhere select-text"
-							>
-								{profile.email}
-							</Popover.Content>
-						</Popover.Root>
+							{/snippet}
+							{profile.email}
+						</ProfilePopover>
 					{/if}
 				</div>
 			{/if}
@@ -175,34 +174,38 @@
 		class="col-start-2 row-start-1 flex items-center justify-end gap-1.5 sm:col-start-3 sm:gap-2"
 	>
 		{#if profile}
-			<Button
-				variant="outline"
-				size="icon"
+			<button
+				type="button"
+				class="{action} size-9"
 				aria-label="Copy profile link"
 				title="Copy profile link"
 				onclick={share}
 			>
 				<Link2 />
-			</Button>
+			</button>
 			{#if onEdit}
-				<Button
-					variant="outline"
-					size="icon"
+				<a
+					class="{action} size-9"
 					href={isTeam ? '/settings/team' : '/settings/profile#security'}
 					aria-label={settings}
 					title={settings}
 				>
 					{#if isTeam}<Settings />{:else}<KeyRound />{/if}
-				</Button>
-				<Button
-					variant="outline"
+				</a>
+				<button
+					type="button"
 					aria-label={edit}
+					aria-busy={opening}
 					title={edit}
 					onclick={onEdit}
-					class="max-lg:size-9 max-lg:p-0"
+					onblur={() => (opening = false)}
+					onkeydown={(event) => {
+						if (event.key === 'Escape') opening = false;
+					}}
+					class="{action} h-9 max-lg:w-9 lg:px-3 lg:py-2"
 				>
 					<Pencil /> <span class="hidden lg:inline">{isTeam ? 'Edit team' : edit}</span>
-				</Button>
+				</button>
 			{/if}
 		{:else}
 			<Skeleton class="size-9" />

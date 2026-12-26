@@ -18,6 +18,8 @@
 		onchange: (role: 'Player' | 'Author') => void;
 	} = $props();
 
+	// Each row needs its trigger, but only an open or closing menu needs a portal.
+	let showing = $state(false);
 	const selected = $derived(role === 'Admin' || role === 'Author' ? role : 'Player');
 	const icons = { Player: UserRound, Author: KeyRound, Admin: ShieldCheck };
 	const Icon = $derived(icons[selected]);
@@ -29,7 +31,15 @@
 	}
 </script>
 
-<Select.Root type="single" bind:value={() => selected, change} disabled={unavailable || busy}>
+<Select.Root
+	type="single"
+	bind:value={() => selected, change}
+	disabled={unavailable || busy}
+	onOpenChange={(open) => {
+		if (open) showing = true;
+	}}
+	onOpenChangeComplete={(open) => (showing = open)}
+>
 	<Select.Trigger
 		aria-label="Role for {name}"
 		title={unavailable ? 'Search by name or email to edit role' : undefined}
@@ -45,18 +55,20 @@
 		{/if}
 		{selected}
 	</Select.Trigger>
-	<Select.Content class="min-w-(--bits-select-anchor-width) rounded-lg p-1">
-		{#each Object.entries(icons) as [value, RoleIcon]}
-			{#if value !== 'Admin' || selected === 'Admin'}
-				<Select.Item
-					{value}
-					disabled={value === 'Admin'}
-					class="rounded-md py-2 text-xs font-semibold data-[selected]:bg-teal-500/10 data-[selected]:text-teal-700 dark:data-[selected]:text-teal-400"
-				>
-					<RoleIcon class="size-3.5" aria-hidden="true" />
-					{value}
-				</Select.Item>
-			{/if}
-		{/each}
-	</Select.Content>
+	{#if showing}
+		<Select.Content class="min-w-(--bits-select-anchor-width) rounded-lg p-1">
+			{#each Object.entries(icons) as [value, RoleIcon]}
+				{#if value !== 'Admin' || selected === 'Admin'}
+					<Select.Item
+						{value}
+						disabled={value === 'Admin'}
+						class="rounded-md py-2 text-xs font-semibold data-[selected]:bg-teal-500/10 data-[selected]:text-teal-700 dark:data-[selected]:text-teal-400"
+					>
+						<RoleIcon class="size-3.5" aria-hidden="true" />
+						{value}
+					</Select.Item>
+				{/if}
+			{/each}
+		</Select.Content>
+	{/if}
 </Select.Root>

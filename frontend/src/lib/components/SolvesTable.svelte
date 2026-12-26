@@ -6,8 +6,9 @@
 	import CategoryIcon from './challenges/CategoryIcon.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { ArrowDown, ArrowUp, Droplet, Trophy } from '@lucide/svelte';
-	import * as Tooltip from '$lib/components/ui/tooltip';
-	import { formatDateTime24h, formatTimeSince, formatNumber } from '$lib/utils/formatting';
+	import SolveTime from './SolveTime.svelte';
+	import { formatNumber } from '$lib/utils/formatting';
+	import { milliseconds } from '$lib/utils/score-history';
 	import type { Solve } from '$lib/types';
 
 	type SolveRow = Partial<Solve> & { value?: number; score?: number };
@@ -81,23 +82,28 @@
 			case 'solver':
 				return solverName(solve.user_id);
 			case 'timestamp':
-				return new Date(solve.timestamp ?? 0).getTime() || 0;
+				return milliseconds(solve.timestamp) || 0;
 			default:
 				return solve[sortKey] ?? '';
 		}
 	}
 
-	const sortedSolves = $derived.by(() => {
-		const source = solves.filter(
-			(s) => (!category || s.category === category) && (!solver || String(s.user_id) === solver)
-		);
-		return source.sort((a, b) => {
-			const first = sortValue(a);
-			const second = sortValue(b);
-			if (first === second) return 0;
-			return (first < second ? -1 : 1) * (ascending ? 1 : -1);
-		});
+	// Compute one key per row, including when timestamps are out of order.
+	// Changing a filter can now reuse the sort and preserves stable ties.
+	const ordered = $derived.by(() => {
+		const direction = ascending ? 1 : -1;
+		return solves
+			.map((solve) => ({ solve, value: sortValue(solve) }))
+			.sort((a, b) => (a.value === b.value ? 0 : (a.value < b.value ? -1 : 1) * direction))
+			.map(({ solve }) => solve);
 	});
+	const sortedSolves = $derived(
+		category || solver
+			? ordered.filter(
+					(s) => (!category || s.category === category) && (!solver || String(s.user_id) === solver)
+				)
+			: ordered
+	);
 </script>
 
 {#if !loading && !solves.length}
@@ -221,11 +227,16 @@
 							</Table.Row>
 						{:else}
 							{#each visible as solve}
-								{@const age = formatTimeSince(solve.timestamp)}
-								<Table.Row
-									class="max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-center max-md:py-2 md:h-14 max-md:[&>td]:p-1"
+								<tr
+									data-slot="table-row"
+									class={Table.rowClass(
+										'max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-center max-md:py-2 md:h-14 max-md:[&>td]:p-1'
+									)}
 								>
-									<Table.Cell class="font-semibold wrap-anywhere whitespace-normal">
+									<td
+										data-slot="table-cell"
+										class={Table.cellClass('font-semibold wrap-anywhere whitespace-normal')}
+									>
 										{#if solve.first_blood}<span title="First blood"
 												><Droplet
 													aria-label="First blood"
@@ -239,23 +250,32 @@
 										{:else}
 											{solve.name || '-'}
 										{/if}
-									</Table.Cell>
-									<Table.Cell class="min-w-0 whitespace-normal max-md:row-start-2">
+									</td>
+									<td
+										data-slot="table-cell"
+										class={Table.cellClass('min-w-0 whitespace-normal max-md:row-start-2')}
+									>
 										<span
 											class="inline-flex max-w-full items-center gap-2 text-[13px] wrap-anywhere text-muted-foreground"
 										>
 											{#if solve.category}<CategoryIcon category={solve.category} />{/if}
 											{solve.category || '-'}
 										</span>
-									</Table.Cell>
-									<Table.Cell
-										class="text-right font-mono text-sm font-semibold text-teal-700 tabular-nums max-md:col-start-2 max-md:row-start-1 dark:text-teal-400"
+									</td>
+									<td
+										data-slot="table-cell"
+										class={Table.cellClass(
+											'text-right font-mono text-sm font-semibold text-teal-700 tabular-nums max-md:col-start-2 max-md:row-start-1 dark:text-teal-400'
+										)}
 									>
 										{getPoints(solve)}<span class="md:hidden">&nbsp;pts</span>
-									</Table.Cell>
+									</td>
 									{#if showSolver}
-										<Table.Cell
-											class="wrap-anywhere whitespace-normal max-md:col-span-2 max-md:row-start-3 max-md:text-xs md:pl-7"
+										<td
+											data-slot="table-cell"
+											class={Table.cellClass(
+												'wrap-anywhere whitespace-normal max-md:col-span-2 max-md:row-start-3 max-md:text-xs md:pl-7'
+											)}
 										>
 											<span class="text-muted-foreground md:hidden">Solved by </span>
 											{#if solve.user_id}
@@ -265,19 +285,17 @@
 											{:else}
 												{solverName(solve.user_id)}
 											{/if}
-										</Table.Cell>
+										</td>
 									{/if}
-									<Table.Cell
-										class="text-right text-muted-foreground max-md:col-start-2 max-md:row-start-2 max-md:text-xs"
+									<td
+										data-slot="table-cell"
+										class={Table.cellClass(
+											'text-right text-muted-foreground max-md:col-start-2 max-md:row-start-2 max-md:text-xs'
+										)}
 									>
-										<Tooltip.Root>
-											<Tooltip.Trigger class="cursor-help">
-												{age === '-' ? 'N/A' : age === '0s' ? 'Just now' : age + ' ago'}
-											</Tooltip.Trigger>
-											<Tooltip.Content><p>{formatDateTime24h(solve.timestamp)}</p></Tooltip.Content>
-										</Tooltip.Root>
-									</Table.Cell>
-								</Table.Row>
+										<SolveTime timestamp={solve.timestamp} />
+									</td>
+								</tr>
 							{/each}
 						{/if}
 					</Table.Body>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	buildHistory,
+	historyReader,
 	hour,
 	milliseconds,
 	snapshotAt,
@@ -59,12 +60,44 @@ describe('score history', () => {
 		expect(snapshotAt([], end).score).toBe(0);
 	});
 
+	it('starts each line at its first solve without colouring the empty baseline', () => {
+		const { points } = buildHistory(data, start, end, end).series[1];
+		const x = (time: number) => (time - start) / hour;
+		const y = (score: number) => 400 - score;
+		expect(stepPath(points, start, start + hour / 2, x, y)).toBe('');
+		expect(stepPath(points, start, end, x, y)).toMatch(/^M1 400\.00H1\.00V300\.00/);
+	});
+
 	it('keeps the previous total when zooming between solves', () => {
 		const { points } = buildHistory(data, start, end, end).series[1];
 		const x = (time: number) => (time - start) / hour;
 		const y = (score: number) => 400 - score;
 		expect(stepPath(points, start + 2 * hour, end, x, y)).toBe('M2 200.00H8.00V0.00H8');
 		expect(stepPath(points, start + 2 * hour, end - hour, x, y)).toBe('M2 200.00H7');
+	});
+
+	it('reuses unchanged points as the live window advances and freezes at the event end', () => {
+		const read = historyReader(data, start, end);
+		const initial = read(start + hour);
+		const refresh = read(start + hour + 60_000);
+		expect(refresh.end).toBe(start + hour + 60_000);
+		expect(refresh.series).toBe(initial.series);
+		const next = read(start + 2 * hour);
+		expect(next.series).toHaveLength(2);
+		expect(next.series[0].name).toBe('Chronos');
+		expect(read(start + hour)).toEqual(initial);
+		const final = read(end);
+		expect(final.series[1].last.score).toBe(400);
+		expect(read(end + hour)).toBe(final);
+	});
+
+	it('moves an inferred start past the minimum axis span without reparsing the first solve', () => {
+		const read = historyReader([{ id: 2, submissions: [{ timestamp: start, score: 100 }] }]);
+		const first = read(start);
+		expect(first.start).toBe(start - 1000);
+		const later = read(start + hour);
+		expect(later.series).toBe(first.series);
+		expect(later.start).toBe(start);
 	});
 
 	it('reuses unchanged snapshots and handles exact boundaries, ties and reverse seeks', () => {

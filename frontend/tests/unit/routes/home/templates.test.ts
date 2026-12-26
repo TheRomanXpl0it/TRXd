@@ -53,7 +53,11 @@ describe('Event templates', () => {
 				'/scoreboard'
 			);
 			expect(screen.getByText('24 hours')).toBeInTheDocument();
-			expect(container.querySelector('#rome-arch') !== null).toBe(template === 'rome');
+			const arches = container.querySelectorAll('use[href^="#rome-arch-"]');
+			expect(arches).toHaveLength(template === 'rome' ? 16 : 0);
+			for (const arch of arches) {
+				expect(container.querySelector(arch.getAttribute('href')!)).toBeInTheDocument();
+			}
 			expect(container.querySelector('header img')).toBeNull();
 		}
 	});
