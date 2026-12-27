@@ -222,7 +222,7 @@ func SetupApi(ctx context.Context, app *fiber.App) {
 	api.Get("/challenges/:id/solves", player, team, start, challenges_solves.Route)
 
 	api.Post("/instances", player, teamStrict, start, instances_create.Route)
-	api.Patch("/instances", player, team, start, instances_update.Route)
+	api.Patch("/instances", player, teamStrict, start, instances_update.Route)
 	api.Delete("/instances", player, team, start, instances_delete.Route)
 	api.Get("/instances", author, instances_get.Route)
 

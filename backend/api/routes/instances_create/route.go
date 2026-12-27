@@ -4,13 +4,13 @@ import (
 	"errors"
 	"time"
 	"trxd/api/middlewares/auth"
+	"trxd/api/middlewares/guards"
 	"trxd/db"
 	"trxd/db/sqlc"
 	"trxd/instancer"
 	"trxd/instancer/instancer_errors"
 	"trxd/utils"
 	"trxd/utils/consts"
-	"trxd/validator"
 
 	"github.com/gofiber/fiber/v2"
 )
@@ -92,12 +92,8 @@ func createInstance(c *fiber.Ctx, tid int32, chall *db.Chall, role sqlc.UserRole
 // @Router /api/instances [post]
 func Route(c *fiber.Ctx) error {
 	var data Data
-	if err := c.BodyParser(&data); err != nil {
-		return utils.Error(c, fiber.StatusBadRequest, consts.InvalidJSON)
-	}
-
-	valid, err := validator.Struct(c, data)
-	if err != nil || !valid {
+	valid, err := guards.BodyParserAndValidate(c, &data)
+	if !valid {
 		return err
 	}
 

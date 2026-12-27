@@ -6,7 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"trxd/db"
+	"trxd/api/middlewares/guards"
 	"trxd/utils"
 	"trxd/utils/consts"
 	"trxd/utils/crypto_utils"
@@ -29,7 +29,7 @@ func extractValidatedAttachments(c *fiber.Ctx, multipartForm *multipart.Form, da
 	}
 
 	valid, err := validator.Struct(c, data)
-	if err != nil || !valid {
+	if !valid {
 		return nil, nil, err
 	}
 
@@ -45,7 +45,7 @@ func extractValidatedAttachments(c *fiber.Ctx, multipartForm *multipart.Form, da
 	valid, err = validator.Struct(c, struct {
 		Attachments []string `validate:"required,attachments"`
 	}{Attachments: names})
-	if err != nil || !valid {
+	if !valid {
 		return nil, nil, err
 	}
 
@@ -148,12 +148,9 @@ func Route(c *fiber.Ctx) error {
 		return err
 	}
 
-	exists, err := db.ChallengeExists(c.Context(), *data.ChallID)
-	if err != nil {
-		return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorFetchingChallenge, err)
-	}
-	if !exists {
-		return utils.Error(c, fiber.StatusNotFound, consts.ChallengeNotFound)
+	ok, err := guards.ChallengeExists(c, *data.ChallID)
+	if !ok {
+		return err
 	}
 
 	hashes, err := saveFiles(c, *data.ChallID, headers)

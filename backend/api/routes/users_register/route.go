@@ -141,7 +141,7 @@ func Route(c *fiber.Ctx) error {
 	}
 
 	valid, err := validator.Struct(c, data)
-	if err != nil || !valid {
+	if !valid {
 		return err
 	}
 

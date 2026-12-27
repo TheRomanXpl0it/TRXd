@@ -3,11 +3,11 @@
  - resolve the TODOs in the code
  - bump go & libs versions
  - in static.json put generic stuff instead of TRX CTF 2026
+ - complete the testsuite (in the db (tests.sql)) of the DB functions
  - better scoreboard query (maybe use views)
  - tests:
    - integration tests (for generic behaviour)
    - tests for distributed functioning (already live testing & hand tested)
-   - reclaimer python tests
 
 ## Ideas / Features
  - real usage docs

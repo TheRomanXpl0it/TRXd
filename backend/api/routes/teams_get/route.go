@@ -1,10 +1,11 @@
 package teams_get
 
 import (
+	"trxd/api/middlewares/auth"
+	"trxd/api/middlewares/guards"
 	"trxd/db/sqlc"
 	"trxd/utils"
 	"trxd/utils/consts"
-	"trxd/validator"
 
 	"github.com/gofiber/fiber/v2"
 )
@@ -21,26 +22,19 @@ import (
 // @Failure 500 {object} models.Error "Possible errors: `Error fetching team`"
 // @Router /api/teams/:id [get]
 func Route(c *fiber.Ctx) error {
-	tid := c.Locals("tid")
-	role := c.Locals("role")
-
-	teamIDInt, err := c.ParamsInt("id")
-	if err != nil {
-		return utils.Error(c, fiber.StatusBadRequest, consts.InvalidTeamID)
-	}
-	teamID := int32(teamIDInt)
-	valid, err := validator.Var(c, teamID, "id")
-	if err != nil || !valid {
+	teamID, ok, err := guards.IDParamAndValidate(c, consts.InvalidTeamID)
+	if !ok {
 		return err
 	}
 
 	allData := false
-	if tid != nil {
+	if tid := c.Locals("tid"); tid != nil {
 		allData = tid.(int32) == int32(teamID)
 	}
-	if !allData && role != nil {
-		allData = role.(sqlc.UserRole) == sqlc.UserRoleAdmin
+	if role := c.Locals("role"); !allData && role != nil {
+		allData = auth.IsAdmin(role.(sqlc.UserRole))
 	}
+
 	teamData, err := GetTeam(c.Context(), int32(teamID), allData)
 	if err != nil {
 		return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorFetchingTeam, err)

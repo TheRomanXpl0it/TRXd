@@ -10,11 +10,11 @@ import (
 )
 
 func IsPlayer(role sqlc.UserRole) bool {
-	return utils.In(role, []sqlc.UserRole{sqlc.UserRolePlayer, sqlc.UserRoleAuthor, sqlc.UserRoleAdmin})
+	return role == sqlc.UserRolePlayer || role == sqlc.UserRoleAuthor || role == sqlc.UserRoleAdmin
 }
 
 func IsAuthor(role sqlc.UserRole) bool {
-	return utils.In(role, []sqlc.UserRole{sqlc.UserRoleAuthor, sqlc.UserRoleAdmin})
+	return role == sqlc.UserRoleAuthor || role == sqlc.UserRoleAdmin
 }
 
 func IsAdmin(role sqlc.UserRole) bool {

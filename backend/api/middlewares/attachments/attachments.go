@@ -26,8 +26,8 @@ func Middleware(c *fiber.Ctx) error {
 		return utils.Error(c, fiber.StatusNotFound, consts.NotFound)
 	}
 
-	valid, err := validator.Var(c, challID, "id")
-	if err != nil || !valid {
+	valid, _ := validator.Var(c, challID, "id")
+	if !valid {
 		return utils.Error(c, fiber.StatusNotFound, consts.NotFound)
 	}
 

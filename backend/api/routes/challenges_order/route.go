@@ -1,10 +1,9 @@
 package challenges_order
 
 import (
-	"trxd/db"
+	"trxd/api/middlewares/guards"
 	"trxd/utils"
 	"trxd/utils/consts"
-	"trxd/validator"
 
 	"github.com/gofiber/fiber/v2"
 )
@@ -28,21 +27,14 @@ type Data struct {
 // @Router /api/challenges/order [patch]
 func Route(c *fiber.Ctx) error {
 	var data Data
-	if err := c.BodyParser(&data); err != nil {
-		return utils.Error(c, fiber.StatusBadRequest, consts.InvalidJSON)
-	}
-
-	valid, err := validator.Struct(c, data)
-	if err != nil || !valid {
+	valid, err := guards.BodyParserAndValidate(c, &data)
+	if !valid {
 		return err
 	}
 
-	exists, err := db.ChallengeExists(c.Context(), *data.ChallID)
-	if err != nil {
-		return utils.Error(c, fiber.StatusInternalServerError, consts.InternalServerError, err)
-	}
-	if !exists {
-		return utils.Error(c, fiber.StatusNotFound, consts.ChallengeNotFound)
+	ok, err := guards.ChallengeExists(c, *data.ChallID)
+	if !ok {
+		return err
 	}
 
 	err = UpdateChallengeOrder(c.Context(), *data.ChallID, *data.NewOrder)
