@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { KeyRound, ShieldCheck, UserRound } from '@lucide/svelte';
+	import RowIcon from './RowIcon.svelte';
 	import * as Select from '$lib/components/ui/select';
 	import { Spinner } from '$lib/components/ui/spinner';
 	import type { User } from '$lib/types';
@@ -21,8 +21,7 @@
 	// Each row needs its trigger, but only an open or closing menu needs a portal.
 	let showing = $state(false);
 	const selected = $derived(role === 'Admin' || role === 'Author' ? role : 'Player');
-	const icons = { Player: UserRound, Author: KeyRound, Admin: ShieldCheck };
-	const Icon = $derived(icons[selected]);
+	const icons = { Player: 'user-round', Author: 'key-round', Admin: 'shield-check' } as const;
 
 	function change(value: string) {
 		if (!unavailable && !busy && value !== selected && (value === 'Player' || value === 'Author')) {
@@ -48,23 +47,23 @@
 		{#if busy}
 			<Spinner class="size-3.5" />
 		{:else}
-			<Icon
+			<RowIcon
+				name={icons[selected]}
 				class="size-3.5 text-teal-700 @max-xs/admin:hidden dark:text-teal-400"
-				aria-hidden="true"
 			/>
 		{/if}
 		{selected}
 	</Select.Trigger>
 	{#if showing}
 		<Select.Content class="min-w-(--bits-select-anchor-width) rounded-lg p-1">
-			{#each Object.entries(icons) as [value, RoleIcon]}
+			{#each Object.entries(icons) as [value, icon]}
 				{#if value !== 'Admin' || selected === 'Admin'}
 					<Select.Item
 						{value}
 						disabled={value === 'Admin'}
 						class="rounded-md py-2 text-xs font-semibold data-[selected]:bg-teal-500/10 data-[selected]:text-teal-700 dark:data-[selected]:text-teal-400"
 					>
-						<RoleIcon class="size-3.5" aria-hidden="true" />
+						<RowIcon name={icon} class="size-3.5" />
 						{value}
 					</Select.Item>
 				{/if}

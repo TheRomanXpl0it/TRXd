@@ -1,14 +1,13 @@
 <script lang="ts">
 	import { isAdmin } from '$lib/utils/roles';
 	import { authState } from '$lib/stores/auth';
+	import PageTitle from '$lib/components/PageTitle.svelte';
 	import { siteContent } from '$lib/site-content';
 	import LoadingSection from '$lib/components/LoadingSection.svelte';
 	import ConfigSettings from '$lib/components/settings/ConfigSettings.svelte';
 </script>
 
-<svelte:head>
-	<title>Configuration | {$siteContent.brand.adminTitleSuffix}</title>
-</svelte:head>
+<PageTitle value={`Configuration | ${$siteContent.brand.adminTitleSuffix}`} />
 
 {#if !authState.ready}
 	<LoadingSection label="Loading configuration" />

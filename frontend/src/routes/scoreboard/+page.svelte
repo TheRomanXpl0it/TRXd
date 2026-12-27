@@ -9,6 +9,7 @@
 	import ErrorMessage from '$lib/components/ui/error-message.svelte';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { getScoreboard, getGraphData } from '$lib/scoreboard';
+	import PageTitle from '$lib/components/PageTitle.svelte';
 	import { siteContent } from '$lib/site-content';
 	import { authState } from '$lib/stores/auth';
 	import { pageFromUrl } from '$lib/utils/pagination';
@@ -105,9 +106,7 @@
 	});
 </script>
 
-<svelte:head>
-	<title>Scoreboard - {$siteContent.brand.browserTitle}</title>
-</svelte:head>
+<PageTitle value={`Scoreboard - ${$siteContent.brand.browserTitle}`} />
 
 <div class="relative space-y-4 sm:space-y-5">
 	<header class="flex items-center justify-between gap-2">
@@ -212,6 +211,12 @@
 			loading={rankings.isPending}
 			refreshing={rankings.isFetching}
 		/>
-		<TablePagination {count} {perPage} {currentPage} tableId="scoreboard-table" />
+		<TablePagination
+			{count}
+			{perPage}
+			{currentPage}
+			tableId="scoreboard-table"
+			waiting={rankings.isPlaceholderData}
+		/>
 	{/if}
 </div>

@@ -35,6 +35,7 @@ test('the offline editor previews five player pages without HTTP traffic', async
 		if (/^https?:/.test(request.url())) issues.push(request.url());
 	});
 	await openStudio(page);
+	await expect(page.locator('#embedded')).toHaveCount(0);
 	const frame = preview(page);
 	await expect(frame.locator('[data-template="rome"]')).toBeVisible();
 	await page.getByLabel('Event name').fill('Orbit CTF');
@@ -61,6 +62,15 @@ test('the offline editor previews five player pages without HTTP traffic', async
 	]) {
 		await page.getByLabel('Preview page').selectOption(key);
 		await expect(frame.locator('body')).toContainText(text, { ignoreCase: true });
+	}
+	// Studio must keep its own flag artwork when the app loads flags by URL.
+	for (const code of ['IT', 'GB', 'US']) {
+		const flag = frame.locator('#scoreboard-table img[alt="' + code + ' flag"]').first();
+		await expect(flag).toHaveAttribute('src', /^data:image\/svg\+xml,/);
+		await flag.scrollIntoViewIfNeeded();
+		await expect
+			.poll(() => flag.evaluate((img: HTMLImageElement) => img.naturalWidth))
+			.toBeGreaterThan(0);
 	}
 	await button(page, 'Home').click();
 	for (const [label, id] of [
@@ -91,8 +101,8 @@ test('live text edits leave preview colors alone and theme controls update immed
 		};
 		return names;
 	});
-	await page.getByLabel('Event name').fill('Orbit Workshop');
-	await expect(frame.locator('header h1')).toContainText('Orbit Workshop');
+	await page.getByLabel('Event name').fill('Orbit Café · 東京');
+	await expect(frame.locator('header h1')).toContainText('Orbit Café · 東京');
 	expect(await writes.jsonValue()).toEqual([]);
 	await button(page, 'Theme').click();
 	await button(page, 'Arctic preset').click();

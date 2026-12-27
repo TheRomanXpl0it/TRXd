@@ -5,6 +5,7 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { authState } from '$lib/stores/auth';
 	import { Users } from '@lucide/svelte';
+	import PageTitle from '$lib/components/PageTitle.svelte';
 	import { siteContent } from '$lib/site-content';
 	import NotFound from '$lib/components/NotFound.svelte';
 	import DirectoryTable from '$lib/components/DirectoryTable.svelte';
@@ -30,20 +31,16 @@
 	);
 </script>
 
-<svelte:head>
-	{#if authState.userMode}
-		<title>404 Not Found</title>
-	{:else}
-		<title>Teams - {$siteContent.brand.browserTitle}</title>
-	{/if}
-</svelte:head>
+<PageTitle
+	value={authState.userMode ? '404 Not Found' : `Teams - ${$siteContent.brand.browserTitle}`}
+/>
 
 {#if authState.userMode}
 	<NotFound status={404} />
 {:else}
 	<DirectoryTable
 		rows={pageRows}
-		loading={teamsQuery.isPending}
+		loading={teamsQuery.isPending || teamsQuery.isPlaceholderData}
 		error={teamsQuery.error?.message ?? null}
 		errorTitle="Error loading teams"
 		onRetry={() => teamsQuery.refetch()}

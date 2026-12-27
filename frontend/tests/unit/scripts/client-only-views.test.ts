@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { expect, it } from 'vitest';
-import { hasClientOnlyRoutes } from '../../../scripts/client-only-views';
+import { compile } from 'svelte/compiler';
+import { hasClientOnlyRoutes, serverPlaceholder } from '../../../scripts/client-only-views';
 
 const spa = 'export const ssr = false; export const prerender = false;';
 
@@ -28,4 +29,18 @@ it.each([
 	const modules = new Map([['+layout.ts', spa]]);
 	modules.set(file, source);
 	expect(await hasClientOnlyRoutes(modules)).toBe(false);
+});
+
+it.each([
+	'/src/routes/+layout.svelte',
+	'/src/routes/admin/+layout.svelte',
+	'/src/routes/settings/+layout.svelte',
+	'/src/routes/+page.svelte',
+	'/src/routes/+error.svelte'
+])('compiles a guarded server placeholder for %s', (file) => {
+	const result = compile(serverPlaceholder(file), { filename: file, generate: 'server' });
+	expect(result.warnings).toEqual([]);
+	expect(result.js.code).toContain('Unexpected server render');
+	if (file.endsWith('/+layout.svelte')) expect(result.js.code).toContain('children');
+	else expect(result.js.code).not.toContain('children');
 });

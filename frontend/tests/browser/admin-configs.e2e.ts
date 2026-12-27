@@ -363,6 +363,92 @@ test('the event date picker fits portrait and landscape and returns focus to its
 	}
 });
 
+test('retrying a failed refresh after saving keeps the secret masked and only reads', async ({
+	page
+}) => {
+	const configs = settings();
+	const requests: string[] = [];
+	const replacement = randomUUID();
+	await page.route('**/api/configs', (route) => {
+		const req = route.request();
+		requests.push(req.method());
+		if (req.method() === 'PATCH') {
+			const change = req.postDataJSON() as ConfigUpdate;
+			expect(change).toEqual({ key: 'email-password', value: replacement });
+			configs.find((field) => field.key === change.key)!.value = change.value;
+			return route.fulfill({ body: 'OK' });
+		}
+		if (requests.length === 3) return route.fulfill({ status: 500, body: '' });
+		return route.fulfill({ json: configs });
+	});
+	await page.goto('/admin/configs');
+	const main = page.getByRole('main');
+	const save = main.getByRole('button', { name: 'Save changes' });
+	await main
+		.getByRole('group', { name: 'Configuration categories' })
+		.getByRole('button', { name: /Email/ })
+		.click();
+	const field = main.getByLabel('Email Password', { exact: true });
+	await main.getByRole('button', { name: 'Show Email Password' }).click();
+	await expect(field).toHaveAttribute('type', 'text');
+	await field.fill(replacement);
+	await save.click();
+	const alert = main.getByRole('alert');
+	await expect(alert).toContainText('Error loading configuration');
+	await expect(field).toHaveAttribute('type', 'password');
+	await expect(field).toHaveValue(replacement);
+	await expect(save).toBeDisabled();
+	await alert.getByRole('button', { name: 'Retry' }).click();
+	await expect(main.getByRole('form', { name: 'Configuration' })).toHaveAttribute(
+		'aria-busy',
+		'false'
+	);
+	await expect(alert).toHaveCount(0);
+	await expect(field).toHaveAttribute('type', 'password');
+	await expect(field).toHaveValue(replacement);
+	await expect(save).toBeDisabled();
+	expect(requests).toEqual(['GET', 'PATCH', 'GET', 'GET']);
+});
+
+test('saving configuration replaces the visible fields only once', async ({ page }) => {
+	const configs = settings();
+	await page.route('**/api/configs', (route) => {
+		if (route.request().method() === 'GET') return route.fulfill({ json: configs });
+		const update = route.request().postDataJSON() as ConfigUpdate;
+		configs.find((entry) => entry.key === update.key)!.value = update.value;
+		return route.fulfill({ body: 'OK' });
+	});
+	await page.goto('/admin/configs');
+	const form = page.getByRole('form', { name: 'Configuration' });
+	const top = form.locator('#scoreboard-top');
+	await top.fill('25');
+	const mounts = await form.evaluateHandle((element) => {
+		// Read all insertions, including fields replaced within the same microtask.
+		const inputs = new Set<Element>();
+		const observer = new MutationObserver((records) => {
+			for (const { addedNodes } of records) {
+				for (const node of addedNodes) {
+					if (!(node instanceof Element)) continue;
+					const field = node.id === 'scoreboard-top' ? node : node.querySelector('#scoreboard-top');
+					if (field) inputs.add(field);
+				}
+			}
+		});
+		observer.observe(element, { childList: true, subtree: true });
+		return { observer, inputs };
+	});
+	await form.getByRole('button', { name: 'Save changes' }).click();
+	await expect(page.getByText('Configuration updated successfully.')).toBeVisible();
+	await expect(form).toHaveAttribute('aria-busy', 'false');
+	await expect(top).toHaveValue('25');
+	expect(
+		await mounts.evaluate(({ observer, inputs }) => {
+			observer.disconnect();
+			return inputs.size;
+		})
+	).toBe(1);
+});
+
 test('phone users can fix a hidden invalid field and save across categories once', async ({
 	page
 }) => {

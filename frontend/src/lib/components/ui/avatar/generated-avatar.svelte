@@ -167,7 +167,10 @@
 	</mask>
 {/snippet}
 
+<!-- The avatar is decorative. Keep dialog pointer locks from invalidating
+     its SVG filters. The containing button or link handles interaction. -->
 <svg
+	pointer-events="none"
 	viewBox="0 0 100 100"
 	xmlns="http://www.w3.org/2000/svg"
 	class={className}

@@ -499,6 +499,31 @@ test('a failed country popup download leaves the settings draft editable', async
 	await expect(page.getByRole('button', { name: 'Save changes' })).toBeEnabled();
 });
 
+test('each country option uses the correct production flag, including shared images', async ({
+	page
+}) => {
+	const countries = JSON.parse(readFileSync('src/lib/data/countries.json', 'utf8')) as {
+		iso2: string;
+		iso3?: string;
+	}[];
+	const flags = await import('country-flag-icons/string/3x2');
+	await page.goto('/settings/profile');
+	await page.getByRole('combobox', { name: 'Nationality' }).click();
+	const list = page.getByRole('listbox', { name: 'Countries' });
+	await expect(list).toBeVisible();
+	const images = await list
+		.locator('img')
+		.evaluateAll((elements: HTMLImageElement[]) =>
+			elements.map((img) => ({ code: img.alt.split(' ')[0], file: new URL(img.src).pathname }))
+		);
+	const selectable = countries.filter((c) => c.iso3);
+	expect(images.map((img) => img.code).sort()).toEqual(selectable.map((c) => c.iso2).sort());
+	for (const { code, file } of images) {
+		expect(file).toMatch(/^\/_app\/immutable\/assets\/flag-[A-Z]{2}\.[\w-]+\.svg$/);
+		expect(readFileSync('build' + file, 'utf8'), code).toBe(flags[code as keyof typeof flags]);
+	}
+});
+
 test('offscreen countries retain their labels and exact scroll positions', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto('/settings/profile');
@@ -543,6 +568,42 @@ test('offscreen countries retain their labels and exact scroll positions', async
 		);
 		await expect(search).toBeFocused();
 	}
+});
+
+test('country rows keep their images and keyboard targets while the filter changes', async ({
+	page
+}) => {
+	await page.goto('/settings/profile');
+	const trigger = page.getByRole('combobox', { name: 'Nationality' });
+	await trigger.click();
+	const search = page.getByRole('textbox', { name: 'Search countries' });
+	const list = page.getByRole('listbox', { name: 'Countries' });
+	const italy = list.getByRole('option', { name: /Italy/ });
+	await expect(italy).toHaveAttribute('aria-selected', 'true');
+	const first = await italy.locator('img').elementHandle();
+	if (!first) throw new Error('Missing Italy flag in the country list');
+	for (const text of ['italy', '', 'ita']) {
+		await search.fill(text);
+		await expect(search).not.toHaveAttribute('aria-activedescendant', /.+/);
+		await expect(list.locator('[data-highlighted]')).toHaveCount(0);
+		await expect(italy).toHaveAttribute('aria-selected', 'true');
+		await expect(italy.getByRole('img', { name: 'IT flag' })).toBeVisible();
+		expect(await italy.locator('img').evaluate((img, original) => img === original, first)).toBe(
+			true
+		);
+		await search.press('ArrowDown');
+		const active = list.getByRole('option').first();
+		await expect(active).toHaveAttribute('data-highlighted', 'true');
+		await expect(search).toHaveAttribute(
+			'aria-activedescendant',
+			(await active.getAttribute('id'))!
+		);
+	}
+	await first.dispose();
+	await search.fill('japan');
+	await list.getByRole('option', { name: /Japan/ }).click();
+	await expect(trigger).toContainText('Japan');
+	await expect(trigger).toBeFocused();
 });
 
 test('settings nationality search supports the keyboard and stays inside a short screen', async ({

@@ -36,7 +36,7 @@ export function buildMonaco(): Plugin {
 				bundle: true,
 				format: 'esm',
 				target: target || 'esnext',
-				charset: 'utf8',
+				charset: 'ascii',
 				minify: true,
 				write: false
 			});

@@ -2,6 +2,7 @@
 	import { page } from '$app/stores';
 	import { ArrowLeft, Copy, Mail, MessageCircle } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
+	import PageTitle from '$lib/components/PageTitle.svelte';
 	import { siteContent } from '$lib/site-content';
 	import { accountLinks } from '$lib/utils/account-links';
 	import { copyToClipboard } from '$lib/utils/clipboard';
@@ -27,9 +28,7 @@
 	}
 </script>
 
-<svelte:head>
-	<title>Forgot password - {$siteContent.brand.browserTitle}</title>
-</svelte:head>
+<PageTitle value={`Forgot password - ${$siteContent.brand.browserTitle}`} />
 
 <EntryPanel
 	title="Forgot your password?"

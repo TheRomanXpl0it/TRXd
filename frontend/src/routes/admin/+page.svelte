@@ -2,6 +2,7 @@
 	import { isAuthor } from '$lib/utils/roles';
 	import { Activity, CirclePlus, ShieldCheck } from '@lucide/svelte';
 	import { authState } from '$lib/stores/auth';
+	import PageTitle from '$lib/components/PageTitle.svelte';
 	import { siteContent } from '$lib/site-content';
 	import { Button } from '$lib/components/ui/button';
 	import GeneratedAvatar from '$lib/components/ui/avatar/generated-avatar.svelte';
@@ -15,9 +16,7 @@
 	let loading = $state(true);
 </script>
 
-<svelte:head>
-	<title>Admin dashboard | {$siteContent.brand.adminTitleSuffix}</title>
-</svelte:head>
+<PageTitle value={`Admin dashboard | ${$siteContent.brand.adminTitleSuffix}`} />
 
 {#if authState.ready && user && isAuthor(user.role)}
 	<div class="mx-auto max-w-5xl space-y-4 sm:space-y-5">

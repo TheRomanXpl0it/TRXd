@@ -4,6 +4,7 @@
 	import { authState } from '$lib/stores/auth';
 	import { getTeam } from '$lib/team';
 	import { getUserData, updateUser } from '$lib/user';
+	import PageTitle from '$lib/components/PageTitle.svelte';
 	import { siteContent } from '$lib/site-content';
 	import { playerSolves, profileId } from '$lib/utils/profile';
 	import ProfileDetails from '$lib/components/ProfileDetails.svelte';
@@ -49,9 +50,7 @@
 	}
 </script>
 
-<svelte:head>
-	<title>{player?.name ?? 'Account'} - {$siteContent.brand.browserTitle}</title>
-</svelte:head>
+<PageTitle value={`${player?.name ?? 'Account'} - ${$siteContent.brand.browserTitle}`} />
 
 {#if !authState.ready || (id && userQuery.isPending && !player)}
 	<ProfileDetails profile={null} solves={[]} onSave={id && id === ownId ? save : undefined} />

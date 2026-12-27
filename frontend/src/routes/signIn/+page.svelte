@@ -7,6 +7,7 @@
 	import { toast } from 'svelte-sonner';
 	import { login } from '$lib/auth';
 	import { authState, loadUser } from '$lib/stores/auth';
+	import PageTitle from '$lib/components/PageTitle.svelte';
 	import { siteContent } from '$lib/site-content';
 	import { accountLinks } from '$lib/utils/account-links';
 	import { userError } from '$lib/utils/errors';
@@ -85,9 +86,7 @@
 	}
 </script>
 
-<svelte:head>
-	<title>Sign in - {$siteContent.brand.browserTitle}</title>
-</svelte:head>
+<PageTitle value={`Sign in - ${$siteContent.brand.browserTitle}`} />
 
 <EntryPanel title="Welcome back" description={`Sign in to ${$siteContent.brand.shortName}.`}>
 	<form onsubmit={onSubmit} oninput={() => (error = '')} aria-busy={busy}>

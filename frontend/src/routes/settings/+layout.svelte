@@ -4,6 +4,7 @@
 	import { ArrowUpRight, Palette, Shield, UserRound } from '@lucide/svelte';
 	import type { Snippet } from 'svelte';
 	import { authState } from '$lib/stores/auth';
+	import PageTitle from '$lib/components/PageTitle.svelte';
 	import { siteContent } from '$lib/site-content';
 	import { Button } from '$lib/components/ui/button';
 	import LoadingSection from '$lib/components/LoadingSection.svelte';
@@ -25,12 +26,9 @@
 	});
 </script>
 
-<svelte:head>
-	<title
-		>{current ? current.title + ' settings' : 'Page not found'} - {$siteContent.brand
-			.browserTitle}</title
-	>
-</svelte:head>
+<PageTitle
+	value={`${current ? current.title + ' settings' : 'Page not found'} - ${$siteContent.brand.browserTitle}`}
+/>
 
 {#if !authState.ready || !authState.user}
 	<LoadingSection label="Loading settings" />

@@ -12,6 +12,7 @@
 		uploadAttachments
 	} from '$lib/challenges';
 	import { createFlags, deleteFlags, updateFlag } from '$lib/flags';
+	import PageTitle from '$lib/components/PageTitle.svelte';
 	import { siteContent } from '$lib/site-content';
 	import type { Challenge } from '$lib/types';
 	import { invalidateResults } from '$lib/utils/challenge-cache';
@@ -205,12 +206,9 @@
 	}
 </script>
 
-<svelte:head>
-	<title
-		>{challenge?.name ? 'Edit ' + challenge.name : title} | {$siteContent.brand
-			.adminTitleSuffix}</title
-	>
-</svelte:head>
+<PageTitle
+	value={`${challenge?.name ? 'Edit ' + challenge.name : title} | ${$siteContent.brand.adminTitleSuffix}`}
+/>
 
 <div class="mx-auto max-w-5xl space-y-4 sm:space-y-5">
 	<SettingsHeader {title} />

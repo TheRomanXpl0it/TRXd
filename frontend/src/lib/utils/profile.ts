@@ -1,10 +1,7 @@
-import type { Badge, Solve, Team, User } from '$lib/types';
-import { milliseconds } from './score-history';
+import type { Solve, Team, User } from '$lib/types';
+import { milliseconds } from './score-format';
 
-export function badgeDescription(category: Badge) {
-	return `Completed all ${category} challenges`;
-}
-
+export { badgeDescription } from './score-format';
 export { profileId } from './profile-id';
 
 // A team response can contain solves by any player. Never attribute all of them to one user.

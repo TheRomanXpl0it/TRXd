@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/stores';
+	import PageTitle from '$lib/components/PageTitle.svelte';
 	import { siteContent } from '$lib/site-content';
 	import { errorTitle, isNetworkError } from '$lib/utils/errors';
 	import NotFound from '$lib/components/NotFound.svelte';
@@ -9,11 +10,8 @@
 	const isConnectionError = $derived(isNetworkError(message));
 </script>
 
-<svelte:head>
-	<title
-		>{isConnectionError ? 'Connection error' : errorTitle(status)} | {$siteContent.brand
-			.browserTitle}</title
-	>
-</svelte:head>
+<PageTitle
+	value={`${isConnectionError ? 'Connection error' : errorTitle(status)} | ${$siteContent.brand.browserTitle}`}
+/>
 
 <NotFound {status} {message} {isConnectionError} />

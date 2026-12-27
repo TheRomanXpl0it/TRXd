@@ -8,6 +8,7 @@
 	import { joinTeamWithToken } from '$lib/team';
 	import { invalidateResults } from '$lib/utils/challenge-cache';
 	import { userError } from '$lib/utils/errors';
+	import PageTitle from '$lib/components/PageTitle.svelte';
 	import { siteContent } from '$lib/site-content';
 	import ErrorMessage from '$lib/components/ui/error-message.svelte';
 	import type { PageProps } from './$types';
@@ -58,9 +59,7 @@
 	});
 </script>
 
-<svelte:head>
-	<title>Join team - {$siteContent.brand.browserTitle}</title>
-</svelte:head>
+<PageTitle value={`Join team - ${$siteContent.brand.browserTitle}`} />
 
 <div class="flex min-h-[60vh] flex-col items-center justify-center p-8 text-center">
 	{#if accountError}

@@ -1,5 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
+
+test('the production theme script is smaller on the wire than its source', () => {
+	const compressed = (file: string) => gzipSync(readFileSync(file)).length;
+	expect(compressed('build/theme.js')).toBeLessThan(compressed('static/theme.js'));
+});
 
 const renderer = JSON.parse(readFileSync('.svelte-kit/output/client/.vite/manifest.json', 'utf8'))[
 	'src/lib/utils/markdown.ts'
@@ -316,10 +322,8 @@ for (const url of ['/home', '/scoreboard']) {
 	});
 }
 
-for (const routeName of ['home', 'challenges']) {
-	test(`${routeName} starts its three route modules before the app entry completes`, async ({
-		page
-	}) => {
+for (const routeName of ['home', 'challenges', 'signIn', 'team/join']) {
+	test(`${routeName} starts its page module before the app entry completes`, async ({ page }) => {
 		// Vite preview renders its own shell. Use the same fallback HTML as a static deployment.
 		await page.route('**/' + routeName, (route) =>
 			route.fulfill({ path: 'build/index.html', contentType: 'text/html' })
@@ -341,13 +345,22 @@ for (const routeName of ['home', 'challenges']) {
 			reads.push(endpoint);
 			return route.fulfill({
 				json:
-					endpoint === '/api/info' ? { id: 8, role: 'Player', team_id: 1, user_mode: false } : []
+					endpoint !== '/api/info'
+						? []
+						: routeName === 'signIn'
+							? { user_mode: false }
+							: {
+									id: 8,
+									role: 'Player',
+									team_id: routeName === 'team/join' ? null : 1,
+									user_mode: false
+								}
 			});
 		});
 		try {
 			await page.goto('/' + routeName, { waitUntil: 'commit' });
-			// Only the root layout, error boundary and requested page.
-			await expect.poll(() => new Set(modules).size).toBe(3);
+			// Only the requested page. Both root modules are already in the layout chunk.
+			await expect.poll(() => new Set(modules).size).toBe(1);
 			await expect(page.locator('#app-loading')).toBeAttached();
 			// The HTML already preloads the account. The catalog still waits for access.
 			await expect.poll(() => reads).toEqual(['/api/info']);
@@ -357,10 +370,24 @@ for (const routeName of ['home', 'challenges']) {
 		if (routeName === 'challenges') {
 			await expect(page.getByRole('textbox', { name: 'Search challenges' })).toBeVisible();
 			await expect.poll(() => reads).toEqual(['/api/info', '/api/challenges']);
+		} else if (routeName === 'team/join') {
+			await expect(page.getByLabel('Team name')).toBeVisible();
+			const manifest = JSON.parse(
+				readFileSync('.svelte-kit/output/client/.vite/manifest.json', 'utf8')
+			) as Record<string, { file: string; name?: string }>;
+			const files = await page.evaluate(() =>
+				performance.getEntriesByType('resource').map((e) => new URL(e.name).pathname)
+			);
+			const scripts = Object.values(manifest)
+				.filter(({ file }) => files.includes('/' + file))
+				.map(({ name }) => name);
+			expect(scripts).toContain('team-entry');
+			expect(scripts).not.toContain('profile-api');
 		} else {
 			await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();
 		}
-		expect(modules).toHaveLength(3);
+		expect(modules).toHaveLength(1);
+		expect(modules.some((file) => /\/nodes\/[01]\./.test(file))).toBe(false);
 		expect(await page.pageErrors()).toEqual([]);
 	});
 }
@@ -369,7 +396,8 @@ for (const [section, endpoint] of [
 	['settings/profile', '/api/users/8'],
 	['settings/team', '/api/teams/1'],
 	['settings/appearance', ''],
-	['admin/configs', '/api/configs']
+	['admin/configs', '/api/configs'],
+	['admin/submissions', '/api/submissions']
 ]) {
 	test(`${section} starts its assets before the app and waits for access before reading data`, async ({
 		page
@@ -393,6 +421,7 @@ for (const [section, endpoint] of [
 		await page.route('**/api/**', (route) => {
 			const key = new URL(route.request().url()).pathname;
 			reads.push(key);
+			if (key === '/api/submissions') return route.fulfill({ json: { total: 0, submissions: [] } });
 			const json =
 				key === '/api/configs'
 					? [{ key: 'scoreboard-top', type: 'int', value: 10 }]
@@ -403,12 +432,14 @@ for (const [section, endpoint] of [
 		});
 		try {
 			await page.goto('/' + section, { waitUntil: 'commit' });
-			await expect.poll(() => new Set(modules).size).toBe(4);
+			await expect.poll(() => new Set(modules).size).toBe(2);
 			await expect.poll(() => reads).toEqual(['/api/info']);
 		} finally {
 			release();
 		}
-		if (section === 'settings/appearance') {
+		if (section === 'admin/submissions') {
+			await expect(page.getByText('No submissions found.')).toBeVisible();
+		} else if (section === 'settings/appearance') {
 			await expect(page.getByRole('group', { name: 'Theme' })).toBeVisible();
 		} else {
 			await expect(
@@ -416,7 +447,8 @@ for (const [section, endpoint] of [
 			).toBeVisible();
 		}
 		expect(reads).toEqual(endpoint ? ['/api/info', endpoint] : ['/api/info']);
-		expect(modules).toHaveLength(4);
+		expect(modules).toHaveLength(2);
+		expect(modules.some((file) => /\/nodes\/[01]\./.test(file))).toBe(false);
 		expect(await page.pageErrors()).toEqual([]);
 	});
 }

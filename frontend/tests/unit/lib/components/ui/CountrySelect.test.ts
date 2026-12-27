@@ -1,4 +1,4 @@
-import { screen, fireEvent, waitFor } from '@testing-library/svelte';
+import { screen, waitFor, within } from '@testing-library/svelte';
 import { renderWithProviders } from '../../../render';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi } from 'vitest';
@@ -51,13 +51,31 @@ describe('CountrySelect Component', () => {
 			expect(screen.getByPlaceholderText('Search countries...')).toBeInTheDocument();
 			expect(screen.getByText('Italy')).toBeInTheDocument();
 			expect(screen.getByText('United States')).toBeInTheDocument();
-			const flag = screen.getByRole('img', { name: 'IT flag' });
+			// The real browser checks the accessible name and visibility after positioning.
+			const list = within(screen.getByRole('listbox', { hidden: true }));
+			const flag = list.getByAltText('IT flag');
 			expect(flag).toHaveAttribute('src', countriesUtil.getCountryFlag('IT'));
 			expect(flag).toHaveAttribute('loading', 'lazy');
 			expect(flag).toHaveAttribute('width', '20');
 			expect(flag).toHaveAttribute('height', '14');
 		});
 		expect(countriesUtil.getCountryItems).toHaveBeenCalledOnce();
+	});
+
+	it('reserves the missing flag space only for countries that have a code', async () => {
+		const user = userEvent.setup();
+		vi.mocked(countriesUtil.getCountryItems).mockReturnValueOnce([
+			{ value: 'ITA', label: 'Italy', iso2: 'IT' },
+			{ value: 'ZZZ', label: 'Unknown', iso2: 'ZZ' }
+		]);
+		renderWithProviders(CountrySelect);
+		await user.click(screen.getByRole('combobox'));
+		const list = within(await screen.findByRole('listbox', { hidden: true }));
+		const missing = list.getByText('Unknown').closest('button');
+		const empty = list.getByText('No nationality').closest('button');
+		expect(missing?.querySelector('div.bg-muted')).toBeTruthy();
+		expect(empty?.querySelector('img,div.bg-muted')).toBeNull();
+		expect(list.getByAltText('IT flag')).toHaveAttribute('loading', 'lazy');
 	});
 
 	it('filters countries when searching', async () => {

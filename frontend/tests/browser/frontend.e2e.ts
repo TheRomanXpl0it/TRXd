@@ -163,12 +163,12 @@ test('Monaco loads on demand, follows the theme and keeps YAML edits across tabs
 	await expect(key).toHaveCSS('color', 'rgb(15, 118, 110)');
 	await editor.locator('.view-line').first().click();
 	await page.keyboard.press('End');
-	await page.keyboard.insertText(' # edited');
+	await page.keyboard.insertText(' # café 東京');
 	await page.getByRole('button', { name: 'Metadata', exact: true }).click();
 	await expect(editor).toHaveCount(0);
 	await page.setViewportSize(phone);
 	await deployment.click();
-	await expect(editor.locator('.view-lines')).toContainText('edited');
+	await expect(editor.locator('.view-lines')).toContainText('café 東京');
 	expect(requests).toBe(1);
 	await expectLayoutFits(page);
 });

@@ -2,7 +2,8 @@
 	import type { Snippet } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { useQueryClient } from '@tanstack/svelte-query';
-	import { ExternalLink, KeyRound, Search, Shield, UserRound } from '@lucide/svelte';
+	import RowIcon from './RowIcon.svelte';
+	import { Search, Shield, UserRound } from '@lucide/svelte';
 	import { authState } from '$lib/stores/auth';
 	import { getTeamByName, getTeamByEmail, getTeams } from '$lib/team';
 	import { getUserByName, getUserByEmail, getUsers, updateUserRole } from '$lib/user';
@@ -15,18 +16,19 @@
 	import * as Table from '$lib/components/ui/table';
 	import GeneratedAvatar from '$lib/components/ui/avatar/generated-avatar.svelte';
 	import AdminList from './AdminList.svelte';
+	import type EntryField from '$lib/components/entry/EntryField.svelte';
 	import type DirectoryRole from './DirectoryRole.svelte';
 	import DirectorySearch from './DirectorySearch.svelte';
 	import PasswordReset from './PasswordReset.svelte';
 
-	// Each route brings its own third column. The user directory doesn't need
-	// the flag catalog, and the team directory doesn't need the role selector.
+	// Only the user directory needs a role selector and a manual password field.
 	let {
 		country,
-		Role
+		Role,
+		PasswordField
 	}:
-		| { country: Snippet<[string]>; Role?: never }
-		| { country?: never; Role: typeof DirectoryRole } = $props();
+		| { country: Snippet<[string]>; Role?: never; PasswordField?: never }
+		| { country?: never; Role: typeof DirectoryRole; PasswordField: typeof EntryField } = $props();
 	const team = $derived(country !== undefined);
 	const client = useQueryClient();
 	const admin = $derived(isAdmin(authState.user?.role));
@@ -159,7 +161,7 @@
 						class={rowActions.reset}
 						onclick={() => (reset = { id, name: entry.name })}
 					>
-						<KeyRound class="size-3.5" aria-hidden="true" />Reset
+						<RowIcon name="key-round" class="size-3.5" />Reset
 					</button>
 				{/if}
 				{#if team || canViewUserProfile(authState.user, entry, authState.userMode)}
@@ -170,7 +172,7 @@
 						rel="noopener noreferrer"
 						class={rowActions.profile}
 					>
-						<ExternalLink class="size-3.5" aria-hidden="true" />Profile
+						<RowIcon name="external-link" class="size-3.5" />Profile
 					</a>
 				{:else}
 					<span class="text-xs text-muted-foreground">Private profile</span>
@@ -181,5 +183,5 @@
 </AdminList>
 
 {#if admin && reset}
-	<PasswordReset {team} {...reset} onclose={() => (reset = null)} />
+	<PasswordReset {team} {PasswordField} {...reset} onclose={() => (reset = null)} />
 {/if}

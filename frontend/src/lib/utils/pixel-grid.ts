@@ -48,19 +48,17 @@ export function advanceGrid(grid: PixelGrid) {
 		const row = y * cols;
 		const above = y === 0 ? (rows - 1) * cols : row - cols;
 		const below = y === rows - 1 ? 0 : row + cols;
+		// Slide a three-column window across the row. Only the entering
+		// column needs fresh reads, including when it wraps at the right edge.
+		let left = alive[above + cols - 1] + alive[row + cols - 1] + alive[below + cols - 1];
+		let middle = alive[above] + alive[row] + alive[below];
 		for (let x = 0; x < cols; x++) {
-			const left = x === 0 ? cols - 1 : x - 1;
-			const right = x === cols - 1 ? 0 : x + 1;
-			const neighbors =
-				alive[above + left] +
-				alive[above + x] +
-				alive[above + right] +
-				alive[row + left] +
-				alive[row + right] +
-				alive[below + left] +
-				alive[below + x] +
-				alive[below + right];
+			const entering = x === cols - 1 ? 0 : x + 1;
+			const right = alive[above + entering] + alive[row + entering] + alive[below + entering];
 			const i = row + x;
+			const neighbors = left + middle + right - alive[i];
+			left = middle;
+			middle = right;
 			const state = neighbors === 3 || (alive[i] && neighbors === 2) ? 1 : 0;
 			next[i] = state;
 			// Only the live state is read by neighboring cells. Age and glow

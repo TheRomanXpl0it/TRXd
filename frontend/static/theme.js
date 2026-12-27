@@ -34,7 +34,7 @@ if (location.pathname === '/scoreboard' && navigator.onLine) {
 
 // Studio assigns its configuration at the end of this script.
 queueMicrotask(() => {
-	const hints = document.querySelector('meta[name="trxd-hints-v1"]');
+	const hints = document.querySelector('meta[name="trxd-hints-v2"]');
 	if (!hints) return;
 	hints.remove();
 	let files;
@@ -44,8 +44,12 @@ queueMicrotask(() => {
 		return;
 	}
 	const home = window.__TRXD_CONFIG__?.features?.noLandingPage ?? files.noLandingPage;
-	const route = location.pathname === '/' && home ? '/home' : location.pathname;
-	for (const file of files[route] ?? []) {
+	const route =
+		location.pathname === '/' && home
+			? '/home'
+			: location.pathname.replace(/^\/(account|team)\/\d+$/, '/$1');
+	for (const index of files.routes[route] ?? []) {
+		const file = files.assets[index];
 		const link = document.createElement('link');
 		const css = file.endsWith('.css');
 		link.rel = css ? 'preload' : 'modulepreload';

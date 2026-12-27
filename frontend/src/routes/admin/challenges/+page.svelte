@@ -14,6 +14,7 @@
 	} from '$lib/challenges';
 	import { updateConfigs } from '$lib/config';
 	import { authState } from '$lib/stores/auth';
+	import PageTitle from '$lib/components/PageTitle.svelte';
 	import { siteContent } from '$lib/site-content';
 	import type { Challenge } from '$lib/types';
 	import { AdminListState } from '$lib/utils/admin-list.svelte';
@@ -163,9 +164,7 @@
 	}
 </script>
 
-<svelte:head>
-	<title>Challenges | {$siteContent.brand.adminTitleSuffix}</title>
-</svelte:head>
+<PageTitle value={`Challenges | ${$siteContent.brand.adminTitleSuffix}`} />
 
 <div class="mx-auto max-w-5xl space-y-4 sm:space-y-5">
 	<SettingsHeader

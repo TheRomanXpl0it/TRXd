@@ -9,7 +9,8 @@
 		type PixelBackgroundConfig
 	} from '$lib/stores/pixel-background';
 
-	// All avatars in the document share a circular mask and the same two shadows.
+	// Share the filter within a page. Renew its render resources when switching
+	// pages while keeping the same references for the persistent navbar.
 	const effects = $props.id();
 	setContext(avatarEffects, effects);
 
@@ -65,7 +66,11 @@
 
 <div class="relative isolate min-h-screen" class:bg-background={!isLandingPage}>
 	<svg width="0" height="0" aria-hidden="true" class="pointer-events-none absolute">
-		<defs>{@render avatarEffects(effects)}</defs>
+		<defs>
+			{#key page.url.pathname}
+				{@render avatarEffects(effects)}
+			{/key}
+		</defs>
 	</svg>
 	{#if Background}
 		<Background {...backgroundConfig} />

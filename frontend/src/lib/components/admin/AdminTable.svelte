@@ -76,17 +76,23 @@
 
 <Table.Root
 	class={compact ? 'table-fixed' : '@max-3xl/admin:block @3xl/admin:table-fixed'}
+	tabindex={layout === 'challenges' ? undefined : -1}
 	aria-label={label}
 	aria-busy={loading}
 >
 	<Table.Header class={compact ? '' : '@max-3xl/admin:sr-only'}>
 		<Table.Row class="hover:bg-transparent">
 			{#each columns as column (column.label)}
-				<Table.Head
-					class="text-xs font-semibold text-muted-foreground last:text-right {column.width ?? ''}"
+				<th
+					scope="col"
+					data-slot="table-head"
+					class={Table.headClass([
+						'text-xs font-semibold text-muted-foreground last:text-right',
+						column.width
+					])}
 				>
 					<span class={column.hideLabel ? 'sr-only' : undefined}>{column.label}</span>
-				</Table.Head>
+				</th>
 			{/each}
 		</Table.Row>
 	</Table.Header>

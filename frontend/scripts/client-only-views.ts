@@ -29,6 +29,14 @@ export async function hasClientOnlyRoutes(modules: ReadonlyMap<string, string>) 
 	return required.size === 0;
 }
 
+export function serverPlaceholder(file: string) {
+	const guard = 'throw new Error("Unexpected server render of a client-only route")';
+	// Kit validates every layout in both passes, including server placeholders.
+	if (file.endsWith('/+layout.svelte'))
+		return `<script>let { children } = $props(); ${guard}</script>{@render children?.()}`;
+	return `<script>${guard}</script>`;
+}
+
 // SvelteKit needs its server pass for the HTML fallback and route metadata.
 // The static adapter never renders these components when SSR and prerender are off.
 export function clientOnlyViews(): Plugin {
@@ -56,8 +64,7 @@ export function clientOnlyViews(): Plugin {
 			}
 		},
 		load(id) {
-			if (views.has(id))
-				return '<script>throw new Error("Unexpected server render of a client-only route")</script>';
+			if (views.has(id)) return serverPlaceholder(id);
 		}
 	};
 }

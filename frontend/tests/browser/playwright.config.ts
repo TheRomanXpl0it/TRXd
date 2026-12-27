@@ -1,5 +1,6 @@
 import { defineConfig } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
+import '../playwright-env';
 
 // Run against the static production build, with all API responses provided by the tests.
 const root = fileURLToPath(new URL('../..', import.meta.url));

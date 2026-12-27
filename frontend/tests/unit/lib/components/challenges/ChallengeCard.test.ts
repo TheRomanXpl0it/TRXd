@@ -5,6 +5,7 @@ import { renderWithProviders } from '../../../render';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import ChallengeCard from '$lib/components/challenges/ChallengeCard.svelte';
+import { drawing, expectedDrawing } from '../../../icon-drawing';
 
 function makeChallenge(overrides = {}) {
 	return {
@@ -26,15 +27,10 @@ describe('ChallengeCard Component', () => {
 		['circle-check', CircleCheck],
 		['users-round', UsersRound],
 		['droplet', Droplet]
-	] as const)('matches the Lucide %s drawing and attributes', (name, Icon) => {
-		const drawing = (container: HTMLElement) =>
-			Array.from(container.querySelectorAll('svg, svg *'), (element) => [
-				element.tagName,
-				Object.fromEntries(Array.from(element.attributes, (a) => [a.name, a.value]))
-			]);
+	] as const)('keeps the %s drawing and attributes', (name, Icon) => {
 		const original = render(Icon, { class: 'size-4', 'aria-hidden': 'true' });
 		const card = render(CardIcon, { name, class: 'size-4' });
-		expect(drawing(card.container)).toEqual(drawing(original.container));
+		expect(drawing(card.container)).toEqual(expectedDrawing(original.container, name, 'size-4'));
 	});
 
 	beforeEach(() => {

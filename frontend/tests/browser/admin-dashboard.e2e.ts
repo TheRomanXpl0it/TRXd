@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { expect, test, type Page } from '@playwright/test';
 import { expectLayoutFits, settingsStyles } from './admin-appearance';
 
 const admin = { id: 5, name: 'Luna', role: 'Admin', user_mode: false, team_id: 7 };
@@ -91,6 +92,28 @@ test('the editor keeps a dirty draft when navigation is cancelled', async ({ pag
 	await expect(page).toHaveURL(/\/admin\/challenges$/);
 });
 
+test('Tab and Shift+Tab leave the Compose YAML editor without losing edits', async ({ page }) => {
+	await page.goto('/admin/challenges/create');
+	await page.locator('#instance_type').press('Enter');
+	const compose = page.getByRole('option', { name: 'Compose' });
+	await compose.press('Enter');
+	await expect(compose).toBeHidden();
+	await page.getByRole('button', { name: 'Deployment', exact: true }).press('Enter');
+	const editor = page.getByRole('textbox', { name: 'Docker Compose YAML' });
+	const attachments = page.getByRole('button', { name: 'Attachments', exact: true });
+	await expect(editor).toBeAttached();
+	await attachments.press('Tab');
+	await expect(editor).toBeFocused();
+	await page.keyboard.type('services:');
+	await page.keyboard.press('Tab');
+	await expect(page.getByLabel('Max CPU')).toBeFocused();
+	await page.keyboard.press('Shift+Tab');
+	await expect(editor).toBeFocused();
+	await page.keyboard.press('Shift+Tab');
+	await expect(attachments).toBeFocused();
+	await expect(page.locator('.monaco-editor .view-lines')).toContainText('services:');
+});
+
 test('the instance list reuses dashboard data until the admin requests a refresh', async ({
 	page
 }) => {
@@ -155,6 +178,7 @@ for (const [width, theme] of [
 			]) {
 				await page.goto(url);
 				await expect(page.getByText(content, { exact: true }).first()).toBeVisible();
+				if (url === '/admin/challenges') await expect(page).toHaveTitle(/^Challenges \| /);
 				const editor = url.endsWith('/create') || url.endsWith('/edit');
 				expect(await settingsStyles(page, !editor)).toEqual(
 					editor ? { ...expected, refresh: null } : expected
@@ -190,6 +214,7 @@ test('the mobile menu routes authors between allowed views without loading admin
 	});
 	await page.goto('/admin');
 	await expect(page.getByText('10/12')).toBeVisible();
+	await expect(page).toHaveTitle(/^Admin dashboard \| /);
 	await expect(page.getByRole('main').getByRole('link', { name: /Instances/ })).toHaveAttribute(
 		'href',
 		'/admin/instances'
@@ -206,9 +231,11 @@ test('the mobile menu routes authors between allowed views without loading admin
 		page.getByRole('button', { name: 'Admin navigation, Manage challenges' })
 	).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Edit Paper Planes' })).toBeVisible();
+	await expect(page).toHaveTitle(/^Manage challenges \| /);
 	await expect(page.getByRole('checkbox', { name: /automatic sorting/ })).toHaveCount(0);
 	await page.getByRole('button', { name: 'Edit Paper Planes' }).click();
 	await expect(page.getByRole('heading', { name: 'Edit challenge' })).toBeVisible();
+	await expect(page).toHaveTitle(/^Edit Paper Planes \| /);
 	await expect(
 		page.getByRole('button', { name: 'Admin navigation, Manage challenges' })
 	).toBeVisible();
@@ -502,8 +529,34 @@ for (const width of [390, 1440]) {
 		await page.goto('/admin/challenges');
 		const first = page.locator('#challenge-row-1');
 		const last = page.locator('#challenge-row-300');
+		const headings = page
+			.getByRole('table')
+			.first()
+			.locator('thead th[scope="col"][data-slot="table-head"]');
+		await expect(headings).toHaveText([
+			'Order',
+			'Select',
+			'ID',
+			'Name',
+			'Tags',
+			'Author tags',
+			'Visible',
+			'Points',
+			'Solves',
+			'Actions'
+		]);
+		await expect(headings.first().locator('span')).toHaveClass('sr-only');
 		const check = (id: number) =>
 			page.getByRole('checkbox', { name: `Select Puzzle ${id}`, exact: true });
+		await check(1).press('Enter');
+		await expect(check(1)).not.toBeChecked();
+		await check(1).press('Space');
+		await expect(check(1)).toBeChecked();
+		await expect(check(1)).toHaveAttribute('data-state', 'checked');
+		await expect(check(1).locator('[data-slot="checkbox-indicator"] svg')).toBeVisible();
+		await check(1).press('Space');
+		await expect(check(1)).not.toBeChecked();
+		await expect(check(1)).toHaveAttribute('data-state', 'unchecked');
 		await check(1).click();
 		await check(1).focus();
 		expect(await page.getByRole('checkbox').count()).toBeLessThan(48);
@@ -525,21 +578,37 @@ for (const width of [390, 1440]) {
 	});
 }
 
+function menuAsset() {
+	const manifest = JSON.parse(
+		readFileSync('.svelte-kit/output/client/.vite/manifest.json', 'utf8')
+	) as Record<string, { file: string; name?: string }>;
+	const asset = Object.values(manifest).find(({ name }) => name === 'menus');
+	if (!asset) throw new Error('Missing production menus chunk');
+	return '/' + asset.file;
+}
+
 test('only the visible admin navigation is mounted when crossing the sidebar breakpoint', async ({
 	page
 }) => {
+	const asset = menuAsset();
+	let downloads = 0;
+	page.on('request', (request) => {
+		if (new URL(request.url()).pathname === asset) downloads++;
+	});
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await page.goto('/admin');
 	const menu = page.locator('button[aria-label="Admin navigation, Overview"]');
 	const sidebar = page.locator('aside nav[aria-label="Admin navigation"]');
 	await expect(sidebar).toBeVisible();
 	await expect(menu).toHaveCount(0);
+	expect(downloads).toBe(0);
 	await page.setViewportSize({ width: 1279, height: 900 });
 	await expect(menu).toBeVisible();
 	await expect(sidebar).toHaveCount(0);
+	await expect.poll(() => downloads).toBe(1);
 	await menu.focus();
 	await page.keyboard.press('ArrowDown');
-	await expect(page.getByRole('menu')).toBeVisible();
+	await expect(page.getByRole('menuitem', { name: 'Overview' })).toBeFocused();
 	await page.keyboard.press('Escape');
 	await expect(menu).toBeFocused();
 	await page.setViewportSize({ width: 1280, height: 900 });
@@ -553,4 +622,127 @@ test('only the visible admin navigation is mounted when crossing the sidebar bre
 	await expect(sidebar).toBeVisible();
 	await expect(sidebar.locator('a[aria-current=page]')).toHaveText('Overview');
 	await expect(page).toHaveURL(/\/admin$/);
+	expect(downloads).toBe(1);
+});
+
+test('compact admin navigation supports dragging onto an item on the first press', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1024, height: 900 });
+	await page.goto('/admin');
+	const trigger = page.getByRole('button', { name: 'Admin navigation, Overview' });
+	await trigger.click({ modifiers: ['Control'] });
+	await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+	await expect(page.getByRole('menu')).toHaveCount(0);
+	await trigger.hover();
+	await page.mouse.down();
+	try {
+		const item = page.getByRole('menuitem', { name: 'Manage challenges' });
+		await expect(item).toBeVisible();
+		await item.hover();
+	} finally {
+		await page.mouse.up();
+	}
+	await expect(page.getByRole('button', { name: 'Edit Paper Planes' })).toBeVisible();
+	await expect(page.getByRole('menu')).toHaveCount(0);
+});
+
+test('compact admin navigation accepts a first click without pointer events', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('/admin');
+	const trigger = page.getByRole('button', { name: 'Admin navigation, Overview' });
+	await trigger.evaluate((button: HTMLButtonElement) => button.click());
+	await expect(page.getByRole('menuitem', { name: 'Overview' })).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(trigger).toBeFocused();
+});
+
+test.describe('admin navigation on touch screens', () => {
+	test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+	test('a first tap opens the menu and a second tap opens the chosen view', async ({ page }) => {
+		await page.goto('/admin');
+		await page.getByRole('button', { name: 'Admin navigation, Overview' }).tap();
+		await page.getByRole('menuitem', { name: 'Manage challenges' }).tap();
+		await expect(page.getByRole('button', { name: 'Edit Paper Planes' })).toBeVisible();
+		await expect(page.getByRole('menu')).toHaveCount(0);
+	});
+});
+
+async function pauseMenuDownload(page: Page) {
+	await page.setViewportSize({ width: 390, height: 844 });
+	const chunk = '**' + menuAsset();
+	let release!: () => void;
+	const paused = new Promise<void>((resolve) => (release = resolve));
+	await page.route(chunk, async (route) => {
+		await paused;
+		await route.continue();
+	});
+	const trigger = page.getByRole('button', { name: 'Admin navigation, Overview' });
+	await page.goto('/admin', { waitUntil: 'domcontentloaded' });
+	const loaded = page.waitForResponse(chunk);
+	return { trigger, release, loaded };
+}
+
+test('ArrowDown keeps a pending compact menu open and focuses its first item', async ({ page }) => {
+	const { trigger, release, loaded } = await pauseMenuDownload(page);
+	try {
+		await trigger.press('ArrowDown');
+		await trigger.press('ArrowDown');
+		await expect(trigger).toHaveAttribute('aria-busy', 'true');
+	} finally {
+		release();
+	}
+	await (await loaded).finished();
+	await expect(page.getByRole('menuitem', { name: 'Overview' })).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(trigger).toBeFocused();
+});
+
+test('a late admin menu download respects Escape, blur and a switch to desktop', async ({
+	page
+}) => {
+	const { trigger, release, loaded } = await pauseMenuDownload(page);
+	try {
+		await trigger.press('Enter');
+		await expect(trigger).toHaveAttribute('aria-busy', 'true');
+		await trigger.press('Escape');
+		await expect(trigger).toHaveAttribute('aria-busy', 'false');
+		await trigger.press('Space');
+		await expect(trigger).toHaveAttribute('aria-busy', 'true');
+		await page.keyboard.press('Tab');
+		await expect(trigger).toHaveAttribute('aria-busy', 'false');
+		await trigger.click();
+		await expect(trigger).toHaveAttribute('aria-busy', 'true');
+		await trigger.click();
+		await expect(trigger).toHaveAttribute('aria-busy', 'false');
+		await trigger.press('ArrowDown');
+		await expect(trigger).toHaveAttribute('aria-busy', 'true');
+		await page.setViewportSize({ width: 1280, height: 900 });
+		await expect(trigger).toHaveCount(0);
+	} finally {
+		release();
+	}
+	await (await loaded).finished();
+	await page.setViewportSize({ width: 390, height: 844 });
+	await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+	await expect(page.getByRole('menu')).toHaveCount(0);
+	await trigger.press('Enter');
+	await expect(page.getByRole('menuitem', { name: 'Overview' })).toBeFocused();
+});
+
+test('allowed admin destinations remain accessible after a menu download failure', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.route('**/api/info', (route) => route.fulfill({ json: { ...admin, role: 'Author' } }));
+	await page.route('**' + menuAsset(), (route) => route.abort());
+	await page.goto('/admin');
+	await page.getByRole('button', { name: 'Admin navigation, Overview' }).press('Enter');
+	const links = page.getByRole('navigation', { name: 'Admin navigation' });
+	await expect(links.getByRole('link', { name: 'Overview' })).toBeFocused();
+	await expect(links.getByRole('link')).toHaveCount(8);
+	await expect(links.getByRole('link', { name: 'Configuration' })).toHaveCount(0);
+	await links.getByRole('link', { name: 'Manage challenges' }).click();
+	await expect(page.getByRole('button', { name: 'Edit Paper Planes' })).toBeVisible();
 });

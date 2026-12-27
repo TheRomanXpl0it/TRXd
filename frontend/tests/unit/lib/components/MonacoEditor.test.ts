@@ -28,6 +28,7 @@ describe('MonacoEditor', () => {
 			expect.objectContaining({
 				language: 'yaml',
 				theme: 'trxd-light',
+				tabFocusMode: true,
 				ariaLabel: 'Docker Compose YAML'
 			})
 		);

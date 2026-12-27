@@ -1,6 +1,36 @@
 import { expect, test } from '@playwright/test';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
+
+test('the production client versions the flag set together and emits each distinct SVG once', async () => {
+	const countries = JSON.parse(readFileSync('src/lib/data/countries.json', 'utf8')) as {
+		iso2: string;
+		iso3?: string;
+	}[];
+	const flags = await import('country-flag-icons/string/3x2');
+	const dir = 'build/_app/immutable/assets';
+	const files = readdirSync(dir).filter((file) => file.startsWith('flag-'));
+	const versions = new Set(files.map((file) => file.split('.')[1]));
+	expect(versions.size).toBe(1);
+	const [version] = versions;
+	expect(version).toMatch(/^[\w-]{8}$/);
+	const expected = new Set(
+		countries.filter((c) => c.iso3).map(({ iso2 }) => flags[iso2 as keyof typeof flags])
+	);
+	const emitted = files.map((file) => readFileSync(`${dir}/${file}`, 'utf8'));
+	expect(emitted.length).toBe(expected.size);
+	expect(new Set(emitted)).toEqual(expected);
+});
+
+test('the production layout fits in one byte per character', () => {
+	const manifest = JSON.parse(
+		readFileSync('.svelte-kit/output/client/.vite/manifest.json', 'utf8')
+	) as Record<string, { file: string; name?: string }>;
+	const layout = Object.values(manifest).find((chunk) => chunk.name === 'layout');
+	if (!layout) throw new Error('Expected the shared layout bundle');
+	const source = readFileSync('build/' + layout.file, 'utf8');
+	expect(Buffer.from(source, 'latin1').toString('latin1') === source).toBe(true);
+});
 
 // Count the files requested by the real production client, including module preloads.
 // Compression is estimated per file so the result does not depend on the preview server.

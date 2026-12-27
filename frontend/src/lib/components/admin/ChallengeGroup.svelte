@@ -2,7 +2,13 @@
 	import { cn } from '$lib/utils.js';
 	import { buttonVariants } from '$lib/components/ui/button';
 	import { cellClass } from '$lib/components/ui/table';
+	import { checkboxClass } from '$lib/components/ui/checkbox-style';
 
+	// Selection is controlled by the board. No group or form field is needed per row.
+	const selection = cn(
+		checkboxClass,
+		'focus-visible:ring-teal-600/20 data-[state=checked]:border-teal-700 data-[state=checked]:bg-teal-700 @max-3xl/admin:mx-auto dark:data-[state=checked]:border-teal-400 dark:data-[state=checked]:bg-teal-400'
+	);
 	const icon = buttonVariants({ variant: 'ghost', size: 'icon' });
 	const action = {
 		visible: cn(icon, 'size-8'),
@@ -43,14 +49,15 @@
 	import { goto } from '$app/navigation';
 	import { createViewport } from '$lib/utils/viewport.svelte';
 	import { tick } from 'svelte';
-	import { Eye, EyeOff, GripVertical, Joystick, Pencil, Trash2, UserRound } from '@lucide/svelte';
+	import RowIcon from './RowIcon.svelte';
+	import { Check, Joystick } from '@lucide/svelte';
 	import type { Challenge } from '$lib/types';
 	import type { ChallengeReorder } from '$lib/utils/challenge-order.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
+	import ReorderGrip from './ReorderGrip.svelte';
 	import AuthorTags from '$lib/components/challenges/AuthorTags.svelte';
 	import CategoryHeading from '$lib/components/challenges/CategoryHeading.svelte';
 	import { settingsSurface } from '$lib/components/settings/styles';
-	import { Checkbox } from '$lib/components/ui/checkbox';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import AdminTable, { type AdminColumn } from './AdminTable.svelte';
 
@@ -164,17 +171,38 @@
 							ondragend={() => reorder.clear()}
 							onkeydown={(event) => reorder.keydown(event, challenge, items)}
 						>
-							<GripVertical class="size-4" aria-hidden="true" />
+							<ReorderGrip />
 						</button>
 					</td>
+					{@const checked = selected.has(challenge.id)}
 					<td data-slot="table-cell" class={cell.select}>
-						<Checkbox
-							class="focus-visible:ring-teal-600/20 data-[state=checked]:border-teal-700 data-[state=checked]:bg-teal-700 @max-3xl/admin:mx-auto dark:data-[state=checked]:border-teal-400 dark:data-[state=checked]:bg-teal-400"
-							checked={selected.has(challenge.id)}
-							onCheckedChange={() => select(challenge.id)}
+						<button
+							type="button"
+							role="checkbox"
+							class={selection}
+							data-slot="checkbox"
+							data-checkbox-root=""
+							data-state={checked ? 'checked' : 'unchecked'}
+							data-disabled={disabled ? '' : undefined}
 							aria-label="Select {challenge.name}"
+							aria-checked={checked}
+							aria-required="false"
+							aria-readonly="false"
 							{disabled}
-						/>
+							onclick={(event) => {
+								event.preventDefault();
+								if (!disabled) select(challenge.id);
+							}}
+							onkeydown={(event) => {
+								if (disabled || (event.key !== ' ' && event.key !== 'Enter')) return;
+								event.preventDefault();
+								if (event.key === ' ') select(challenge.id);
+							}}
+						>
+							<div data-slot="checkbox-indicator" class="text-current transition-none">
+								{#if checked}<Check class="size-3.5" />{/if}
+							</div>
+						</button>
 					</td>
 					<td data-slot="table-cell" class={cell.id}>
 						{challenge.id}
@@ -187,7 +215,7 @@
 						>
 						{#if challenge.authors?.length}
 							<div class="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
-								<UserRound class="size-3 shrink-0" aria-hidden="true" />
+								<RowIcon name="user-round" class="size-3 shrink-0" />
 								{challenge.authors.join(', ')}
 							</div>
 						{/if}
@@ -220,9 +248,9 @@
 								: 'Visible. Click to hide'} {challenge.name}"
 						>
 							{#if challenge.hidden}
-								<EyeOff class="text-amber-700 dark:text-amber-400" aria-hidden="true" />
+								<RowIcon name="eye-off" class="text-amber-700 dark:text-amber-400" />
 							{:else}
-								<Eye class="text-teal-700 dark:text-teal-400" aria-hidden="true" />
+								<RowIcon name="eye" class="text-teal-700 dark:text-teal-400" />
 							{/if}
 						</button>
 					</td>
@@ -245,7 +273,7 @@
 								{disabled}
 								onclick={() => goto('/admin/challenges/' + challenge.id + '/edit')}
 							>
-								<Pencil aria-hidden="true" />
+								<RowIcon name="pencil" />
 							</button>
 							<button
 								type="button"
@@ -255,7 +283,7 @@
 								{disabled}
 								onclick={() => onaction('delete', challenge)}
 							>
-								<Trash2 aria-hidden="true" />
+								<RowIcon name="trash-2" />
 							</button>
 						</div>
 					</td>

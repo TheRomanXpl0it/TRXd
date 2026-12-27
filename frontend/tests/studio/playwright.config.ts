@@ -1,5 +1,6 @@
 import { defineConfig } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
+import '../playwright-env';
 
 export default defineConfig({
 	testDir: '.',

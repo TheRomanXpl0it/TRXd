@@ -158,6 +158,67 @@ test('guest navigation opens on the first keypress and restores focus on close',
 	expect(await page.pageErrors()).toEqual([]);
 });
 
+test('phone navigation and desktop links keep the same player destinations after resizing', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 767, height: 844 });
+	await page.route('**/api/info', (route) =>
+		route.fulfill({ json: { id: 5, team_id: 17, role: 'Player', name: 'Luna', user_mode: false } })
+	);
+	await page.goto('/home');
+	const nav = page.getByRole('navigation', { name: 'Main navigation' });
+	await expect(nav.getByRole('button', { name: 'Luna' })).toBeVisible();
+	const links = 'a[href="/scoreboard"], a[href="/challenges"], a[href="/teams"], a[href="/users"]';
+	const desktop = nav.locator(links);
+	const expected = ['Challenges', 'Scoreboard', 'Teams'];
+	for (let i = 0; i < 2; i++) {
+		await expect(desktop).toHaveCount(0);
+		const trigger = nav.getByRole('button', { name: 'Open navigation' });
+		await trigger.press('Enter');
+		const drawer = page.getByRole('dialog');
+		await expect(drawer.locator(links)).toHaveText(expected);
+		await page.keyboard.press('Escape');
+		await expect(drawer).toHaveCount(0);
+		await expect(trigger).toBeFocused();
+		await page.setViewportSize({ width: 768, height: 844 });
+		await expect(desktop).toHaveText(expected);
+		await expect(desktop.first()).toBeVisible();
+		await page.setViewportSize({ width: 767, height: 844 });
+	}
+	await expect(desktop).toHaveCount(0);
+	expect(await page.pageErrors()).toEqual([]);
+});
+
+test('the mobile profile button stays clickable after the drawer releases its pointer lock', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.route('**/api/info', (route) =>
+		route.fulfill({ json: { id: 5, role: 'Player', team_id: 12, name: 'Alex', user_mode: false } })
+	);
+	await page.goto('/home');
+	const nav = page.getByRole('navigation', { name: 'Main navigation' });
+	const button = nav.getByRole('button', { name: 'Alex', exact: true });
+	const artwork = button.locator('svg g[mask]');
+	await expect(artwork).toHaveCSS('pointer-events', 'none');
+	for (let i = 0; i < 2; i++) {
+		await nav.getByRole('button', { name: 'Open navigation' }).click();
+		await expect(page.getByRole('dialog')).toBeVisible();
+		await expect(artwork).toHaveCSS('pointer-events', 'none');
+		await page.keyboard.press('Escape');
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		await expect(artwork).toHaveCSS('pointer-events', 'none');
+	}
+	await expect(page.locator('body')).not.toHaveCSS('pointer-events', 'none');
+	const icon = await button.locator('svg').boundingBox();
+	expect(icon).not.toBeNull();
+	await page.mouse.click(icon!.x + icon!.width / 2, icon!.y + icon!.height / 2);
+	await expect(page.getByRole('menuitem', { name: 'View profile' })).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(button).toBeFocused();
+	expect(await page.pageErrors()).toEqual([]);
+});
+
 test('signed-in Home keeps the profile menu interactive without loading it on entry', async ({
 	page
 }) => {

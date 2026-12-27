@@ -4,8 +4,11 @@ import { defaultTheme } from '../src/lib/branding';
 import { imageSizeLimit } from './profiles';
 import { visitImages } from './images';
 
+const embedded = document.getElementById('embedded')!;
 export const assets: Record<'indexHtml' | 'themeSource' | 'preview' | 'logo' | 'favicon', string> =
-	JSON.parse(document.getElementById('embedded')!.textContent!);
+	JSON.parse(embedded.textContent!);
+// The offline preview and branding exports reuse the parsed assets.
+embedded.remove();
 export const defaults = get(siteContent);
 export const palettes = [
 	{ preset: 'TRX', primary: defaultTheme.primary, secondary: defaultTheme.secondary },

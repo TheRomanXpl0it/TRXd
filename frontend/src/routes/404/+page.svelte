@@ -1,10 +1,9 @@
 <script lang="ts">
+	import PageTitle from '$lib/components/PageTitle.svelte';
 	import { siteContent } from '$lib/site-content';
 	import NotFound from '$lib/components/NotFound.svelte';
 </script>
 
-<svelte:head>
-	<title>404 - Page Not Found | {$siteContent.brand.browserTitle}</title>
-</svelte:head>
+<PageTitle value={`404 - Page Not Found | ${$siteContent.brand.browserTitle}`} />
 
 <NotFound status={404} />

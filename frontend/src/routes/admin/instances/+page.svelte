@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Boxes, Clock3, Cpu, Power } from '@lucide/svelte';
+	import { Boxes, Cpu, Power } from '@lucide/svelte';
 	import { useQueryClient } from '@tanstack/svelte-query';
 	import { adminStopInstance } from '$lib/instances';
 	import { adminInstancesKey, loadAdminInstances } from '$lib/utils/admin-instances';
@@ -14,10 +14,12 @@
 	import * as Table from '$lib/components/ui/table';
 	import AdminList from '$lib/components/admin/AdminList.svelte';
 	import AdminDialog from '$lib/components/admin/AdminDialog.svelte';
-	import ActivityLink from '$lib/components/admin/ActivityLink.svelte';
+	import RowIcon from '$lib/components/admin/RowIcon.svelte';
+	import { profileLink, challengeLink } from '$lib/components/admin/ActivityLink.svelte';
 	import ExpandableCode from '$lib/components/admin/ExpandableCode.svelte';
 
 	const admin = $derived(isAdmin(authState.user?.role));
+	const participant = $derived(authState.userMode ? 'Player' : 'Team');
 	const client = useQueryClient();
 	const list: AdminListState<AdminInstance> = new AdminListState<AdminInstance>(
 		async (page, size) => {
@@ -78,7 +80,7 @@
 	section="Challenge containers"
 	sectionIcon={Boxes}
 	columns={[
-		{ label: authState.userMode ? 'Player' : 'Team' },
+		{ label: participant },
 		{ label: 'Challenge' },
 		{ label: 'Docker ID', width: 'w-1/5', skeleton: 'badge' },
 		{ label: 'Connection', width: 'w-1/4' },
@@ -100,7 +102,7 @@
 			data-slot="table-cell"
 			class={Table.cellClass('wrap-anywhere whitespace-normal @max-3xl/admin:col-span-full')}
 		>
-			<ActivityLink kind="team" id={instance.team_id} name={instance.team_name} showId />
+			{@render profileLink(participant, instance.team_id, instance.team_name, true)}
 		</td>
 		<td
 			data-slot="table-cell"
@@ -108,7 +110,7 @@
 				'wrap-anywhere whitespace-normal @max-3xl/admin:col-span-full @max-3xl/admin:row-start-1'
 			)}
 		>
-			<ActivityLink kind="challenge" id={instance.chall_id} name={instance.chall_name} showId />
+			{@render challengeLink(instance.chall_id, instance.chall_name, true)}
 		</td>
 		<td data-slot="table-cell" class={Table.cellClass('min-w-0 @max-3xl/admin:col-span-full')}>
 			<div class="flex items-center gap-2 @3xl/admin:block">
@@ -139,7 +141,7 @@
 					? 'bg-destructive/10 text-destructive'
 					: 'bg-teal-500/10 text-teal-700 dark:text-teal-400'}"
 			>
-				<Clock3 class="size-3.5" aria-hidden="true" />{expiry}
+				<RowIcon name="clock-3" class="size-3.5" />{expiry}
 			</span>
 		</td>
 		{#if admin}
@@ -153,7 +155,7 @@
 					onclick={() => (selected = instance)}
 					disabled={list.loading}
 				>
-					<Power aria-hidden="true" />
+					<RowIcon name="power" />
 				</button>
 			</td>
 		{/if}

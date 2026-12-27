@@ -6,8 +6,8 @@
 	import ErrorMessage from '$lib/components/ui/error-message.svelte';
 	import EmptyState from '$lib/components/ui/empty-state.svelte';
 	import GeneratedAvatar from '$lib/components/ui/avatar/generated-avatar.svelte';
-	import CountryFlag from '$lib/components/ui/country-flag.svelte';
-	import { getCountryByIso3 } from '$lib/utils/countries';
+	import { flag } from '$lib/components/ui/country-flag.svelte';
+	import { getCountryByIso3, getCountryFlag } from '$lib/utils/countries';
 	import { Globe } from '@lucide/svelte';
 
 	let {
@@ -70,7 +70,12 @@
 		>
 			<Card.Content class="p-0">
 				<div class="relative mx-2 overflow-auto sm:mx-4 md:mx-6">
-					<Table.Root class="max-md:block md:table-fixed" aria-busy={loading}>
+					<Table.Root
+						class="max-md:block md:table-fixed"
+						tabindex={-1}
+						aria-label="{entityLabel} directory"
+						aria-busy={loading}
+					>
 						<Table.Header class="bg-transparent max-md:block [&_tr]:border-b-0">
 							<Table.Row
 								class="hover:bg-transparent max-md:flex max-md:items-center max-md:justify-between max-md:[&>th]:h-auto max-md:[&>th]:py-2"
@@ -167,12 +172,13 @@
 														class="relative flex h-3.5 w-5 shrink-0 items-center justify-center overflow-hidden rounded border bg-background shadow-sm md:h-6 md:w-8"
 													>
 														{#if country?.iso2}
-															<CountryFlag
-																country={country.iso2}
-																width={32}
-																height={32}
-																class="h-full w-full object-cover"
-															/>
+															{@render flag(
+																country.iso2,
+																getCountryFlag(country.iso2),
+																'h-full w-full object-cover',
+																32,
+																32
+															)}
 														{:else}
 															<Globe class="h-4 w-4 text-muted-foreground" />
 														{/if}
@@ -222,6 +228,6 @@
 			</Card.Content>
 		</Card.Root>
 
-		<TablePagination {count} {perPage} {currentPage} tableId="directory-table" />
+		<TablePagination {count} {perPage} {currentPage} tableId="directory-table" waiting={loading} />
 	{/if}
 </div>

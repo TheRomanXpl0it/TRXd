@@ -52,7 +52,7 @@ test.afterEach(async ({ page }) => {
 	expect(await page.pageErrors()).toEqual([]);
 });
 
-test('each staff directory loads only its own column controls', async ({ page }) => {
+test('each staff directory loads only its own controls', async ({ page }) => {
 	const manifest = JSON.parse(
 		readFileSync('.svelte-kit/output/client/.vite/manifest.json', 'utf8')
 	) as Record<string, { name?: string; file: string }>;
@@ -65,10 +65,12 @@ test('each staff directory loads only its own column controls', async ({ page })
 	await expect(page.getByTitle('Italy')).toHaveText('ITA');
 	expect(loaded.has('country-flag')).toBe(true);
 	expect(loaded.has('select')).toBe(false);
+	expect(loaded.has('EntryField')).toBe(false);
 	loaded.clear();
 	await page.goto('/admin/users');
 	await expect(page.getByLabel('Role for ' + user.name)).toBeVisible();
 	expect(loaded.has('select')).toBe(true);
+	expect(loaded.has('EntryField')).toBe(true);
 	expect(loaded.has('country-flag')).toBe(false);
 });
 
@@ -434,4 +436,47 @@ test('table actions keep keyboard access, expansion and profile link semantics',
 		await expect(expand).toBeFocused();
 		await expect(expand).toHaveAttribute('aria-expanded', 'false');
 	}
+});
+
+test('activity links keep player and team IDs distinct in solo and team mode', async ({ page }) => {
+	for (const solo of [false, true]) {
+		await page.route('**/api/info', (route) =>
+			route.fulfill({ json: { ...admin, user_mode: solo } })
+		);
+		for (const section of ['instances', 'submissions']) {
+			await page.goto('/admin/' + section);
+			const row = page.locator('tbody tr').first();
+			await expect(row.getByRole('link', { name: team.name })).toHaveAttribute(
+				'href',
+				solo ? '/account/7' : '/team/7'
+			);
+			await expect(row.getByRole('link', { name: activity.chall_name })).toHaveAttribute(
+				'href',
+				'/challenges?id=11'
+			);
+			if (section === 'instances') {
+				await expect(row).toContainText('#11');
+				await expect(row).toContainText('#7');
+			} else if (solo) {
+				await expect(row.getByRole('link', { name: user.name })).toHaveCount(0);
+			} else {
+				await expect(row.getByRole('link', { name: user.name })).toHaveAttribute(
+					'href',
+					'/account/9'
+				);
+			}
+		}
+	}
+});
+
+test('missing activity names or IDs stay plain text', async ({ page }) => {
+	await page.route('**/api/instances', (route) =>
+		route.fulfill({ json: [{ ...instance, team_id: undefined, chall_name: '' }] })
+	);
+	await page.goto('/admin/instances');
+	const row = page.locator('tbody tr').first();
+	await expect(row).toContainText(team.name);
+	await expect(row).toContainText('N/A');
+	await expect(row).toContainText('#11');
+	await expect(row.getByRole('link')).toHaveCount(0);
 });

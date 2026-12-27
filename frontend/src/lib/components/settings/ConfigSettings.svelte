@@ -65,6 +65,8 @@
 			loadError =
 				cause instanceof Error && cause.message ? cause.message : 'Could not load configuration.';
 		} finally {
+			// Reset native input state in the same render that replaces the fields.
+			if (saving) revision++;
 			loading = false;
 		}
 	}
@@ -124,6 +126,8 @@
 			}
 			if (saved.length) void loadUser(true).catch(() => {});
 			if (pending.some((field) => field.saveError)) {
+				// A partial save keeps the existing drafts and skips refresh.
+				revision++;
 				showError(
 					null,
 					saved.length ? 'Some changes could not be saved.' : 'Failed to save configuration.'
@@ -133,7 +137,6 @@
 			showSuccess('Configuration updated successfully.');
 			await refresh();
 		} finally {
-			revision++;
 			saving = false;
 		}
 	}

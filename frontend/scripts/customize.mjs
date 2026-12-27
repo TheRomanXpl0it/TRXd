@@ -16,6 +16,7 @@ import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { runnerImport } from 'vite';
+import { themeScript } from './route-hints.mjs';
 
 const usage = 'npm run customize -- <event-name | profile.json | branding.zip> [--out DIR]';
 const marker = '.trxd-export';
@@ -124,11 +125,7 @@ async function main() {
 	const entry = fileURLToPath(new URL('../studio/packaging.ts', import.meta.url));
 	const { module: studio } = await runnerImport(entry, { root: dirname(dirname(entry)) });
 	const profile = studio.importBranding(profileBytes(positionals[0], studio.mimeTypes));
-	const files = studio.createBrandingFiles(
-		profile,
-		indexHtml,
-		readFileSync('static/theme.js', 'utf8')
-	);
+	const files = studio.createBrandingFiles(profile, indexHtml, await themeScript());
 	const out = resolve(values.out);
 	writeOverlay(out, files);
 	console.log('Branding overlay ready at ' + out);

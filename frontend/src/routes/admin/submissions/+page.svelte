@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { CircleCheck, CircleX, Droplet, Flag, ListChecks, Trash2 } from '@lucide/svelte';
+	import { Flag, ListChecks, Trash2 } from '@lucide/svelte';
 	import { useQueryClient } from '@tanstack/svelte-query';
 	import { getSubmissions, deleteSubmission } from '$lib/challenges';
 	import { authState } from '$lib/stores/auth';
@@ -13,10 +13,12 @@
 	import * as Table from '$lib/components/ui/table';
 	import AdminList from '$lib/components/admin/AdminList.svelte';
 	import AdminDialog from '$lib/components/admin/AdminDialog.svelte';
-	import ActivityLink from '$lib/components/admin/ActivityLink.svelte';
+	import RowIcon from '$lib/components/admin/RowIcon.svelte';
+	import { profileLink, challengeLink } from '$lib/components/admin/ActivityLink.svelte';
 	import ExpandableCode from '$lib/components/admin/ExpandableCode.svelte';
 
 	const admin = $derived(isAdmin(authState.user?.role));
+	const participant = $derived(authState.userMode ? 'Player' : 'Team');
 	const queryClient = useQueryClient();
 	const list = new AdminListState(async (page, limit) => {
 		const { total, submissions } = await getSubmissions(page, limit);
@@ -45,7 +47,7 @@
 	columns={[
 		{ label: 'ID', width: 'w-13', skeleton: 'id' },
 		...(authState.userMode ? [] : [{ label: 'User' }]),
-		{ label: authState.userMode ? 'Player' : 'Team' },
+		{ label: participant },
 		{ label: 'Challenge' },
 		{ label: 'Flag', width: 'w-1/5', skeleton: 'badge' },
 		{ label: 'Status', width: 'w-30', skeleton: 'badge' },
@@ -69,14 +71,14 @@
 				data-slot="table-cell"
 				class={Table.cellClass('wrap-anywhere whitespace-normal @max-3xl/admin:col-span-full')}
 			>
-				<ActivityLink kind="user" id={submission.user_id} name={submission.user_name} />
+				{@render profileLink('User', submission.user_id, submission.user_name)}
 			</td>
 		{/if}
 		<td
 			data-slot="table-cell"
 			class={Table.cellClass('wrap-anywhere whitespace-normal @max-3xl/admin:col-span-full')}
 		>
-			<ActivityLink kind="team" id={submission.team_id} name={submission.team_name} />
+			{@render profileLink(participant, submission.team_id, submission.team_name)}
 		</td>
 		<td
 			data-slot="table-cell"
@@ -84,7 +86,7 @@
 				'wrap-anywhere whitespace-normal @max-3xl/admin:col-span-2 @max-3xl/admin:row-start-1'
 			)}
 		>
-			<ActivityLink kind="challenge" id={submission.chall_id} name={submission.chall_name} />
+			{@render challengeLink(submission.chall_id, submission.chall_name)}
 		</td>
 		<td data-slot="table-cell" class={Table.cellClass('min-w-0 @max-3xl/admin:col-span-full')}>
 			<ExpandableCode label="flag" value={submission.flag} />
@@ -95,18 +97,18 @@
 					<span
 						class="inline-flex items-center gap-1 rounded-full bg-teal-500/10 px-2 py-1 text-xs font-medium text-teal-700 dark:text-teal-400"
 					>
-						<CircleCheck class="size-3.5" aria-hidden="true" />Correct
+						<RowIcon name="circle-check" class="size-3.5" />Correct
 					</span>
 				{:else}
 					<span
 						class="inline-flex items-center gap-1 rounded-full bg-destructive/10 px-2 py-1 text-xs font-medium text-destructive"
 					>
-						<CircleX class="size-3.5" aria-hidden="true" />Incorrect
+						<RowIcon name="circle-x" class="size-3.5" />Incorrect
 					</span>
 				{/if}
 				{#if submission.first_blood}
 					<span title="First blood">
-						<Droplet class="size-3.5 fill-current text-red-500" aria-hidden="true" />
+						<RowIcon name="droplet" class="size-3.5 fill-current text-red-500" />
 						<span class="sr-only">First blood</span>
 					</span>
 				{/if}
@@ -119,7 +121,7 @@
 			)}
 		>
 			<time datetime={submission.timestamp} title={date.toLocaleString()}>
-				<span class="sm:hidden">{formatTimeAgo(submission.timestamp)}</span>
+				<span class="sm:hidden">{formatTimeAgo(date)}</span>
 				<span class="hidden sm:block">{date.toLocaleDateString()}</span>
 				<span class="hidden sm:block">{date.toLocaleTimeString()}</span>
 			</time>
@@ -135,7 +137,7 @@
 					onclick={() => (selected = submission)}
 					disabled={list.loading}
 				>
-					<Trash2 aria-hidden="true" />
+					<RowIcon name="trash-2" />
 				</button>
 			</td>
 		{/if}

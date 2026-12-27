@@ -44,21 +44,7 @@ export async function getTeam(id: number): Promise<Team> {
 	return api<Team>(`/teams/${id}`);
 }
 
-export async function joinTeam(name: string, password: string): Promise<BaseResponse> {
-	return api<BaseResponse>(`/teams/join`, {
-		headers: { 'content-type': 'application/json' },
-		method: 'POST',
-		body: JSON.stringify({ name, password })
-	});
-}
-
-export async function createTeam(name: string, password: string): Promise<BaseResponse> {
-	return api<BaseResponse>(`/teams/register`, {
-		headers: { 'content-type': 'application/json' },
-		method: 'POST',
-		body: JSON.stringify({ name, password })
-	});
-}
+export { joinTeam, createTeam } from './team-entry';
 
 export async function updateTeam(
 	id: number,

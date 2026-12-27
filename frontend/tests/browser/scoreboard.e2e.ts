@@ -107,6 +107,41 @@ for (const colorScheme of ['dark', 'light'] as const) {
 	});
 }
 
+test('pagination only mounts the visible controls and keeps the selected page across widths', async ({
+	page
+}) => {
+	const calls = await setup(page);
+	await page.setViewportSize({ width: 639, height: 844 });
+	await page.goto('/scoreboard');
+	const pager = page.getByRole('navigation', { name: 'pagination' });
+	const numbers = pager.locator('[data-pagination-page]');
+	const next = pager.getByRole('button', { name: 'Go to next page' });
+	const prev = pager.getByRole('button', { name: 'Go to previous page' });
+	await expect(pager.getByText('Page 1 of 2')).toBeVisible();
+	await expect(numbers).toHaveCount(0);
+	await next.press('Enter');
+	await expect(page).toHaveURL(/\?page=2$/);
+	await expect(pager.getByText('Page 2 of 2')).toBeVisible();
+	await expect(next).toBeDisabled();
+	await prev.focus();
+	const reads = calls.rankings;
+	await page.setViewportSize({ width: 640, height: 844 });
+	await expect(numbers).toHaveCount(2);
+	await expect(prev).toBeFocused();
+	await expect(pager.getByRole('button', { name: 'Page 2', exact: true })).toHaveAttribute(
+		'aria-current',
+		'page'
+	);
+	await expect(pager.getByText('Page 2 of 2')).toHaveCount(0);
+	await page.setViewportSize({ width: 390, height: 844 });
+	await expect(pager.getByText('Page 2 of 2')).toBeVisible();
+	await expect(numbers).toHaveCount(0);
+	await expect(prev).toBeFocused();
+	expect(calls.rankings).toBe(reads);
+	await prev.press('Enter');
+	await expect(pager.getByText('Page 1 of 2')).toBeVisible();
+});
+
 test('the replay and time cursor only change the chart, including during a focused comparison', async ({
 	page
 }) => {
@@ -209,28 +244,103 @@ test('solo rankings show the right account, country, badge and official gap even
 	await expect.poll(() => calls.rankings).toBe(3);
 });
 
+test('standings badges follow hover, keyboard focus and refreshed categories', async ({ page }) => {
+	const ranked = [{ ...teams[0], badges: ['Web', 'Crypto'] }, teams[1], teams[2]];
+	await setup(page, { ranked });
+	await page.goto('/scoreboard');
+	const table = page.getByRole('table', { name: 'Standings' });
+	const badge = (name: string) => table.getByRole('button', { name, exact: true });
+	const tooltip = page.getByRole('tooltip');
+	// Scrolling dismisses open tooltips. Put both rows in view before switching badges.
+	await badge('Forensics').scrollIntoViewIfNeeded();
+	await expect(badge('Web')).toBeInViewport({ ratio: 1 });
+	await expect(badge('Forensics')).toBeInViewport({ ratio: 1 });
+	for (const name of ['Web', 'Crypto', 'Forensics']) {
+		await badge(name).hover();
+		await expect(tooltip).toHaveText('Completed all ' + name + ' challenges');
+		await expect(badge(name)).toHaveAttribute('data-state', 'instant-open');
+		await expect(table.locator('[data-tooltip-trigger][data-state="instant-open"]')).toHaveCount(1);
+	}
+	await page.keyboard.press('Escape');
+	await expect(tooltip).toHaveCount(0);
+	await page.mouse.move(0, 0);
+	await table.getByRole('link', { name: teams[0].name }).focus();
+	for (const name of ['Web', 'Crypto']) {
+		await page.keyboard.press('Tab');
+		await expect(badge(name)).toBeFocused();
+		await expect(tooltip).toHaveText('Completed all ' + name + ' challenges');
+	}
+	ranked[0].badges = ['Misc'];
+	await page.getByRole('button', { name: 'Refresh scores' }).dispatchEvent('click');
+	await expect(badge('Crypto')).toHaveCount(0);
+	await expect(tooltip).toHaveCount(0);
+	await badge('Misc').hover();
+	await expect(tooltip).toHaveText('Completed all Misc challenges');
+});
+
+test('loading and empty standings follow the visible columns on resize', async ({ page }) => {
+	await setup(page, { graph: [] });
+	let release!: () => void;
+	const pending = new Promise<void>((resolve) => (release = resolve));
+	await page.route('**/api/scoreboard?*', async (route) => {
+		await pending;
+		return route.fulfill({ json: { total: 0, teams: [] } });
+	});
+	const table = page.getByRole('table', { name: 'Standings' });
+	const widths = [
+		[639, 3],
+		[640, 4],
+		[768, 5]
+	] as const;
+	try {
+		await page.goto('/scoreboard');
+		for (const [width, count] of widths) {
+			await page.setViewportSize({ width, height: 844 });
+			await expect(table.locator('thead th')).toHaveCount(count);
+			await expect(table.locator('[data-loading-row]')).toHaveCount(4);
+			await expect(table.locator('[data-loading-row] td')).toHaveCount(count * 4);
+		}
+	} finally {
+		release();
+	}
+	await expect(table.getByText('No data yet')).toBeVisible();
+	for (const [width, count] of [...widths].reverse()) {
+		await page.setViewportSize({ width, height: 844 });
+		await expect(table.locator('thead th')).toHaveCount(count);
+		await expect(table.locator('tbody td')).toHaveAttribute('colspan', String(count));
+	}
+});
+
 test('a standings refresh updates country flags and the gap for the same team', async ({
 	page
 }) => {
 	const ranked = structuredClone(teams);
-	await setup(page, { ranked });
+	const calls = await setup(page, { ranked });
 	await page.goto('/scoreboard');
 	const row = page.getByRole('row').filter({ hasText: teams[1].name });
 	const flags = row.locator('img');
-	await expect(row.locator('img[alt="DE flag"]')).toHaveCount(2);
-	const original = await flags.first().getAttribute('src');
+	await expect(row.locator('img[alt="DE flag"]')).toHaveCount(1);
+	const original = await flags.getAttribute('src');
 	const refresh = page.getByRole('button', { name: 'Refresh scores' });
 	ranked[1].country = 'ITA';
 	ranked[1].score = ranked[0].score;
 	await refresh.click();
-	await expect(row.locator('img[alt="IT flag"]')).toHaveCount(2);
-	await expect(flags.first()).not.toHaveAttribute('src', original!);
-	await expect(flags.last()).toHaveAttribute('src', (await flags.first().getAttribute('src'))!);
+	await expect(row.locator('img[alt="IT flag"]')).toHaveCount(1);
+	await expect(flags).not.toHaveAttribute('src', original!);
 	await expect(row.getByText('Tied', { exact: true })).toBeVisible();
-	await page.setViewportSize({ width: 390, height: 844 });
-	await expect(flags.first()).toBeVisible();
-	await expect(flags.last()).toBeHidden();
-	await expect(row.getByText(/Tied/).last()).toBeVisible();
+	const url = await flags.getAttribute('src');
+	const reads = calls.rankings;
+	for (const width of [390, 639, 640, 767, 768, 1440, 390]) {
+		await page.setViewportSize({ width, height: 844 });
+		await expect(row.getByRole('cell')).toHaveCount(width < 640 ? 3 : width < 768 ? 4 : 5);
+		await expect(row.locator('td')).toHaveCount(width < 640 ? 3 : width < 768 ? 4 : 5);
+		await expect(flags).toHaveCount(1);
+		await expect(flags).toBeVisible();
+		await expect(flags).toHaveAttribute('src', url!);
+		await expect(row.locator('.bar')).toHaveCount(width < 640 ? 0 : 1);
+		await expect(row.getByText(/Tied/)).toBeVisible();
+	}
+	expect(calls.rankings).toBe(reads);
 	ranked[1].country = '';
 	ranked[1].score = 750;
 	await refresh.click();
@@ -655,6 +765,8 @@ test('standings avatars share shadows and keep separate gradients across pages',
 			for (const svg of items) {
 				masks.add(resolve(svg.querySelector('g[mask]')!, 'mask').id);
 				for (const layer of svg.querySelectorAll('g[filter]')) {
+					if (getComputedStyle(layer).pointerEvents !== 'none')
+						throw new Error('Filtered artwork inherited the page pointer lock');
 					const shadow = resolve(layer, 'filter');
 					if (shadow.querySelectorAll('feDropShadow').length !== 2)
 						throw new Error('Missing layer shadows');
@@ -669,4 +781,46 @@ test('standings avatars share shadows and keep separate gradients across pages',
 	await page.getByRole('button', { name: 'Page 2', exact: true }).click();
 	await expect(table.getByText('Astra')).toBeVisible();
 	await expect(effects(1)).resolves.toEqual({ masks: 1, shadows: 1, gradients: 3 });
+});
+
+test('navigation releases page filters while the account avatar keeps both shadows', async ({
+	page
+}) => {
+	await setup(page);
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('/home');
+	const nav = page.getByRole('navigation', { name: 'Main navigation' });
+	const avatar = nav.getByRole('button', { name: 'Luna' }).locator('svg[viewBox="0 0 100 100"]');
+	await expect(avatar).toBeVisible();
+	const original = await avatar.elementHandle();
+	const shadow = page.locator('filter[id$="-shadow"]');
+	const first = await shadow.elementHandle();
+	const origin = await page.evaluate(() => performance.timeOrigin);
+	async function checkAvatar() {
+		expect(await page.evaluate(() => performance.timeOrigin)).toBe(origin);
+		expect(await avatar.evaluate((node, initial) => node === initial, original)).toBe(true);
+		await expect(shadow).toHaveCount(1);
+		await expect(shadow.locator('feDropShadow')).toHaveCount(2);
+		const reference = 'url(#' + (await shadow.getAttribute('id')) + ')';
+		const layers = avatar.locator('g[filter]');
+		await expect(layers).toHaveCount(3);
+		for (const layer of await layers.all()) {
+			await expect(layer).toHaveAttribute('filter', reference);
+			await expect(layer).not.toHaveCSS('filter', 'none');
+		}
+	}
+	await checkAvatar();
+	await nav.getByRole('button', { name: 'Open navigation' }).click();
+	await page.getByRole('dialog').getByRole('link', { name: 'Scoreboard' }).click();
+	await expect(page.getByRole('table', { name: 'Standings' })).toBeVisible();
+	expect(await first.evaluate((node) => node.isConnected)).toBe(false);
+	await checkAvatar();
+	const second = await shadow.elementHandle();
+	await page.getByRole('button', { name: 'Go to next page' }).click();
+	await expect(page.getByRole('table').getByText('Astra')).toBeVisible();
+	expect(await second.evaluate((node) => node.isConnected)).toBe(true);
+	await nav.locator('a[href="/home"]').click();
+	await expect(page).toHaveURL(/\/home$/);
+	expect(await second.evaluate((node) => node.isConnected)).toBe(false);
+	await checkAvatar();
 });

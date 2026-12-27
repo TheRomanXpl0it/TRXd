@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cellClass, rowClass } from '$lib/components/ui/table';
+import { cellClass, headClass, rowClass } from '$lib/components/ui/table';
 
 describe('table body cell styles', () => {
 	it('keeps the same defaults and checkbox spacing for a native cell', () => {
@@ -31,4 +31,24 @@ it('preserves selected, hover and responsive styles on repeated body rows', () =
 		])
 	);
 	expect(classes).not.toContain('hover:bg-muted/50');
+});
+
+it('keeps column heading styles and respects compact alignment overrides', () => {
+	const classes = headClass([
+		'text-xs font-semibold text-muted-foreground last:text-right',
+		'w-16 text-center'
+	]).split(' ');
+	expect(classes).toEqual(
+		expect.arrayContaining([
+			'h-10',
+			'px-2',
+			'font-semibold',
+			'w-16',
+			'text-center',
+			'last:text-right',
+			'text-muted-foreground'
+		])
+	);
+	for (const name of ['text-left', 'text-foreground', 'font-medium'])
+		expect(classes).not.toContain(name);
 });

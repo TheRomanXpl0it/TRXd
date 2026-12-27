@@ -2,6 +2,7 @@ import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import tailwindcss from '@tailwindcss/vite';
+import { optimizeBitsImports } from '../scripts/optimize-bits';
 import { optimizeLucideImports } from '../scripts/optimize-lucide';
 import { clientData } from '../scripts/client-data';
 
@@ -11,6 +12,9 @@ export default defineConfig(({ mode }) => {
 	return {
 		publicDir: false,
 		base: './',
+		// Escape non-ASCII literals in the bundle so the offline preview HTML
+		// can use a one-byte string. Rendered text and user input stay Unicode.
+		esbuild: { charset: 'ascii' },
 		define: {
 			'process.env.NODE_ENV': JSON.stringify('production'),
 			__GIT_HASH__: JSON.stringify('preview'),
@@ -33,7 +37,12 @@ export default defineConfig(({ mode }) => {
 				'@': resolve('src/lib')
 			}
 		},
-		plugins: [optimizeLucideImports(), preview && tailwindcss(), svelte({ configFile: false })],
+		plugins: [
+			optimizeLucideImports(),
+			preview && optimizeBitsImports(),
+			preview && tailwindcss(),
+			svelte({ configFile: false })
+		],
 		build: {
 			write: false,
 			cssCodeSplit: false,

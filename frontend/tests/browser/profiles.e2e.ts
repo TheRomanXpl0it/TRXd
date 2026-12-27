@@ -53,6 +53,66 @@ test.afterEach(async ({ page }) => {
 	expect(await page.pageErrors()).toEqual([]);
 });
 
+test('profile titles follow navigation without accumulating empty head nodes', async ({ page }) => {
+	const anchors = () =>
+		page.evaluate(
+			() =>
+				Array.from(document.head.childNodes).filter(
+					(node) => node.nodeType === Node.TEXT_NODE && !node.textContent
+				).length
+		);
+	await page.goto('/team/17');
+	await expect(page).toHaveTitle(/^Daybreak - /);
+	const start = await anchors();
+	const origin = await page.evaluate(() => performance.timeOrigin);
+	for (let i = 0; i < 3; i++) {
+		await page.locator('section[aria-labelledby="members"] a[href="/account/5"]').click();
+		await expect(page).toHaveTitle(/^Luna - /);
+		await page.goBack();
+		await expect(page).toHaveTitle(/^Daybreak - /);
+	}
+	expect(await page.evaluate(() => performance.timeOrigin)).toBe(origin);
+	expect(await anchors()).toBe(start);
+});
+
+for (const url of ['/account', '/team/17']) {
+	test(url + ' preloads its profile assets while data waits for the app', async ({ page }) => {
+		await page.route('**' + url, (route) =>
+			route.fulfill({ path: 'build/index.html', contentType: 'text/html' })
+		);
+		let resume!: () => void;
+		const paused = new Promise<void>((resolve) => (resume = resolve));
+		await page.route('**/_app/immutable/entry/app.*.js', async (route) => {
+			await paused;
+			await route.continue();
+		});
+		const nodes: string[] = [];
+		const reads: string[] = [];
+		page.on('request', (request) => {
+			const file = new URL(request.url()).pathname;
+			if (file.startsWith('/_app/immutable/nodes/')) nodes.push(file);
+			if (file.startsWith('/api/')) reads.push(file);
+		});
+		try {
+			await page.goto(url, { waitUntil: 'commit' });
+			await expect.poll(() => new Set(nodes).size).toBe(1);
+			await expect.poll(() => reads).toEqual(['/api/info']);
+		} finally {
+			resume();
+		}
+		await expect(
+			page.getByRole('heading', { name: url === '/account' ? 'Luna' : 'Daybreak', exact: true })
+		).toBeVisible();
+		expect(nodes).toHaveLength(1);
+		expect(nodes[0]).not.toMatch(/\/nodes\/[01]\./);
+		expect(reads.sort()).toEqual(
+			url === '/account'
+				? ['/api/info', '/api/teams/17', '/api/users/5']
+				: ['/api/info', '/api/teams/17']
+		);
+	});
+}
+
 test('a delayed profile editor respects Escape and can open on the next press', async ({
 	page
 }) => {
@@ -138,7 +198,12 @@ for (const route of ['/account', '/team']) {
 			const overview = page.getByRole('tab', { name: 'Overview' });
 			const history = page.getByRole('tab', { name: 'Solves' });
 			await expect(page.getByRole('slider', { name: 'Solve history' })).toBeVisible();
+			expect(loaded.has('profile-api')).toBe(true);
 			for (const name of [
+				'team-entry',
+				'profile-id',
+				'user',
+				'team',
 				'ProfileEditor',
 				'SolvesTable',
 				'TeamJoinCreate',

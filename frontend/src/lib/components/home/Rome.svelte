@@ -2,23 +2,23 @@
 	// Each bay starts at ground level. Narrower bays at both ends give the
 	// amphitheatre its curved facade without repeating the arch geometry.
 	const bays = [
-		// x, ground, width, storey height, storeys, sun exposure
-		[65, 179, 4, 23, 4, 0],
-		[69, 182, 6, 25, 4, 0],
-		[75, 185, 9, 27, 4, 0],
-		[84, 187, 12, 29, 4, 0],
-		[96, 190, 16, 31, 4, 1],
-		[112, 193, 19, 33, 4, 1],
-		[131, 195, 22, 35, 4, 1],
-		[153, 196, 23, 36, 4, 2],
-		[176, 196, 23, 36, 4, 2],
-		[199, 195, 22, 35, 3, 3],
-		[221, 193, 20, 33, 2, 3],
-		[241, 190, 17, 31, 2, 4],
-		[258, 187, 14, 29, 2, 4],
-		[272, 185, 10, 27, 2, 4],
-		[282, 182, 7, 25, 2, 4],
-		[289, 179, 5, 23, 2, 4]
+		// x, ground, width, storey height, storeys, sun exposure, lamp floor (0 for unlit)
+		[65, 179, 4, 23, 4, 0, 0],
+		[69, 182, 6, 25, 4, 0, 2],
+		[75, 185, 9, 27, 4, 0, 0],
+		[84, 187, 12, 29, 4, 0, 1],
+		[96, 190, 16, 31, 4, 1, 3],
+		[112, 193, 19, 33, 4, 1, 0],
+		[131, 195, 22, 35, 4, 1, 2],
+		[153, 196, 23, 36, 4, 2, 0],
+		[176, 196, 23, 36, 4, 2, 1],
+		[199, 195, 22, 35, 3, 3, 3],
+		[221, 193, 20, 33, 2, 3, 0],
+		[241, 190, 17, 31, 2, 4, 2],
+		[258, 187, 14, 29, 2, 4, 0],
+		[272, 185, 10, 27, 2, 4, 1],
+		[282, 182, 7, 25, 2, 4, 0],
+		[289, 179, 5, 23, 2, 4, 0]
 	];
 
 	// Stack a bay's storeys into one path per paint layer. Each SVG use
@@ -152,15 +152,13 @@
 			d="M210 87h15v3h12v4h11v5h10v5h10v5h9v5h5v3h-7v-4h-8v-5h-10v-5h-11v-5h-10v-4h-12v-3h-14z"
 		/>
 		<path fill="var(--arch)" d="M67 158h227v23h-9v6h-12v4h-18v4h-20v6H107v-6H88v-6H76v-5h-9z" />
-		{#each bays as [x, ground, width, height, storeys, light], i}
+		{#each bays as [x, ground, width, height, storeys, light, lamp]}
 			{@const count = Math.min(3, storeys)}
 			<g transform="translate({x} {ground}) scale({width / 22} {height / 32})" class="tone-{light}">
 				<use href="#rome-arch-{count}" y={-32 * count} />
-				{#each [1, 2, 3] as floor}
-					{#if floor <= count && ((i + 2 * floor) % 5 === 0 || (i === 8 && floor === 1))}
-						<use href="#rome-lamp" y={-32 * floor} />
-					{/if}
-				{/each}
+				{#if lamp}
+					<use href="#rome-lamp" y={-32 * lamp} />
+				{/if}
 				{#if storeys === 4}
 					<use href="#rome-attic" y="-120" />
 				{/if}

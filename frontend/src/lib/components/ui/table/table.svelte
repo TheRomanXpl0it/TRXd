@@ -13,7 +13,10 @@
 <table
 	bind:this={ref}
 	data-slot="table"
-	class={cn('w-full caption-bottom text-sm', className)}
+	class={cn(
+		'w-full caption-bottom text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-600 dark:focus-visible:outline-teal-400',
+		className
+	)}
 	{...restProps}
 >
 	{@render children?.()}

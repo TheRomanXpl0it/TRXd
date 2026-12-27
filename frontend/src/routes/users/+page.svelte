@@ -6,6 +6,7 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { UserCircle } from '@lucide/svelte';
 	import { authState } from '$lib/stores/auth';
+	import PageTitle from '$lib/components/PageTitle.svelte';
 	import { siteContent } from '$lib/site-content';
 	import DirectoryTable from '$lib/components/DirectoryTable.svelte';
 
@@ -30,13 +31,11 @@
 	);
 </script>
 
-<svelte:head>
-	<title>Users - {$siteContent.brand.browserTitle}</title>
-</svelte:head>
+<PageTitle value={`Users - ${$siteContent.brand.browserTitle}`} />
 
 <DirectoryTable
 	rows={pageRows}
-	loading={usersQuery.isPending}
+	loading={usersQuery.isPending || usersQuery.isPlaceholderData}
 	error={usersQuery.error?.message ?? null}
 	errorTitle="Error loading users"
 	onRetry={() => usersQuery.refetch()}

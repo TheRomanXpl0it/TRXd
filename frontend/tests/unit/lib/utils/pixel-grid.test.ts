@@ -48,6 +48,10 @@ describe('pixel background', () => {
 	it.each([
 		[1, 1],
 		[1, 3],
+		[3, 1],
+		[2, 5],
+		[11, 2],
+		[11, 7],
 		[2, 2],
 		[5, 3],
 		[7, 9]
@@ -56,6 +60,12 @@ describe('pixel background', () => {
 		// A line straddling the horizontal boundary also reaches the top and bottom rows.
 		grid.alive.fill(0);
 		for (const i of [cols - 1, 0, 1 % cols]) grid.alive[i] = 1;
+		// Interior and edge cells in the same row must not borrow a stale column.
+		if (cols === 11) {
+			grid.alive[cols + 2] = 1;
+			grid.alive[cols + 3] = 1;
+			grid.alive[grid.alive.length - 2] = 1;
+		}
 		grid.glow.set(grid.alive);
 		const tints = grid.tint.slice();
 		let cells = Array.from(grid.alive, (s) => ({ s, glow: s, age: 0 }));

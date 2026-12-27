@@ -1,10 +1,19 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
 
 const metadata = '.vite/trxd-hints.json';
 const pages = [
 	'/',
 	'/home',
+	'/404',
+	'/signIn',
+	'/signOut',
+	'/signUp',
+	'/forgot',
+	'/verify',
+	'/join',
+	'/team/create',
+	'/team/join',
 	'/scoreboard',
 	'/teams',
 	'/users',
@@ -12,6 +21,14 @@ const pages = [
 	'/settings/profile',
 	'/settings/team',
 	'/settings/appearance',
+	'/admin',
+	'/admin/users',
+	'/admin/teams',
+	'/admin/categories',
+	'/admin/challenges',
+	'/admin/challenges/create',
+	'/admin/submissions',
+	'/admin/instances',
 	'/admin/configs'
 ];
 
@@ -19,8 +36,9 @@ const pages = [
 // generated node numbers. Only follow static imports of those entries.
 /** @param {import('rollup').OutputBundle} bundle
  * @param {(id: string) => readonly string[]} imports
+ * @param {boolean} [bundled] Whether the app imports both root wrappers statically
  */
-export function routeFiles(bundle, imports) {
+export function routeFiles(bundle, imports, bundled = false) {
 	const entries = Object.values(bundle).flatMap((chunk) => {
 		if (chunk.type !== 'chunk' || !chunk.facadeModuleId || !(chunk.isEntry || chunk.isDynamicEntry))
 			return [];
@@ -51,26 +69,84 @@ export function routeFiles(bundle, imports) {
 			// Match the existing startup imports in src/routes/+layout.ts.
 			if (leaf.length && (route === '/' || route === '/scoreboard' || route === '/challenges'))
 				leaf.push(...background);
-			// These forms also load a nested layout. Warm assets only, never private data.
-			const parent = route.slice(0, route.lastIndexOf('/'));
-			if (leaf.length && parent) leaf.push(...files('routes' + parent + '/+layout.svelte'));
+			// Settings and administration also load a nested layout. Warm assets only, never private data.
+			const section = route.split('/')[1];
+			if (leaf.length && (section === 'settings' || section === 'admin')) {
+				leaf.push(...files('routes/' + section + '/+layout.svelte'));
+			}
 			return [route, leaf];
 		})
 	);
+	// A profile with a numeric id uses the same component as the signed-in profile.
+	for (const section of ['account', 'team']) {
+		routes['/' + section] = files('routes/' + section + '/[[id]]/+page.svelte');
+	}
 	// The existing /settings redirect always opens the account form.
 	routes['/settings'] = routes['/settings/profile'];
-	return { shared: [...files('routes/+layout.svelte'), ...files('routes/+error.svelte')], routes };
+	const roots = [files('routes/+layout.svelte'), files('routes/+error.svelte')];
+	if (bundled) {
+		// The wrapper is first. Keep its actual dependencies, including layout CSS.
+		const bundledRoots = roots.flatMap((assets) => assets.slice(0, 1));
+		return { shared: [], routes, bundledRoots };
+	}
+	return { shared: roots.flat(), routes };
+}
+
+// Kit always loads the root layout and error boundary. Both components
+// already ship with the layout chunk. Import the small re-export modules
+// once in the app entry, keeping Kit's promise-returning loader contract.
+// Leave other generated route tables alone.
+/** @param {string} code */
+export function bundleRootNodes(code) {
+	// Kit's import.meta.hot marker makes Vite run esbuild on newer route tables.
+	// Match only the two known outputs, before and after that formatting pass.
+	const loaders = [
+		"export const nodes = [\n\t() => import('./nodes/0'),\n\t() => import('./nodes/1'),",
+		'export const nodes = [\n  () => import("./nodes/0"),\n  () => import("./nodes/1"),'
+	].find((prefix) => code.includes(prefix));
+	if (!loaders) return;
+	return code.replace(
+		loaders,
+		[
+			"import * as rootLayoutNode from './nodes/0';",
+			"import * as rootErrorNode from './nodes/1';",
+			'export const nodes = [',
+			'\tasync () => rootLayoutNode,',
+			'\tasync () => rootErrorNode,'
+		].join('\n')
+	);
 }
 
 /** @returns {import('vite').Plugin} */
 export function routeHints() {
+	let bundled = false;
 	return {
 		name: 'trxd:route-hints',
 		apply: 'build',
 		enforce: 'post',
 		applyToEnvironment: ({ config }) => config.consumer === 'client',
+		transform(code, id) {
+			if (!id.endsWith('/.svelte-kit/generated/client-optimized/app.js')) return;
+			const { watch, sourcemap } = this.environment.config.build;
+			if (watch || sourcemap) return;
+			const dir = join(dirname(id), 'nodes');
+			// Check both generated entry points before changing the import timing.
+			/** @param {string} node @param {string} component */
+			const known = (node, component) => {
+				const file = join(dir, node + '.js');
+				return (
+					existsSync(file) &&
+					readFileSync(file, 'utf8').includes('/src/routes/+' + component + '.svelte"')
+				);
+			};
+			if (!known('0', 'layout') || !known('1', 'error')) return;
+			const included = bundleRootNodes(code);
+			if (!included) return;
+			bundled = true;
+			return { code: included, map: null };
+		},
 		generateBundle(_, bundle) {
-			const files = routeFiles(bundle, (id) => this.getModuleInfo(id)?.importedIds ?? []);
+			const files = routeFiles(bundle, (id) => this.getModuleInfo(id)?.importedIds ?? [], bundled);
 			this.emitFile({ type: 'asset', fileName: metadata, source: JSON.stringify(files) });
 		}
 	};
@@ -80,9 +156,14 @@ export function routeHints() {
  * @param {ReturnType<typeof routeFiles>} files
  * @param {boolean} noLandingPage
  */
-export function addHints(html, { shared, routes }, noLandingPage) {
+export function addHints(html, { shared, routes, bundledRoots }, noLandingPage) {
 	const theme = '<script src="/theme.js"></script>';
-	if (!html.includes(theme) || html.includes('name="trxd-hints-v1"')) return html;
+	if (!html.includes(theme) || html.includes('name="trxd-hints-v2"')) return html;
+	// Newer Kit fallback pages preload the root layout even when the app
+	// already includes it. Only remove the exact generated wrapper links.
+	for (const file of bundledRoots ?? []) {
+		html = html.replace(`<link href="/${file}" rel="modulepreload">`, '');
+	}
 	/** @param {string[]} list */
 	const missing = (list) =>
 		[...new Set(list)].filter((file) => !html.includes('href="/' + file + '"'));
@@ -95,10 +176,30 @@ export function addHints(html, { shared, routes }, noLandingPage) {
 	);
 	const hints = links.map((file) => `<link rel="modulepreload" href="/${file}">`);
 	if (Object.values(table).some((list) => list.length)) {
-		const data = JSON.stringify({ noLandingPage, ...table });
-		hints.push(`<meta name="trxd-hints-v1" content='${data}'>`);
+		// Most routes share the same hashed asset names. Store each only once.
+		// Group common file prefixes for compression. The per-route order stays intact.
+		const assets = [...new Set(Object.values(table).flat())].sort();
+		const routes = Object.fromEntries(
+			Object.entries(table).map(([route, list]) => [
+				route,
+				list.map((file) => assets.indexOf(file))
+			])
+		);
+		const data = JSON.stringify({ noLandingPage, assets, routes });
+		hints.push(`<meta name="trxd-hints-v2" content='${data}'>`);
 	}
 	return html.replace(theme, () => [...hints, theme].join('\n\t\t'));
+}
+
+// Public files bypass Vite transforms. Keep the same blocking script for the
+// static app, offline Studio exports and command-line branding overlays.
+export async function themeScript(file = 'static/theme.js') {
+	const { transform } = await import('esbuild');
+	const { code } = await transform(readFileSync(file, 'utf8'), {
+		minify: true,
+		sourcefile: 'theme.js'
+	});
+	return code;
 }
 
 // Keep hashed references in the same document as the Kit bootstrap. Studio
@@ -110,6 +211,8 @@ export function withRouteHints(adapter) {
 	return {
 		...adapter,
 		async adapt(builder) {
+			const script = join(builder.getClientDirectory(), 'theme.js');
+			if (existsSync(script)) writeFileSync(script, await themeScript(script));
 			await adapter.adapt({
 				...builder,
 				async generateFallback(dest) {

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import RowIcon from '$lib/components/admin/RowIcon.svelte';
 	import { FolderTree, Layers, Pencil, Plus, Trash2 } from '@lucide/svelte';
 	import { useQueryClient } from '@tanstack/svelte-query';
 	import { getCategories, createCategory, deleteCategory, updateCategory } from '$lib/categories';
@@ -147,7 +148,7 @@
 					}}
 					aria-label="Rename {name}"
 				>
-					<Pencil aria-hidden="true" />
+					<RowIcon name="pencil" />
 				</button>
 				<button
 					type="button"
@@ -157,7 +158,7 @@
 					onclick={() => (selected = { action: 'delete', name })}
 					aria-label="Delete {name}"
 				>
-					<Trash2 aria-hidden="true" />
+					<RowIcon name="trash-2" />
 				</button>
 			</div>
 		</td>

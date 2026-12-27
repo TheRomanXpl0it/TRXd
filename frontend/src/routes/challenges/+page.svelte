@@ -40,6 +40,7 @@
 	import { challengeBookmarks } from '$lib/utils/challenge-bookmarks';
 	import { challengePlaces } from '$lib/utils/challenge-places';
 	import { invalidateResults } from '$lib/utils/challenge-cache';
+	import PageTitle from '$lib/components/PageTitle.svelte';
 	import { siteContent } from '$lib/site-content';
 
 	const cardGrid =
@@ -235,27 +236,42 @@
 
 	let filters = $state<ReturnType<typeof ChallengeFilters>>();
 	let board = $state<HTMLDivElement>();
-	let removedIndex = $state<number | null>(null);
+	let removedCard = $state<{ index: number; bookmark: boolean } | null>(null);
+
+	function rememberCard(id: number, bookmark: boolean) {
+		const cards = board?.querySelectorAll<HTMLElement>('[data-challenge-card]');
+		if (!cards) return;
+		const index = Array.from(cards).findIndex((card) => card.dataset.challengeCard === String(id));
+		if (index >= 0) removedCard = { index, bookmark };
+	}
 
 	function toggleSaved(id: number) {
-		if (board && scope === 'saved' && bookmarks.ids.has(id)) {
-			const cards = board.querySelectorAll<HTMLElement>('[data-challenge-card]');
-			removedIndex = Array.from(cards).findIndex(
-				(card) => card.dataset.challengeCard === String(id)
-			);
-		}
+		if (scope === 'saved' && bookmarks.ids.has(id)) rememberCard(id, true);
 		bookmarks.toggle(id);
 	}
 
-	// A saved card can disappear while its dialog still owns keyboard focus.
+	// The refreshed list can arrive on either side of dialog dismissal. Only
+	// follow the disappearing card if the dialog or that card still owns focus.
+	$effect.pre(() => {
+		if (scope !== 'unsolved') return;
+		const list = challenges;
+		untrack(() => {
+			const focused = document.activeElement?.closest<HTMLElement>('[data-challenge-card]');
+			const id = selectedId ?? Number(focused?.dataset.challengeCard);
+			if (id && list.some((card) => card.id === id && card.solved)) rememberCard(id, false);
+		});
+	});
+
 	$effect(() => {
-		if (selectedId !== null || !board || removedIndex === null) return;
+		if (selectedId !== null || !board || !removedCard) return;
+		const { index, bookmark } = removedCard;
 		const cards = board.querySelectorAll<HTMLElement>('[data-challenge-card]');
-		const nextCard = cards[removedIndex] ?? cards[removedIndex - 1];
+		const nextCard = cards[Math.min(index, cards.length - 1)];
 		const next =
-			nextCard?.querySelector<HTMLButtonElement>('[data-bookmark], [data-preview]') ??
-			board.querySelector<HTMLButtonElement>('button:not([hidden] *)');
-		removedIndex = null;
+			nextCard?.querySelector<HTMLButtonElement>(
+				bookmark ? '[data-bookmark], [data-preview]' : 'button:not([data-bookmark])'
+			) ?? board.querySelector<HTMLButtonElement>('button:not([hidden] *)');
+		removedCard = null;
 		next?.focus();
 	});
 
@@ -325,9 +341,7 @@
 	}
 </script>
 
-<svelte:head>
-	<title>Challenges - {$siteContent.brand.browserTitle}</title>
-</svelte:head>
+<PageTitle value={`Challenges - ${$siteContent.brand.browserTitle}`} />
 
 {#if !isMissingTeam && (!upcoming || author)}
 	<div class="mb-6 space-y-4 sm:mb-7 sm:space-y-5 sm:pt-3">

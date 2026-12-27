@@ -13,7 +13,8 @@ const flagsByIso2 = new Map<string, string>();
 const flagUrls = new Map<string, string>();
 let sortedCountryItems: CountryItem[] | undefined;
 
-for (const [value, iso2, label, flag] of countries) {
+// Production uses the country code unless two countries share artwork.
+for (const [value, iso2, label, flag = iso2] of countries) {
 	countryMapByIso3.set(value, { value, iso2, label });
 	flagsByIso2.set(iso2, flag);
 }

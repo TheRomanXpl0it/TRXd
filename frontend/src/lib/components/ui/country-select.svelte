@@ -223,7 +223,9 @@
 			>
 				<!-- Keep every option in the listbox. Reserve the text-sm line and py-2
 				     padding even when the browser skips an offscreen row's contents. -->
-				{#each filteredCountries as item, index (item.value)}
+				<!-- Filtering keeps the original country objects. Only their positions change. -->
+				{#each filteredCountries as item, index (item)}
+					{@const flag = item.iso2 && getCountryFlag(item.iso2)}
 					<button
 						id={listId + '-' + index}
 						type="button"
@@ -234,21 +236,18 @@
 						class="flex min-h-9 w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm outline-none select-none [content-visibility:auto] hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-highlighted:bg-accent"
 						onclick={() => selectItem(item)}
 					>
-						{#if item.iso2}
-							{@const flag = getCountryFlag(item.iso2)}
-							{#if flag}
-								<img
-									src={flag}
-									loading="lazy"
-									decoding="async"
-									alt={item.iso2 + ' flag'}
-									width="20"
-									height="14"
-									class="h-3.5 w-5 shrink-0 rounded-[2px] object-cover shadow-sm"
-								/>
-							{:else}
-								<div class="h-3.5 w-5 shrink-0 rounded-[2px] bg-muted object-cover shadow-sm"></div>
-							{/if}
+						{#if flag}
+							<img
+								src={flag}
+								loading="lazy"
+								decoding="async"
+								alt={item.iso2 + ' flag'}
+								width="20"
+								height="14"
+								class="h-3.5 w-5 shrink-0 rounded-[2px] object-cover shadow-sm"
+							/>
+						{:else if item.iso2}
+							<div class="h-3.5 w-5 shrink-0 rounded-[2px] bg-muted object-cover shadow-sm"></div>
 						{/if}
 						<span class="min-w-0 flex-1 truncate {item.value ? '' : 'text-muted-foreground'}"
 							>{item.label}</span

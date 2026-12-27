@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { MediaQuery } from 'svelte/reactivity';
 	import { isAuthor } from '$lib/utils/roles';
 	import { page } from '$app/stores';
 	import { Joystick, ShieldHalf, Trophy, Users, Menu } from '@lucide/svelte';
@@ -15,6 +16,9 @@
 	}
 
 	let { user, userMode, accountPending = false }: Props = $props();
+
+	// Match the md breakpoint. The drawer owns navigation on narrow screens.
+	const compact = new MediaQuery('(width < 48rem)');
 
 	// Navigation items
 	const navItems = [
@@ -229,18 +233,20 @@
 				</div>
 
 				<!-- Desktop Nav -->
-				<div class="hidden items-center gap-1 md:flex">
-					{#each filteredNavItems as item}
-						<a
-							href={item.url}
-							aria-current={currentPath === item.url ? 'page' : undefined}
-							class="{focus} {ghost} flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-md px-3 py-2.5 text-sm font-semibold whitespace-nowrap text-muted-foreground transition-colors aria-[current=page]:bg-muted aria-[current=page]:text-foreground lg:gap-2"
-						>
-							<item.icon class="size-4 shrink-0" />
-							{item.title}
-						</a>
-					{/each}
-				</div>
+				{#if !compact.current}
+					<div class="hidden items-center gap-1 md:flex">
+						{#each filteredNavItems as item}
+							<a
+								href={item.url}
+								aria-current={currentPath === item.url ? 'page' : undefined}
+								class="{focus} {ghost} flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-md px-3 py-2.5 text-sm font-semibold whitespace-nowrap text-muted-foreground transition-colors aria-[current=page]:bg-muted aria-[current=page]:text-foreground lg:gap-2"
+							>
+								<item.icon class="size-4 shrink-0" />
+								{item.title}
+							</a>
+						{/each}
+					</div>
+				{/if}
 			</div>
 
 			<!-- Right side: User Dropdown / Sign In -->

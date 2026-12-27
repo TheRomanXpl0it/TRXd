@@ -60,6 +60,7 @@ describe('FlagSubmission Component - User Workflow', () => {
 		const button = screen.getByRole('button', { name: 'Submit flag' });
 		await user.click(button);
 		expect(input).toHaveAccessibleDescription('Connection interrupted');
+		expect(input).toHaveFocus();
 		expect(input).toHaveValue(testFlag);
 		await user.click(button);
 		expect(await screen.findByText('Challenge solved!')).toBeInTheDocument();
@@ -113,6 +114,7 @@ describe('FlagSubmission Component - User Workflow', () => {
 
 			await user.click(check);
 			expect(input).toHaveAccessibleDescription('Incorrect flag');
+			expect(input).toHaveFocus();
 			expect(read).toHaveBeenCalledTimes(2);
 			expect(submitFlag).not.toHaveBeenCalled();
 			expect(onSolved).not.toHaveBeenCalled();
@@ -211,6 +213,7 @@ describe('FlagSubmission Component - User Workflow', () => {
 		await user.paste(testFlag);
 		await user.click(screen.getByRole('button', { name: 'Submit flag' }));
 		expect(await screen.findByText(/Already solved/)).toBeVisible();
+		expect(screen.getByRole('status')).toHaveFocus();
 		expect(onRepeated).toHaveBeenCalledOnce();
 		expect(onSolved).not.toHaveBeenCalled();
 		expect(toast.success).not.toHaveBeenCalled();
@@ -281,6 +284,7 @@ describe('FlagSubmission Component - User Workflow', () => {
 		await waitFor(() => {
 			expect(input).toHaveAttribute('aria-invalid', 'true');
 			expect(mockToast.error).toHaveBeenCalledWith('Incorrect flag');
+			expect(input).toHaveFocus();
 		});
 		expect(screen.queryByText(/challenge solved/i)).not.toBeInTheDocument();
 

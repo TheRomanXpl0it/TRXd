@@ -32,6 +32,96 @@ test.afterEach(async ({ page }) => {
 	expect(await page.pageErrors()).toEqual([]);
 });
 
+test('a rejected flag stays editable and a late error respects the new focus', async ({ page }) => {
+	let release!: () => void;
+	const pending = new Promise<void>((resolve) => (release = resolve));
+	let attempts = 0;
+	await page.route('**/api/submissions', async (route) => {
+		if (++attempts === 2) await pending;
+		await route.fulfill({ json: { status: 'Wrong', first_blood: false } });
+	});
+	await page.goto('/challenges');
+	await page.getByRole('button', { name: 'View details for Caffè Receipt' }).press('Enter');
+	const dialog = page.getByRole('dialog');
+	const input = dialog.getByLabel('Enter flag');
+	const submit = dialog.getByRole('button', { name: 'Submit flag' });
+	const flag = randomUUID();
+	await input.fill(flag);
+	await input.press('Tab');
+	await expect(submit).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(input).toHaveAccessibleDescription('Incorrect flag');
+	await expect(input).toBeFocused();
+	await expect(input).toHaveValue(flag);
+	await page.keyboard.type('x');
+	await expect(input).toHaveAttribute('aria-invalid', 'false');
+	const bookmark = dialog.getByRole('button', { name: 'Save Caffè Receipt' });
+	try {
+		await submit.press('Enter');
+		await expect(submit).toBeDisabled();
+		await expect(input).toBeFocused();
+		await bookmark.focus();
+	} finally {
+		release();
+	}
+	await expect(submit).toBeEnabled();
+	await expect(input).toHaveAccessibleDescription('Incorrect flag');
+	await expect(bookmark).toBeFocused();
+});
+
+for (const scenario of ['next', 'previous', 'last unsolved', 'slow refresh'] as const) {
+	test(`a solve returns focus to the right Unsolved result (${scenario})`, async ({ page }) => {
+		const teammate = scenario === 'previous';
+		const current = teammate ? cards[2] : cards[1];
+		const remaining = teammate ? cards[1] : cards[2];
+		const list = scenario === 'last unsolved' ? [current] : cards;
+		let solved = false;
+		let release!: () => void;
+		const pending = new Promise<void>((resolve) => (release = resolve));
+		await page.route('**/api/challenges', async (route) => {
+			if (solved && scenario === 'slow refresh') await pending;
+			await route.fulfill({
+				json: list.map((card) => (card.id === current.id ? { ...card, solved } : card))
+			});
+		});
+		await page.route('**/api/submissions', (route) => {
+			solved = true;
+			return teammate
+				? route.fulfill({ status: 409, json: { error: 'Challenge already solved' } })
+				: route.fulfill({ json: { status: 'Correct', first_blood: false } });
+		});
+		await page.goto('/challenges');
+		await page.getByRole('button', { name: 'Unsolved', exact: true }).press('Enter');
+		const opener = page.getByRole('button', { name: 'View details for ' + current.name });
+		await opener.press('Enter');
+		const dialog = page.getByRole('dialog');
+		const input = dialog.getByLabel('Enter flag');
+		try {
+			await input.fill(randomUUID());
+			await input.press('Tab');
+			await page.keyboard.press('Enter');
+			const result = dialog
+				.getByRole('status')
+				.filter({ hasText: /Challenge solved|Already solved/ });
+			await expect(result).toBeFocused();
+			if (scenario !== 'slow refresh') {
+				await expect(page.locator(`[data-challenge-card="${current.id}"]`)).toHaveCount(0);
+			}
+			await page.keyboard.press('Escape');
+			await expect(dialog).toHaveCount(0);
+			if (scenario === 'slow refresh') await expect(opener).toBeFocused();
+		} finally {
+			release();
+		}
+		const next = page.getByRole('button', {
+			name:
+				scenario === 'last unsolved' ? 'Show all challenges' : 'View details for ' + remaining.name
+		});
+		await expect(next).toBeFocused();
+		await expect(next).toBeInViewport();
+	});
+}
+
 test('a first solve replaces the available droplet with the earned marker after refresh', async ({
 	page
 }) => {
@@ -74,6 +164,7 @@ test('a first solve replaces the available droplet with the earned marker after 
 	await expect(dialog.getByText('Challenge solved!')).toBeVisible();
 	await page.keyboard.press('Escape');
 	await expect(card).toHaveAccessibleDescription(/First blood earned/);
+	await expect(card).toBeFocused();
 	await expect(card).toContainText('1 solve');
 });
 

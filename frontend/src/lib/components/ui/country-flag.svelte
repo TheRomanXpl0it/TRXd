@@ -1,6 +1,7 @@
 <script module lang="ts">
 	import { getCountryFlag } from '$lib/utils/countries';
 
+	export { flag };
 	const cssSize = (value: number | string) => (typeof value === 'number' ? `${value}px` : value);
 </script>
 
@@ -17,37 +18,48 @@
 		height?: number | string;
 	} = $props();
 
-	const widthValue = $derived(cssSize(width));
-	const heightValue = $derived(cssSize(height));
-	const widthAttr = $derived(typeof width === 'number' ? width : undefined);
-	const heightAttr = $derived(typeof height === 'number' ? height : undefined);
-	const stringSizeStyle = $derived(
-		typeof width === 'string' || typeof height === 'string'
-			? `width: ${widthValue}; height: ${heightValue};`
-			: undefined
-	);
-	const fallbackStyle = $derived(
-		className ? undefined : `width: ${widthValue}; height: ${heightValue};`
-	);
 	const flagUrl = $derived.by(() => {
 		const code = country?.trim().toUpperCase();
 		if (!code || !/^[A-Z]{2}$/.test(code)) return '';
 		return getCountryFlag(code);
 	});
+	// Only standalone flags need CSS units or fallback dimensions.
+	const style = $derived(
+		(flagUrl ? typeof width === 'string' || typeof height === 'string' : !className)
+			? `width: ${cssSize(width)}; height: ${cssSize(height)};`
+			: undefined
+	);
 </script>
 
-{#if flagUrl}
-	<img
-		src={flagUrl}
-		loading="lazy"
-		decoding="async"
-		alt={`${country} flag`}
-		class={className}
-		width={widthAttr}
-		height={heightAttr}
-		style={stringSizeStyle}
-	/>
-{:else}
-	<!-- Fallback for missing flags -->
-	<div class={`bg-muted ${className}`} style={fallbackStyle}></div>
-{/if}
+{@render flag(
+	country,
+	flagUrl,
+	className,
+	typeof width === 'number' ? width : undefined,
+	typeof height === 'number' ? height : undefined,
+	style
+)}
+
+{#snippet flag(
+	country: string,
+	url: string | undefined,
+	className: string,
+	width: number | undefined,
+	height: number | undefined,
+	style?: string
+)}
+	{#if url}
+		<img
+			src={url}
+			loading="lazy"
+			decoding="async"
+			alt={`${country} flag`}
+			class={className}
+			{width}
+			{height}
+			{style}
+		/>
+	{:else}
+		<div class={`bg-muted ${className}`} {style}></div>
+	{/if}
+{/snippet}

@@ -4,6 +4,7 @@
 	import { userError } from '$lib/utils/errors';
 	import { logout } from '$lib/auth';
 	import { clearUser } from '$lib/stores/auth';
+	import PageTitle from '$lib/components/PageTitle.svelte';
 	import { siteContent } from '$lib/site-content';
 	import { onMount } from 'svelte';
 
@@ -29,9 +30,7 @@
 	onMount(() => void signOut());
 </script>
 
-<svelte:head>
-	<title>Sign out - {$siteContent.brand.browserTitle}</title>
-</svelte:head>
+<PageTitle value={`Sign out - ${$siteContent.brand.browserTitle}`} />
 
 <div
 	class="mx-auto flex min-h-[50vh] max-w-md flex-col items-center justify-center gap-5 text-center"

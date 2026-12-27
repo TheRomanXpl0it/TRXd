@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { CheckCircle, Flag, AlertCircle } from '@lucide/svelte';
 	import { Button } from '@/components/ui/button';
 	import { Input } from '$lib/components/ui/input/index.js';
@@ -27,6 +28,8 @@
 	const solved = $derived(!validationOnly && (challenge?.solved || locallySolved));
 
 	let flag = $state('');
+	let flagInput: HTMLInputElement | null = $state(null);
+	let result: HTMLElement | undefined = $state();
 	let submittingFlag = $state(false);
 	let flagError = $state('');
 	let needsRegexReview = $state(false);
@@ -72,6 +75,9 @@
 		const value = flag.trim();
 		if (!value) return;
 
+		// Move focus before disabling Submit. A late error must not pull the
+		// player back if they have since moved to another dialog control.
+		if (document.activeElement === ev.submitter) flagInput?.focus();
 		submittingFlag = true;
 		flagError = '';
 		needsRegexReview = false;
@@ -114,6 +120,10 @@
 			toast.error(flagError);
 		} finally {
 			submittingFlag = false;
+			if ((locallySolved || repeated) && flagInput === document.activeElement) {
+				await tick();
+				result?.focus();
+			}
 		}
 	}
 </script>
@@ -124,11 +134,18 @@
 	onsubmit={onSubmitFlag}
 >
 	{#if repeated}
-		<p class="text-sm font-medium text-muted-foreground" role="status">
+		<p
+			bind:this={result}
+			class="text-sm font-medium text-muted-foreground"
+			role="status"
+			tabindex="-1"
+		>
 			Already solved. No additional points awarded.
 		</p>
 	{:else if solved}
 		<div
+			bind:this={result}
+			tabindex="-1"
 			class="solve-surface solve-border flex items-center gap-2 rounded-lg border px-4 py-3 sm:px-6"
 			role="status"
 			aria-live="polite"
@@ -159,6 +176,7 @@
 				/>
 			{/if}
 			<Input
+				bind:ref={flagInput}
 				class={`h-11 pl-10 text-base ${flagError ? 'border-red-500 focus-visible:ring-red-500' : ''}`}
 				placeholder={$siteContent.challenges.flagPlaceholder || 'TRX{...}'}
 				bind:value={flag}

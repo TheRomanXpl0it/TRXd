@@ -7,7 +7,7 @@
 		"sync:title": "node ./scripts/sync-app-title.mjs",
 		"predev": "npm run sync:title",
 		"dev": "vite dev",
-		"prebuild": "node ./scripts/sync-app-title.mjs",
+		"prebuild": "node --import ./scripts/ensure-kit-config.mjs ./scripts/sync-app-title.mjs",
 		"build": "vite build",
 		"studio": "node scripts/build-studio.mjs",
 		"customize": "node scripts/customize.mjs",

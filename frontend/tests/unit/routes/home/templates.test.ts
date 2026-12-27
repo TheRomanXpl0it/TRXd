@@ -55,6 +55,15 @@ describe('Event templates', () => {
 			expect(screen.getByText('24 hours')).toBeInTheDocument();
 			const arches = container.querySelectorAll('use[href^="#rome-arch-"]');
 			expect(arches).toHaveLength(template === 'rome' ? 16 : 0);
+			if (template === 'rome') {
+				const lamps = Array.from(arches, (arch) =>
+					Number(
+						arch.parentElement?.querySelector('use[href="#rome-lamp"]')?.getAttribute('y') ?? 0
+					)
+				);
+				expect(lamps).toEqual([0, -64, 0, -32, -96, 0, -64, 0, -32, -96, 0, -64, 0, -32, 0, 0]);
+				expect(container.querySelectorAll('use[href="#rome-lamp"]')).toHaveLength(8);
+			}
 			for (const arch of arches) {
 				expect(container.querySelector(arch.getAttribute('href')!)).toBeInTheDocument();
 			}

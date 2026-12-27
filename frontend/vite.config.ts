@@ -8,6 +8,7 @@ import { routeHints } from './scripts/route-hints.mjs';
 import { menuAttributes } from './scripts/menu-attributes';
 import { clientChunk } from './scripts/client-chunks';
 import { clientOnlyViews } from './scripts/client-only-views';
+import { optimizeBitsImports } from './scripts/optimize-bits';
 import { optimizeLucideImports } from './scripts/optimize-lucide';
 import { clientData, countryFlagAssets } from './scripts/client-data';
 
@@ -16,6 +17,9 @@ const getGitHash = () => {
 };
 
 export default defineConfig(({ command }) => ({
+	// Keep large JS sources eligible for one-byte storage in the browser.
+	// esbuild escapes Unicode literals without changing the displayed text.
+	esbuild: command === 'build' ? { charset: 'ascii' } : {},
 	define: {
 		__GIT_HASH__: JSON.stringify(getGitHash()),
 		...clientData
@@ -27,6 +31,7 @@ export default defineConfig(({ command }) => ({
 		buildMonaco(),
 		countryFlagAssets(),
 		optimizeLucideImports(),
+		optimizeBitsImports(),
 		tailwindcss(),
 		sveltekit()
 	],

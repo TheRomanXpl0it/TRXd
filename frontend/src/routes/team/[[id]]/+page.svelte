@@ -3,6 +3,7 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { authState } from '$lib/stores/auth';
 	import { getTeam, updateTeam } from '$lib/team';
+	import PageTitle from '$lib/components/PageTitle.svelte';
 	import { siteContent } from '$lib/site-content';
 	import { profileId } from '$lib/utils/profile';
 	import ProfileDetails from '$lib/components/ProfileDetails.svelte';
@@ -26,13 +27,11 @@
 	}
 </script>
 
-<svelte:head>
-	{#if authState.userMode}
-		<title>404 Not Found</title>
-	{:else}
-		<title>{team?.name ?? 'Team'} - {$siteContent.brand.browserTitle}</title>
-	{/if}
-</svelte:head>
+<PageTitle
+	value={authState.userMode
+		? '404 Not Found'
+		: `${team?.name ?? 'Team'} - ${$siteContent.brand.browserTitle}`}
+/>
 
 {#if !authState.ready || (id && !authState.userMode && teamQuery.isPending && !team)}
 	<ProfileDetails

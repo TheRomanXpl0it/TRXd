@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Eye, EyeOff } from '@lucide/svelte';
+	import RowIcon from './RowIcon.svelte';
 	import { rowActions } from '$lib/components/admin/row-actions';
 
 	let { label, value }: { label: string; value: string } = $props();
@@ -25,10 +25,6 @@
 		title={action}
 		onclick={() => (expanded = !expanded)}
 	>
-		{#if expanded}
-			<EyeOff class="size-3.5" aria-hidden="true" />
-		{:else}
-			<Eye class="size-3.5" aria-hidden="true" />
-		{/if}
+		<RowIcon name={expanded ? 'eye-off' : 'eye'} class="size-3.5" />
 	</button>
 </div>

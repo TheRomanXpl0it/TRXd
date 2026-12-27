@@ -1,6 +1,12 @@
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { build } from 'vite';
+import './ensure-kit-config.mjs';
+import module from 'node:module';
+import { themeScript } from './route-hints.mjs';
+
+// Match the Vite CLI's use of Node's compile cache when running its JS API.
+module.enableCompileCache?.();
+const { build } = await import('vite');
 
 // Each document is self-contained, so even file:// previews work offline.
 async function bundle(mode) {
@@ -31,7 +37,7 @@ const preview =
 const assets = {
 	preview,
 	indexHtml: read('build/index.html'),
-	themeSource: read('static/theme.js'),
+	themeSource: await themeScript(),
 	logo: 'data:image/svg+xml;base64,' + readFileSync('static/trx.svg').toString('base64'),
 	favicon: 'data:image/x-icon;base64,' + readFileSync('static/favicon.ico').toString('base64')
 };

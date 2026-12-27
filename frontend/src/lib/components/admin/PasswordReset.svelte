@@ -3,16 +3,18 @@
 	import { resetTeamPassword } from '$lib/team';
 	import { resetUserPassword } from '$lib/user';
 	import { showSuccess } from '$lib/utils/toast';
-	import EntryField from '$lib/components/entry/EntryField.svelte';
+	import type EntryField from '$lib/components/entry/EntryField.svelte';
 	import AdminDialog from './AdminDialog.svelte';
 
 	let {
 		team,
+		PasswordField,
 		id,
 		name,
 		onclose
 	}: {
 		team: boolean;
+		PasswordField?: typeof EntryField;
 		id: number;
 		name: string;
 		onclose: () => void;
@@ -62,8 +64,8 @@
 				</p>
 			</div>
 		{/if}
-	{:else}
-		<EntryField
+	{:else if PasswordField}
+		<PasswordField
 			id="new-password"
 			label="New password"
 			type="password"

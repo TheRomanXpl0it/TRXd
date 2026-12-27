@@ -38,7 +38,9 @@ test('closing a challenge during Markdown loading releases old dialogs', async (
 	try {
 		await page.goto('/challenges');
 		await open.click();
-		await expect(dialog.getByRole('status', { name: 'Loading description' })).toBeVisible();
+		const status = dialog.getByRole('status', { name: 'Loading description' });
+		await expect(status).toBeVisible();
+		await expect(status.locator('[data-slot="skeleton"][aria-hidden="true"]')).toHaveCount(2);
 		await page.keyboard.press('Escape');
 		await dialog.waitFor({ state: 'detached' });
 	} finally {

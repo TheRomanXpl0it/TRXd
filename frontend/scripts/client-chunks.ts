@@ -3,6 +3,17 @@ import type { GetManualChunk } from 'rollup';
 // Keep common dependencies together without merging small, unrelated route entries.
 // Route-specific icons stay with the feature that imports them.
 export const clientChunk: GetManualChunk = (id, { getModuleInfo }) => {
+	// Only move wrappers that routeHints made static imports of the app.
+	if (id.includes('/.svelte-kit/generated/client-optimized/nodes/')) {
+		const node = getModuleInfo(id);
+		if (
+			node?.importers.some((file) =>
+				file.endsWith('/.svelte-kit/generated/client-optimized/app.js')
+			) &&
+			node.importedIds.some((file) => /\/src\/routes\/\+(?:layout|error)\.svelte$/.test(file))
+		)
+			return 'layout';
+	}
 	if (id.includes('vite/preload-helper') || /\/node_modules\/(?:svelte|@tanstack|clsx)\//.test(id))
 		return 'framework';
 	if (/\/node_modules\/(?:tailwind-merge|tailwind-variants)\//.test(id)) return 'variants';
@@ -57,10 +68,16 @@ export const clientChunk: GetManualChunk = (id, { getModuleInfo }) => {
 	if (/^utils\/(?:viewport|challenge-order)\.svelte\.ts$/.test(source)) return 'catalog';
 	// Challenge ordering and admin settings read configuration with the API helpers.
 	if (source === 'config.ts') return 'challenge-api';
+	if (source === 'team-entry.ts') return 'team-entry';
+	// Player lookups also support solo teams. Keep these small, related
+	// profile utilities and the ID parser in one download.
+	if (source === 'user.ts' || source === 'team.ts' || source === 'utils/profile-id.ts')
+		return 'profile-api';
 	if (source === 'utils/connection.ts') return 'challenge-details';
 
 	const component = source.split('components/')[1];
 	if (!component) return;
+	if (component === 'PageTitle.svelte') return 'layout';
 	if (component.startsWith('ui/dropdown-menu/')) return 'menus';
 	if (component.startsWith('ui/tooltip/')) return 'tooltips';
 	// Profiles use category icons without the board headings or ordering controls.

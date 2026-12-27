@@ -5,7 +5,6 @@
 
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Skeleton } from '$lib/components/ui/skeleton';
 
 	interface Props {
 		content: string;
@@ -42,8 +41,8 @@
 		<div class="whitespace-pre-wrap">{content}</div>
 	{:else}
 		<div role="status" aria-label="Loading description" class="space-y-3 py-3">
-			<Skeleton class="h-3.5 w-11/12" />
-			<Skeleton class="h-3.5 w-2/3" />
+			<div data-slot="skeleton" aria-hidden="true" class="h-3.5 w-11/12"></div>
+			<div data-slot="skeleton" aria-hidden="true" class="h-3.5 w-2/3"></div>
 		</div>
 	{/if}
 </div>

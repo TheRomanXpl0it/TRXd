@@ -62,6 +62,7 @@
 					fontSize: 14,
 					lineHeight: 22,
 					detectIndentation: false,
+					tabFocusMode: true,
 					tabSize: 2,
 					insertSpaces: true,
 					wordWrap: 'on',

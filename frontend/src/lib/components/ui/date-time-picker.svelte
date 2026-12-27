@@ -25,14 +25,14 @@
 
 	function calendarOptions() {
 		const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
-		const timeOption = (_: unknown, index: number) => String(index).padStart(2, '0');
+		const minutes = Array.from({ length: 60 }, (_, index) => String(index).padStart(2, '0'));
 		return {
 			monthFormatter: new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }),
 			weekdayLabels: Array.from({ length: 7 }, (_, index) =>
 				weekday.format(new Date(2024, 0, index + 1))
 			),
-			hours: Array.from({ length: 24 }, timeOption),
-			minutes: Array.from({ length: 60 }, timeOption)
+			hours: minutes.slice(0, 24),
+			minutes
 		};
 	}
 
@@ -307,7 +307,7 @@
 						onchange={(event) => setHour((event.currentTarget as HTMLSelectElement).value)}
 						aria-label="Hour"
 					>
-						{#each calendar.hours as option}
+						{#each calendar.hours as option (option)}
 							<option value={option}>{option}</option>
 						{/each}
 					</select>
@@ -320,7 +320,7 @@
 						onchange={(event) => setMinute((event.currentTarget as HTMLSelectElement).value)}
 						aria-label="Minute"
 					>
-						{#each calendar.minutes as option}
+						{#each calendar.minutes as option (option)}
 							<option value={option}>{option}</option>
 						{/each}
 					</select>
