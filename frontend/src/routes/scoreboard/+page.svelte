@@ -16,7 +16,7 @@
 	import { formatScore, historyCache, historyReader, milliseconds } from '$lib/utils/score-history';
 
 	const perPage = 20;
-	const currentPage = $derived(pageFromUrl($page.url));
+	const currentPage = $derived(pageFromUrl($page.url, perPage));
 	let legendHidden = $state(false);
 	let now = $state(Date.now());
 	// Public rankings can arrive before the event mode and schedule.

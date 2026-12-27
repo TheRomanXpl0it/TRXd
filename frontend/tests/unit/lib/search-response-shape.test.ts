@@ -122,6 +122,15 @@ describe('search response parsing', () => {
 		await expect(getUserByName('missing-team')).resolves.toEqual([]);
 	});
 
+	it('keeps omitted roles absent in team-mode directory results', async () => {
+		const player = { id: 8, name: 'Taylor', score: 42, country: 'ITA' };
+		apiMock.mockResolvedValueOnce({ total: 21, users: [player] });
+		const page = await getUsers(2);
+		expect(apiMock).toHaveBeenCalledWith('/users?offset=20&limit=20');
+		expect(page.data).toStrictEqual([player]);
+		expect(page.pagination).toMatchObject({ page: 2, total: 21 });
+	});
+
 	it('keeps solo pagination and profile IDs alongside the user ID returned by search', async () => {
 		authState.userMode = true;
 		const player = { id: 8, name: 'Taylor' };

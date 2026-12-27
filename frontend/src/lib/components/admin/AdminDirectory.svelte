@@ -7,10 +7,10 @@
 	import { authState } from '$lib/stores/auth';
 	import { getTeamByName, getTeamByEmail, getTeams } from '$lib/team';
 	import { getUserByName, getUserByEmail, getUsers, updateUserRole } from '$lib/user';
-	import type { Team, User } from '$lib/types';
+	import type { Team, UserListEntry } from '$lib/types';
 	import { AdminListState } from '$lib/utils/admin-list.svelte';
 	import { invalidateResults } from '$lib/utils/challenge-cache';
-	import { canViewUserProfile, isAdmin } from '$lib/utils/roles';
+	import { canListUserRoles, canViewUserProfile, isAdmin } from '$lib/utils/roles';
 	import { showError, showSuccess } from '$lib/utils/toast';
 	import { rowActions } from '$lib/components/admin/row-actions';
 	import * as Table from '$lib/components/ui/table';
@@ -36,7 +36,7 @@
 		admin ? (team ? 'Manage teams' : 'Manage users') : team ? 'Teams' : 'Users'
 	);
 
-	type Entry = User | Team;
+	type Entry = UserListEntry | Team;
 	const list = new AdminListState<Entry>(async (page, limit) => {
 		const response = await (team ? getTeams : getUsers)(page, limit);
 		return { rows: response.data ?? [], total: response.pagination?.total };
@@ -44,6 +44,10 @@
 
 	let searchForm: { search: () => Promise<void> };
 	let active = $state(false);
+	// Staff search results include roles even when the paginated list omits them.
+	const showRole = $derived(
+		!team && (active || canListUserRoles(authState.user?.role, authState.userMode))
+	);
 	let pending = $state(false);
 	let results = $state.raw<Entry[]>([]);
 	const changingRoles = new SvelteSet<number>();
@@ -85,7 +89,9 @@
 	columns={[
 		{ label: 'ID', width: 'w-16', skeleton: 'id' },
 		{ label: team ? 'Team' : 'User', skeleton: 'avatar' },
-		{ label: team ? 'Country' : 'Role', width: 'w-36', skeleton: 'badge' },
+		...(team || showRole
+			? [{ label: team ? 'Country' : 'Role', width: 'w-36', skeleton: 'badge' as const }]
+			: []),
 		admin
 			? { label: 'Actions', width: 'w-48', skeleton: 'actions' }
 			: { label: 'Profile', width: 'w-32', skeleton: 'action' }
@@ -135,24 +141,29 @@
 				</div>
 			</div>
 		</td>
-		<td data-slot="table-cell" class={Table.cellClass('min-w-0')}>
-			{#if country}
-				{@render country(entry.country ?? '')}
-			{:else if admin && Role}
-				<Role
-					name={entry.name}
-					role={entry.role}
-					unavailable={id === null}
-					busy={id !== null && changingRoles.has(id)}
-					onchange={(role) => changeRole(entry, role)}
-				/>
-			{:else}
-				<span class="rounded-full bg-muted px-2 py-1 text-xs font-medium">
-					{entry.role === 'User' ? 'Player' : (entry.role ?? 'N/A')}
-				</span>
-			{/if}
-		</td>
-		<td data-slot="table-cell" class={Table.cellClass()}>
+		{#if team || showRole}
+			<td data-slot="table-cell" class={Table.cellClass('min-w-0')}>
+				{#if country}
+					{@render country(entry.country ?? '')}
+				{:else if admin && Role}
+					<Role
+						name={entry.name}
+						role={entry.role}
+						unavailable={id === null}
+						busy={id !== null && changingRoles.has(id)}
+						onchange={(role) => changeRole(entry, role)}
+					/>
+				{:else}
+					<span class="rounded-full bg-muted px-2 py-1 text-xs font-medium">
+						{entry.role === 'User' ? 'Player' : (entry.role ?? 'N/A')}
+					</span>
+				{/if}
+			</td>
+		{/if}
+		<td
+			data-slot="table-cell"
+			class={Table.cellClass(!team && !showRole ? '@max-3xl/admin:col-span-full' : '')}
+		>
 			<div class="flex items-center justify-end gap-1">
 				{#if admin && id !== null}
 					<button

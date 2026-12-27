@@ -31,6 +31,9 @@ export interface User {
 	total_category_challenges?: { category: string; count: number }[];
 }
 
+// The team-mode directory omits the role for non-admin readers.
+export type UserListEntry = Omit<User, 'role'> & { role?: User['role'] };
+
 export interface Team {
 	id: number;
 	user_id?: number;

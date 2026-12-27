@@ -3,8 +3,12 @@ import { renderWithProviders } from '../../../render';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import InstanceControls from '$lib/components/challenges/InstanceControls.svelte';
-import { startInstance, stopInstance } from '$lib/instances';
+import { ApiError } from '$lib/api';
+import { renewInstance, startInstance, stopInstance } from '$lib/instances';
+import { loadUser } from '$lib/stores/auth';
 import { toast } from 'svelte-sonner';
+
+vi.mock('$lib/stores/auth', () => ({ loadUser: vi.fn() }));
 
 // Mock the instances API
 vi.mock('$lib/instances', () => ({
@@ -517,6 +521,22 @@ describe('InstanceControls Component', () => {
 
 		expect(screen.queryByTitle('Renew Instance')).not.toBeInTheDocument();
 		expect(screen.getByText('1:00:00')).toBeInTheDocument();
+	});
+
+	it('keeps a specific denial visible without refreshing the account or replaying renewal', async () => {
+		const user = userEvent.setup();
+		const message = 'Not started yet';
+		vi.mocked(renewInstance).mockRejectedValueOnce(
+			new ApiError(message, 403, undefined, { error: message })
+		);
+		renderWithProviders(InstanceControls, {
+			challenge: { id: 42, instance_host: 'box.example.org', renewable: true },
+			countdown: 30
+		});
+		await user.click(screen.getByRole('button', { name: 'Renew Instance' }));
+		expect(toast.error).toHaveBeenCalledWith(expect.stringContaining(message));
+		expect(renewInstance).toHaveBeenCalledTimes(1);
+		expect(loadUser).not.toHaveBeenCalled();
 	});
 
 	it('handles clipboard copy failure gracefully', async () => {

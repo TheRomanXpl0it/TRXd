@@ -4,6 +4,8 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Spinner } from '$lib/components/ui/spinner/index.js';
 	import { toast } from 'svelte-sonner';
+	import type { ApiError } from '$lib/api';
+	import { loadUser } from '$lib/stores/auth';
 	import { userError } from '$lib/utils/errors';
 	import { stopInstance, startInstance, renewInstance } from '$lib/instances';
 	import { useQueryClient } from '@tanstack/svelte-query';
@@ -80,6 +82,16 @@
 		return ch?.instance_hash_domain === true || ch?.hash_domain === true;
 	}
 
+	async function reportStartOrRenewError(error: unknown) {
+		toast.error(`Error: ${userError(error, 'Could not update this instance.')}`);
+		// The strict team check returns Forbidden even for staff. Refresh the
+		// account so the dialog can offer team setup without repeating the write.
+		const response = error as Partial<ApiError> | null;
+		if (response?.status === 403 && response.data?.error === 'Forbidden') {
+			await loadUser(true).catch(() => {});
+		}
+	}
+
 	async function createInstance() {
 		if (busy || expired || !challenge?.id) return;
 		conflict = '';
@@ -114,8 +126,7 @@
 				void queryClient.invalidateQueries({ queryKey: ['challenges'] });
 				return;
 			}
-			console.error(err);
-			toast.error(`Error: ${err?.message ?? err}`);
+			await reportStartOrRenewError(err);
 		} finally {
 			creatingInstance = false;
 		}
@@ -169,10 +180,8 @@
 			}
 			toast.success('Instance renewed!');
 			onInstanceChange?.(updated);
-		} catch (err: any) {
-			console.error(err);
-			const msg = err && typeof err === 'object' && 'message' in err ? err.message : String(err);
-			toast.error(`Error: ${msg}`);
+		} catch (err) {
+			await reportStartOrRenewError(err);
 		} finally {
 			renewingInstance = false;
 		}

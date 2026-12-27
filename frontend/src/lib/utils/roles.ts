@@ -44,6 +44,11 @@ export function challengeAccess(
 
 type Account = { id: number; role?: Role };
 
+// Solo directories read /teams. The team-mode /users list only returns roles to admins.
+export function canListUserRoles(role: Role, solo: boolean) {
+	return solo ? isAuthor(role) : isAdmin(role);
+}
+
 // In team mode /users/:id hides staff profiles from everyone except the owner and admins.
 export function canViewUserProfile(viewer: Account | null, entry: Account, solo: boolean) {
 	return solo || !isAuthor(entry.role) || viewer?.id === entry.id || isAdmin(viewer?.role);

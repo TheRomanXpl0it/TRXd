@@ -1,8 +1,10 @@
 import { goto } from '$app/navigation';
+import { MAX_INT32 } from './limits';
 
-export function pageFromUrl(url: URL): number {
+export function pageFromUrl(url: URL, perPage: number): number {
 	const value = Number(url.searchParams.get('page'));
-	return Number.isSafeInteger(value) && value > 0 ? value : 1;
+	// The API validates the row offset, not the page number.
+	return Number.isSafeInteger(value) && value > 0 && (value - 1) * perPage <= MAX_INT32 ? value : 1;
 }
 
 export async function goToPage(url: URL, page: number) {

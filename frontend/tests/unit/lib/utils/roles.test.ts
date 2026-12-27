@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	challengeAccess,
+	canListUserRoles,
 	canViewUserProfile,
 	isAdmin,
 	isAuthor,
@@ -20,6 +21,8 @@ describe('backend role permissions', () => {
 		expect(isPlayer(role)).toBe(player);
 		expect(isAuthor(role)).toBe(author);
 		expect(isAdmin(role)).toBe(admin);
+		expect(canListUserRoles(role, false)).toBe(admin);
+		expect(canListUserRoles(role, true)).toBe(author);
 	});
 
 	it.each([true, false])('requires a personal or shared team for challenges (solo: %s)', (solo) => {

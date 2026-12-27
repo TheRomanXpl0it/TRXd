@@ -124,7 +124,8 @@ for (const section of ['profile', 'team']) {
 		const assets = new Set(
 			Object.values(manifest)
 				.filter(
-					({ name }) => name && ['fields', 'bits-core', 'entry-forms', 'profile'].includes(name)
+					({ name }) =>
+						name && ['fields', 'bits-core', 'entry-forms', 'profile', 'pagination'].includes(name)
 				)
 				.map(({ file }) => '/' + file)
 		);

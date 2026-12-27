@@ -12,7 +12,7 @@
 
 	const perPage = 20;
 
-	const currentPage = $derived(pageFromUrl($pageStore.url));
+	const currentPage = $derived(pageFromUrl($pageStore.url, perPage));
 
 	const teamsQuery = createQuery(() => ({
 		queryKey: ['teams', currentPage, perPage],

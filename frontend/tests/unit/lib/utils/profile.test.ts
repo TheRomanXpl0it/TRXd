@@ -39,10 +39,21 @@ describe('profile data', () => {
 		expect(formatTimeSince(misc.timestamp, from + 3900000)).toBe('1h 5m');
 		expect(formatTimeSince(misc.timestamp, from + 31 * 86400000)).toBe('31d');
 	});
-	it('accepts only positive, safe profile identifiers', () => {
+	it('accepts only positive profile identifiers in the API range', () => {
 		expect(profileId(' 007 ')).toBe(7);
 		expect(profileId(4)).toBe(4);
-		for (const value of [0, -1, null, undefined, ' ', '1e2', '1.2', '9007199254740993']) {
+		expect(profileId('2147483647')).toBe(2_147_483_647);
+		for (const value of [
+			0,
+			-1,
+			null,
+			undefined,
+			' ',
+			'1e2',
+			'1.2',
+			'2147483648',
+			'9007199254740993'
+		]) {
 			expect(profileId(value)).toBeNull();
 		}
 	});

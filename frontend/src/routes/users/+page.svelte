@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { canViewUserProfile, isAuthor } from '$lib/utils/roles';
+	import { canListUserRoles, canViewUserProfile } from '$lib/utils/roles';
 	import { getUsers } from '$lib/user';
 	import { pageFromUrl } from '$lib/utils/pagination';
 	import { page as pageStore } from '$app/stores';
@@ -12,14 +12,18 @@
 
 	const perPage = 20;
 
-	const currentPage = $derived(pageFromUrl($pageStore.url));
-	const showRole = $derived(isAuthor(authState.user?.role));
+	const currentPage = $derived(pageFromUrl($pageStore.url, perPage));
+	const showRole = $derived(canListUserRoles(authState.user?.role, authState.userMode));
 
 	const usersQuery = createQuery(() => ({
 		queryKey: ['users', currentPage, perPage, authState.userMode, showRole],
 		queryFn: () => getUsers(currentPage, perPage),
 		staleTime: 5 * 60 * 1000,
-		placeholderData: (previousData) => previousData
+		// Keep rows during paging, but never carry an admin list into a public view.
+		placeholderData: (previousData, previousQuery) => {
+			const [, , , solo, roles] = previousQuery?.queryKey ?? [];
+			return solo === authState.userMode && roles === showRole ? previousData : undefined;
+		}
 	}));
 
 	const rawData = $derived(usersQuery.data);

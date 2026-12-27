@@ -423,8 +423,14 @@ describe('ChallengeModal Component', () => {
 		expect(screen.queryByText(/attachments/i)).not.toBeInTheDocument();
 	});
 
-	it('attachment links have correct attributes', async () => {
+	it.each([
+		{ role: 'Player', hidden: false },
+		{ role: 'Author', hidden: false },
+		{ role: 'Admin', hidden: true }
+	])('allows $role to download attachments when hidden is $hidden', async ({ role, hidden }) => {
+		authState.user = { role, team_id: 17 };
 		const challenge = createTestChallenge({
+			hidden,
 			attachments: ['/files/test.zip']
 		});
 
@@ -439,6 +445,36 @@ describe('ChallengeModal Component', () => {
 		expect(link).toHaveAttribute('href', `/attachments/${challenge.id}/files/test.zip`);
 		expect(link).toHaveAttribute('target', '_blank');
 		expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+	});
+
+	it('shows authors hidden filenames and the edit link without offering unavailable downloads', async () => {
+		authState.user = { role: 'Author', team_id: 17 };
+		renderWithProviders(ChallengeModal, {
+			open: true,
+			canEdit: true,
+			challenge: createTestChallenge({ hidden: true, attachments: ['/files/test.zip'] })
+		});
+
+		const files = await screen.findByRole('region', { name: 'Attachments' });
+		expect(files).toHaveTextContent('Only admins can download files');
+		expect(files).toHaveTextContent('test.zip');
+		expect(files.querySelector('a')).toBeNull();
+		expect(screen.getByRole('link', { name: 'Edit challenge' })).toHaveAttribute(
+			'href',
+			'/admin/challenges/42/edit'
+		);
+	});
+
+	it('omits hidden attachment details for a player with stale challenge data', async () => {
+		authState.user = { role: 'Player', team_id: 17 };
+		renderWithProviders(ChallengeModal, {
+			open: true,
+			challenge: createTestChallenge({ hidden: true, attachments: ['/files/test.zip'] })
+		});
+
+		const dialog = await screen.findByRole('dialog');
+		expect(dialog).not.toHaveTextContent('test.zip');
+		expect(dialog.querySelector('a[href^="/attachments/"]')).toBeNull();
 	});
 
 	it('shows connection string for non-instance challenges with host', async () => {

@@ -144,11 +144,34 @@ test('blocks player access to staff pages and hides teams in solo mode', async (
 	expect(requests).toEqual([]);
 });
 
+test('out-of-range profile and editor links show a missing page without loading records', async ({
+	page
+}) => {
+	const requests: string[] = [];
+	page.on('request', (request) => {
+		const endpoint = new URL(request.url()).pathname;
+		if (endpoint.startsWith('/api/') && endpoint !== '/api/info') requests.push(endpoint);
+	});
+	for (const url of [
+		'/account/2147483648',
+		'/team/2147483648',
+		'/admin/challenges/2147483648/edit',
+		'/admin/challenges/1e2/edit'
+	]) {
+		await page.goto(url);
+		await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+	}
+	expect(requests).toEqual([]);
+});
+
 test('authors can search both directories and inspect activity without admin actions', async ({
 	page
 }) => {
 	await page.setViewportSize({ width: 390, height: 780 });
 	await page.route('**/api/info', (route) => route.fulfill({ json: { ...admin, role: 'Author' } }));
+	await page.route('**/api/users?**', (route) =>
+		route.fulfill({ json: { total: 1, users: [{ id: user.id, name: user.name }] } })
+	);
 	for (const section of ['users', 'teams']) {
 		const match =
 			section === 'users' ? { ...user, name: 'Moonlight' } : { ...team, name: 'Moon Club' };
@@ -160,10 +183,16 @@ test('authors can search both directories and inspect activity without admin act
 		await page.goto('/admin/' + section);
 		const rows = page.locator('tbody');
 		await expect(rows).toContainText(section === 'users' ? user.name : team.name);
+		if (section === 'users') {
+			await expect(rows.locator('td')).toHaveCount(3);
+			await expect(rows).not.toContainText('N/A');
+			await expectLayoutFits(page);
+		}
 		const search = page.getByRole('searchbox');
 		await search.fill('Moon');
 		await search.press('Enter');
 		await expect(rows).toContainText(match.name);
+		if (section === 'users') await expect(rows.getByText('Player')).toBeVisible();
 		await expect(rows.getByRole('link', { name: 'Profile' })).toBeVisible();
 		await expect(rows.getByRole('button', { name: 'Reset' })).toHaveCount(0);
 		await expect(rows.getByLabel(/Role for/)).toHaveCount(0);
@@ -186,22 +215,45 @@ test('authors can search both directories and inspect activity without admin act
 	await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
 });
 
-test('the public user directory shows authors the returned roles and links accessible profiles', async ({
-	page
-}) => {
+test('only admins see the role column on the team-mode public user directory', async ({ page }) => {
 	await page.setViewportSize({ width: 1366, height: 900 });
 	const author = { ...admin, id: 8, name: 'Aster', role: 'Author' };
-	await page.route('**/api/info', (route) => route.fulfill({ json: author }));
+	let viewer = author;
+	await page.route('**/api/info', (route) => route.fulfill({ json: viewer }));
 	await page.route('**/api/users?**', (route) =>
-		route.fulfill({ json: { total: 3, users: [user, author, admin] } })
+		route.fulfill({
+			json:
+				viewer === admin
+					? { total: 3, users: [user, author, admin] }
+					: { total: 1, users: [{ id: user.id, name: user.name }] }
+		})
+	);
+	await page.goto('/users');
+	const rows = page.locator('tbody');
+	await expect(rows.getByRole('link', { name: user.name })).toHaveAttribute('href', '/account/9');
+	const role = page.getByRole('columnheader', { name: 'Role' });
+	await expect(role).toHaveCount(0);
+	await expect(rows.locator('td')).toHaveCount(3);
+	await expect(rows.getByText('Player', { exact: true })).toHaveCount(0);
+	viewer = admin;
+	await page.reload();
+	await expect(role).toBeVisible();
+	await expect(rows.getByText('Author', { exact: true })).toBeVisible();
+	await expect(rows.getByRole('link', { name: author.name })).toHaveAttribute('href', '/account/8');
+	await expect(rows.getByRole('link', { name: admin.name })).toHaveAttribute('href', '/account/5');
+});
+
+test('authors still see the roles returned by the solo team directory', async ({ page }) => {
+	await page.route('**/api/info', (route) =>
+		route.fulfill({ json: { ...admin, role: 'Author', user_mode: true } })
+	);
+	await page.route('**/api/teams?**', (route) =>
+		route.fulfill({ json: { total: 1, teams: [{ ...team, role: 'Author' }] } })
 	);
 	await page.goto('/users');
 	const rows = page.locator('tbody');
 	await expect(rows.getByText('Author', { exact: true })).toBeVisible();
-	await expect(rows.getByRole('link', { name: user.name })).toHaveAttribute('href', '/account/9');
-	await expect(rows.getByRole('link', { name: author.name })).toHaveAttribute('href', '/account/8');
-	await expect(rows.getByText(admin.name)).toBeVisible();
-	await expect(rows.getByRole('link', { name: admin.name })).toHaveCount(0);
+	await expect(rows.getByRole('link', { name: team.name })).toHaveAttribute('href', '/account/7');
 });
 
 test('admin lists match the configuration colors, heading, preview and panels in both themes', async ({

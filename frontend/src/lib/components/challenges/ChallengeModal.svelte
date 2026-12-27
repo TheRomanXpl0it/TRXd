@@ -18,7 +18,7 @@
 	import { copyToClipboard as copy } from '$lib/utils/clipboard';
 	import { authState } from '$lib/stores/auth';
 	import type { Solve } from '$lib/types';
-	import { isAuthor, missingChallengeTeam } from '$lib/utils/roles';
+	import { isAdmin as isAdminRole, isAuthor, missingChallengeTeam } from '$lib/utils/roles';
 	import AuthorTags from './AuthorTags.svelte';
 
 	let {
@@ -243,25 +243,37 @@
 			</section>
 
 			<!-- Attachments -->
-			{#if challenge?.attachments && challenge.attachments.length > 0}
+			{#if challenge?.attachments?.length && (!challenge.hidden || isAuthor(authState.user?.role))}
 				<section aria-labelledby="attachments-heading">
 					<h3 id="attachments-heading" class="mb-3 text-sm font-semibold opacity-70">
 						Attachments
 					</h3>
-					<div class="flex flex-wrap gap-2">
-						{#each challenge.attachments as attachment}
-							<a
-								href={getAttachmentHref(challenge.id || challenge.chall_id, attachment)}
-								target="_blank"
-								rel="noopener noreferrer"
-								class="inline-flex min-h-9 max-w-full items-center justify-center gap-2 rounded-md border border-input bg-background px-3 py-1 text-sm font-medium wrap-anywhere shadow-sm transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-								aria-label="Download {attachment.split('/').pop()}"
-							>
-								<Download class="h-4 w-4" aria-hidden="true" />
-								<span>{attachment.split('/').pop()}</span>
-							</a>
-						{/each}
-					</div>
+					{#if challenge.hidden && !isAdminRole(authState.user?.role)}
+						<p class="mb-2 text-sm text-muted-foreground">
+							Only admins can download files while this challenge is hidden.
+						</p>
+						<ul class="list-inside list-disc text-sm wrap-anywhere">
+							{#each challenge.attachments as attachment}
+								<li>{attachment.split('/').pop()}</li>
+							{/each}
+						</ul>
+					{:else}
+						<div class="flex flex-wrap gap-2">
+							{#each challenge.attachments as attachment}
+								{@const name = attachment.split('/').pop()}
+								<a
+									href={getAttachmentHref(challenge.id || challenge.chall_id, attachment)}
+									target="_blank"
+									rel="noopener noreferrer"
+									class="inline-flex min-h-9 max-w-full items-center justify-center gap-2 rounded-md border border-input bg-background px-3 py-1 text-sm font-medium wrap-anywhere shadow-sm transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+									aria-label="Download {name}"
+								>
+									<Download class="h-4 w-4" aria-hidden="true" />
+									<span>{name}</span>
+								</a>
+							{/each}
+						</div>
+					{/if}
 				</section>
 			{/if}
 

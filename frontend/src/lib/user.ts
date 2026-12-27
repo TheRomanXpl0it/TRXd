@@ -1,6 +1,7 @@
 import { api } from '$lib/api';
 import type {
 	User,
+	UserListEntry,
 	Team,
 	PaginatedResponse,
 	BaseResponse,
@@ -30,14 +31,14 @@ function parseSearchUserResponse(response: SearchUsersResponse): User[] {
 	return response ? [response] : [];
 }
 
-export async function getUsers(page = 1, limit = 20): Promise<PaginatedResponse<User>> {
+export async function getUsers(page = 1, limit = 20): Promise<PaginatedResponse<UserListEntry>> {
 	if (authState.userMode) {
 		const response = await getTeams(page, limit);
 		return { ...response, data: response.data.map(soloUser) };
 	}
 
 	const offset = (page - 1) * limit;
-	const response = await api<{ total: number; users: User[] | null }>(
+	const response = await api<{ total: number; users: UserListEntry[] | null }>(
 		`/users?offset=${offset}&limit=${limit}`
 	);
 	return {

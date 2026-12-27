@@ -62,17 +62,17 @@ export const clientChunk: GetManualChunk = (id, { getModuleInfo }) => {
 	// Shared controls must not pull the settings and table views into each other.
 	if (source === 'utils.ts' || source.startsWith('components/ui/button/')) return 'variants';
 	if (source.startsWith('components/ui/skeleton/')) return 'shared';
-	if (/^utils\/(?:time|toast|formatting|clipboard)\.ts$/.test(source)) return 'shared';
+	// ID validation is shared with pagination. Keep it independent of the table controls.
+	if (/^utils\/(?:time|toast|formatting|clipboard|limits|profile-id)\.ts$/.test(source))
+		return 'shared';
 	if (/^(?:challenges|instances|utils\/admin-instances)\.ts$/.test(source)) return 'challenge-api';
 	// The two challenge boards use viewport tracking and ordering together.
 	if (/^utils\/(?:viewport|challenge-order)\.svelte\.ts$/.test(source)) return 'catalog';
 	// Challenge ordering and admin settings read configuration with the API helpers.
 	if (source === 'config.ts') return 'challenge-api';
 	if (source === 'team-entry.ts') return 'team-entry';
-	// Player lookups also support solo teams. Keep these small, related
-	// profile utilities and the ID parser in one download.
-	if (source === 'user.ts' || source === 'team.ts' || source === 'utils/profile-id.ts')
-		return 'profile-api';
+	// Player lookups also support solo teams.
+	if (source === 'user.ts' || source === 'team.ts') return 'profile-api';
 	if (source === 'utils/connection.ts') return 'challenge-details';
 
 	const component = source.split('components/')[1];

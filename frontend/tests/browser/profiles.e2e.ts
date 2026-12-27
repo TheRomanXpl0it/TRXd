@@ -209,6 +209,7 @@ for (const route of ['/account', '/team']) {
 				'TeamJoinCreate',
 				'country-select',
 				'catalog',
+				'pagination',
 				'controls',
 				'overlays',
 				'variants'
