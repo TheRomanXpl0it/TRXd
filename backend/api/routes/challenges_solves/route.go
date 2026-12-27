@@ -4,7 +4,6 @@ import (
 	"trxd/api/middlewares/auth"
 	"trxd/api/middlewares/guards"
 	"trxd/db"
-	"trxd/db/sqlc"
 	"trxd/utils"
 	"trxd/utils/consts"
 
@@ -35,8 +34,7 @@ func Route(c *fiber.Ctx) error {
 		return utils.Error(c, fiber.StatusNotFound, consts.ChallengeNotFound)
 	}
 
-	role := c.Locals("role").(sqlc.UserRole)
-	if chall.Hidden && !auth.IsAuthor(role) {
+	if chall.Hidden && !auth.SelfIsAuthor(c) {
 		return utils.Error(c, fiber.StatusNotFound, consts.ChallengeNotFound)
 	}
 

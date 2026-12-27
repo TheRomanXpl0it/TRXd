@@ -18,8 +18,8 @@ type Data struct {
 	ChallID *int32 `json:"chall_id" validate:"required,id"`
 }
 
-func canRenewInstance(c *fiber.Ctx, chall *db.Chall, role sqlc.UserRole, tid int32, challID int32) (bool, error) {
-	if chall.Hidden && !auth.IsAuthor(role) {
+func canRenewInstance(c *fiber.Ctx, chall *db.Chall, tid int32, challID int32) (bool, error) {
+	if chall.Hidden && !auth.SelfIsAuthor(c) {
 		return false, utils.Error(c, fiber.StatusNotFound, consts.ChallengeNotFound)
 	}
 
@@ -71,9 +71,8 @@ func Route(c *fiber.Ctx) error {
 		return utils.Error(c, fiber.StatusNotFound, consts.ChallengeNotFound)
 	}
 
-	role := c.Locals("role").(sqlc.UserRole)
 	tid := c.Locals("tid").(int32)
-	canRenew, err := canRenewInstance(c, chall, role, tid, *data.ChallID)
+	canRenew, err := canRenewInstance(c, chall, tid, *data.ChallID)
 	if err != nil || !canRenew {
 		return err
 	}

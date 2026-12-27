@@ -3,7 +3,6 @@ package teams_get
 import (
 	"trxd/api/middlewares/auth"
 	"trxd/api/middlewares/guards"
-	"trxd/db/sqlc"
 	"trxd/utils"
 	"trxd/utils/consts"
 
@@ -31,8 +30,8 @@ func Route(c *fiber.Ctx) error {
 	if tid := c.Locals("tid"); tid != nil {
 		allData = tid.(int32) == int32(teamID)
 	}
-	if role := c.Locals("role"); !allData && role != nil {
-		allData = auth.IsAdmin(role.(sqlc.UserRole))
+	if !allData {
+		allData = auth.SelfIsAdmin(c)
 	}
 
 	teamData, err := GetTeam(c.Context(), int32(teamID), allData)

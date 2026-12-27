@@ -21,6 +21,48 @@ func IsAdmin(role sqlc.UserRole) bool {
 	return role == sqlc.UserRoleAdmin
 }
 
+func SelfIsPlayer(c *fiber.Ctx) bool {
+	role := c.Locals("role")
+	if role == nil {
+		return false
+	}
+
+	castedRole, ok := role.(sqlc.UserRole)
+	if !ok {
+		return false
+	}
+
+	return IsPlayer(castedRole)
+}
+
+func SelfIsAuthor(c *fiber.Ctx) bool {
+	role := c.Locals("role")
+	if role == nil {
+		return false
+	}
+
+	castedRole, ok := role.(sqlc.UserRole)
+	if !ok {
+		return false
+	}
+
+	return IsAuthor(castedRole)
+}
+
+func SelfIsAdmin(c *fiber.Ctx) bool {
+	role := c.Locals("role")
+	if role == nil {
+		return false
+	}
+
+	castedRole, ok := role.(sqlc.UserRole)
+	if !ok {
+		return false
+	}
+
+	return IsAdmin(castedRole)
+}
+
 func withUser(c *fiber.Ctx, isAllowed func(sqlc.UserRole) bool) error {
 	sess, err := db.Store.Get(c)
 	if err != nil {

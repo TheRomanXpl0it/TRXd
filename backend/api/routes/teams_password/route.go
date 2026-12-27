@@ -1,8 +1,8 @@
 package teams_password
 
 import (
+	"trxd/api/middlewares/auth"
 	"trxd/api/middlewares/guards"
-	"trxd/db/sqlc"
 	"trxd/utils"
 	"trxd/utils/consts"
 	"trxd/utils/crypto_utils"
@@ -40,8 +40,7 @@ func Route(c *fiber.Ctx) error {
 	}
 
 	var tid int32
-	role := c.Locals("role").(sqlc.UserRole)
-	if role == sqlc.UserRoleAdmin && data.TeamID != nil {
+	if auth.SelfIsAdmin(c) && data.TeamID != nil {
 		tid = *data.TeamID
 	} else {
 		tid = c.Locals("tid").(int32)

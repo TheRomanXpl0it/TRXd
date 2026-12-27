@@ -26,7 +26,7 @@ type InstanceInfo struct {
 	HashDomain bool   `json:"hash_domain"`
 }
 
-func createInstance(c *fiber.Ctx, tid int32, chall *db.Chall, role sqlc.UserRole) (*InstanceInfo, error) {
+func createInstance(c *fiber.Ctx, tid int32, chall *db.Chall, isAuthor bool) (*InstanceInfo, error) {
 	if chall.Lifetime == 0 {
 		return nil, utils.Error(c, fiber.StatusInternalServerError, consts.MissingLifetime, errors.New(consts.MissingLifetime))
 	}
@@ -60,7 +60,7 @@ func createInstance(c *fiber.Ctx, tid int32, chall *db.Chall, role sqlc.UserRole
 			return nil, utils.Error(c, fiber.StatusConflict, consts.MaxInstancesReached)
 		default:
 			msg := consts.ErrorCreatingInstance
-			if auth.IsAuthor(role) {
+			if isAuthor {
 				msg += ": " + err.Error()
 			}
 			return nil, utils.Error(c, fiber.StatusInternalServerError, msg, err)
@@ -105,8 +105,8 @@ func Route(c *fiber.Ctx) error {
 		return utils.Error(c, fiber.StatusNotFound, consts.ChallengeNotFound)
 	}
 
-	role := c.Locals("role").(sqlc.UserRole)
-	if chall.Hidden && !auth.IsAuthor(role) {
+	isAuthor := auth.SelfIsAuthor(c)
+	if chall.Hidden && !isAuthor {
 		return utils.Error(c, fiber.StatusNotFound, consts.ChallengeNotFound)
 	}
 	if chall.InstanceType == sqlc.InstanceTypeStatic {
@@ -122,7 +122,7 @@ func Route(c *fiber.Ctx) error {
 		return utils.Error(c, fiber.StatusConflict, consts.AlreadyAnActiveInstance)
 	}
 
-	info, err := createInstance(c, tid, chall, role)
+	info, err := createInstance(c, tid, chall, isAuthor)
 	if err != nil || info == nil {
 		return err
 	}

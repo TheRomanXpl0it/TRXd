@@ -3,7 +3,6 @@ package users_get_all
 import (
 	"trxd/api/middlewares/auth"
 	"trxd/api/middlewares/guards"
-	"trxd/db/sqlc"
 	"trxd/utils"
 	"trxd/utils/consts"
 
@@ -32,11 +31,8 @@ func Route(c *fiber.Ctx) error {
 		return err
 	}
 
-	allData := false
-	if role := c.Locals("role"); role != nil {
-		allData = auth.IsAuthor(role.(sqlc.UserRole))
-	}
-	totalUsers, usersData, err := GetUsers(c.Context(), allData, int32(offset), int32(limit))
+	allData := auth.SelfIsAdmin(c)
+	totalUsers, usersData, err := GetUsers(c.Context(), allData, offset, limit)
 	if err != nil {
 		return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorFetchingUsers, err)
 	}

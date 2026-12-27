@@ -4,7 +4,6 @@ import (
 	"strconv"
 	"strings"
 	"trxd/api/middlewares/auth"
-	"trxd/db/sqlc"
 	"trxd/utils"
 	"trxd/utils/consts"
 	"trxd/validator"
@@ -32,14 +31,13 @@ func Middleware(c *fiber.Ctx) error {
 	}
 
 	completePath := "/" + path[3] + "/" + path[4]
-	role := c.Locals("role").(sqlc.UserRole)
 
 	res, err := GetHiddenAndAttachments(c.Context(), int32(challID))
 	if err != nil {
 		return utils.Error(c, fiber.StatusInternalServerError, consts.InternalServerError, err)
 	}
 	if res == nil || // challenge not found
-		(res.Hidden && !auth.IsAuthor(role)) || // hidden challenge and not author/admin
+		(res.Hidden && !auth.SelfIsAdmin(c)) || // hidden challenge and not author/admin
 		!utils.In(completePath, res.Attachments) { // attachment not found in the attachments list
 		return utils.Error(c, fiber.StatusNotFound, consts.NotFound)
 	}

@@ -30,7 +30,7 @@ func Route(c *fiber.Ctx) error {
 		return err
 	}
 
-	totalUsers, submissionsData, err := GetSubmissions(c.Context(), int32(offset), int32(limit))
+	totalUsers, submissionsData, err := GetSubmissions(c.Context(), offset, limit)
 	if err != nil {
 		return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorFetchingSubmissions, err)
 	}

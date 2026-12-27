@@ -1,8 +1,8 @@
 package users_password
 
 import (
+	"trxd/api/middlewares/auth"
 	"trxd/api/middlewares/guards"
-	"trxd/db/sqlc"
 	"trxd/utils"
 	"trxd/utils/consts"
 	"trxd/utils/crypto_utils"
@@ -40,8 +40,7 @@ func Route(c *fiber.Ctx) error {
 	}
 
 	var uid int32
-	role := c.Locals("role").(sqlc.UserRole)
-	if role == sqlc.UserRoleAdmin && data.UserID != nil {
+	if auth.SelfIsAdmin(c) && data.UserID != nil {
 		uid = *data.UserID
 	} else {
 		uid = c.Locals("uid").(int32)

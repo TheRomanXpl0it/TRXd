@@ -2,6 +2,7 @@ package submissions_create
 
 import (
 	"strings"
+	"trxd/api/middlewares/auth"
 	"trxd/api/middlewares/guards"
 	"trxd/db"
 	"trxd/db/sqlc"
@@ -52,8 +53,8 @@ func Route(c *fiber.Ctx) error {
 	}
 
 	uid := c.Locals("uid").(int32)
-	role := c.Locals("role").(sqlc.UserRole)
-	if role == sqlc.UserRolePlayer && challenge.Hidden {
+	isNotAuthor := !auth.SelfIsAuthor(c)
+	if challenge.Hidden && isNotAuthor {
 		return utils.Error(c, fiber.StatusNotFound, consts.ChallengeNotFound)
 	}
 
@@ -68,7 +69,7 @@ func Route(c *fiber.Ctx) error {
 		return utils.Error(c, fiber.StatusConflict, consts.ChallengeAlreadySolved)
 	}
 
-	if res.FirstBlood && role == sqlc.UserRolePlayer {
+	if res.FirstBlood && isNotAuthor {
 		go discord.BroadcastFirstBlood(c.Context(), challenge.Name, uid)
 	}
 

@@ -2,7 +2,6 @@ package categories_get
 
 import (
 	"trxd/api/middlewares/auth"
-	"trxd/db/sqlc"
 	"trxd/utils"
 	"trxd/utils/consts"
 
@@ -18,9 +17,7 @@ import (
 // @Failure 500 {object} models.Error "Possible errors: `Error fetching categories`"
 // @Router /api/categories [get]
 func Route(c *fiber.Ctx) error {
-	role := c.Locals("role").(sqlc.UserRole)
-
-	all := auth.IsAuthor(role)
+	all := auth.SelfIsAuthor(c)
 	categories, err := GetCategories(c.Context(), all)
 	if err != nil {
 		return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorFetchingCategories, err)

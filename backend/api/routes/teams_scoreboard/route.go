@@ -31,7 +31,7 @@ func Route(c *fiber.Ctx) error {
 		return err
 	}
 
-	totalTeams, teamsData, err := GetTeamScoreboard(c.Context(), int32(offset), int32(limit))
+	totalTeams, teamsData, err := GetTeamScoreboard(c.Context(), offset, limit)
 	if err != nil {
 		return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorFetchingScoreboard, err)
 	}
