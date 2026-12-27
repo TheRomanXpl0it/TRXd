@@ -1,10 +1,10 @@
 package users_get
 
 import (
-	"trxd/db/sqlc"
+	"trxd/api/middlewares/auth"
+	"trxd/api/middlewares/guards"
 	"trxd/utils"
 	"trxd/utils/consts"
-	"trxd/validator"
 
 	"github.com/gofiber/fiber/v2"
 )
@@ -21,26 +21,19 @@ import (
 // @Failure 500 {object} models.Error "Possible errors: `Error fetching user`"
 // @Router /api/users/:id [get]
 func Route(c *fiber.Ctx) error {
-	uid := c.Locals("uid")
-	role := c.Locals("role")
-
-	userIDInt, err := c.ParamsInt("id")
-	if err != nil {
-		return utils.Error(c, fiber.StatusBadRequest, consts.InvalidUserID)
-	}
-	userID := int32(userIDInt)
-	valid, err := validator.Var(c, userID, "id")
-	if err != nil || !valid {
+	userID, ok, err := guards.IDParamAndValidate(c, consts.InvalidUserID)
+	if !ok {
 		return err
 	}
 
 	allData := false
-	if uid != nil {
+	if uid := c.Locals("uid"); uid != nil {
 		allData = uid.(int32) == int32(userID)
 	}
-	if !allData && role != nil {
-		allData = role.(sqlc.UserRole) == sqlc.UserRoleAdmin
+	if !allData {
+		allData = auth.SelfIsAdmin(c)
 	}
+
 	userData, err := GetUser(c.Context(), int32(userID), allData)
 	if err != nil {
 		return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorFetchingUser, err)

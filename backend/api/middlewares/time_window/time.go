@@ -2,8 +2,8 @@ package time_window
 
 import (
 	"time"
+	"trxd/api/middlewares/auth"
 	"trxd/db"
-	"trxd/db/sqlc"
 	"trxd/utils"
 	"trxd/utils/consts"
 
@@ -27,9 +27,7 @@ func timeGate(c *fiber.Ctx, key string, check func(now, t time.Time) bool, errMs
 		return c.Next()
 	}
 
-	role := c.Locals("role")
-	if role == nil ||
-		(role.(sqlc.UserRole) != sqlc.UserRoleAuthor && role.(sqlc.UserRole) != sqlc.UserRoleAdmin) {
+	if !auth.SelfIsAuthor(c) {
 		return utils.Error(c, fiber.StatusForbidden, errMsg)
 	}
 

@@ -12,18 +12,6 @@ import (
 	"github.com/lib/pq"
 )
 
-const challengeExists = `-- name: ChallengeExists :one
-SELECT EXISTS(SELECT 1 FROM challenges WHERE id = $1)
-`
-
-// Checks if a challenge exists by its ID
-func (q *Queries) ChallengeExists(ctx context.Context, id int32) (bool, error) {
-	row := q.queryRow(ctx, q.challengeExistsStmt, challengeExists, id)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
-}
-
 const getChallengeByID = `-- name: GetChallengeByID :one
 SELECT
   id,

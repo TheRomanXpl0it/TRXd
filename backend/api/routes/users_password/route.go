@@ -1,11 +1,11 @@
 package users_password
 
 import (
-	"trxd/db/sqlc"
+	"trxd/api/middlewares/auth"
+	"trxd/api/middlewares/guards"
 	"trxd/utils"
 	"trxd/utils/consts"
 	"trxd/utils/crypto_utils"
-	"trxd/validator"
 
 	"github.com/gofiber/fiber/v2"
 )
@@ -34,18 +34,13 @@ type Response struct {
 // @Router /api/users/password [patch]
 func Route(c *fiber.Ctx) error {
 	var data Data
-	if err := c.BodyParser(&data); err != nil {
-		return utils.Error(c, fiber.StatusBadRequest, consts.InvalidJSON)
-	}
-
-	valid, err := validator.Struct(c, data)
-	if err != nil || !valid {
+	valid, err := guards.BodyParserAndValidate(c, &data)
+	if !valid {
 		return err
 	}
 
 	var uid int32
-	role := c.Locals("role").(sqlc.UserRole)
-	if role == sqlc.UserRoleAdmin && data.UserID != nil {
+	if auth.SelfIsAdmin(c) && data.UserID != nil {
 		uid = *data.UserID
 	} else {
 		uid = c.Locals("uid").(int32)

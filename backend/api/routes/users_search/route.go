@@ -10,7 +10,7 @@ import (
 
 func FetchName(c *fiber.Ctx, name string) ([]SearchUser, error) {
 	valid, err := validator.Var(c, name, "user_name")
-	if err != nil || !valid {
+	if !valid {
 		return nil, err
 	}
 

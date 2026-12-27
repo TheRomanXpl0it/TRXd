@@ -2,12 +2,13 @@ package submissions_create
 
 import (
 	"strings"
+	"trxd/api/middlewares/auth"
+	"trxd/api/middlewares/guards"
 	"trxd/db"
 	"trxd/db/sqlc"
 	"trxd/utils"
 	"trxd/utils/consts"
 	"trxd/utils/discord"
-	"trxd/validator"
 
 	"github.com/gofiber/fiber/v2"
 )
@@ -38,12 +39,8 @@ type Response struct {
 // @Router /api/submissions [post]
 func Route(c *fiber.Ctx) error {
 	var data Data
-	if err := c.BodyParser(&data); err != nil {
-		return utils.Error(c, fiber.StatusBadRequest, consts.InvalidJSON)
-	}
-
-	valid, err := validator.Struct(c, data)
-	if err != nil || !valid {
+	valid, err := guards.BodyParserAndValidate(c, &data)
+	if !valid {
 		return err
 	}
 
@@ -56,8 +53,8 @@ func Route(c *fiber.Ctx) error {
 	}
 
 	uid := c.Locals("uid").(int32)
-	role := c.Locals("role").(sqlc.UserRole)
-	if role == sqlc.UserRolePlayer && challenge.Hidden {
+	isNotAuthor := !auth.SelfIsAuthor(c)
+	if challenge.Hidden && isNotAuthor {
 		return utils.Error(c, fiber.StatusNotFound, consts.ChallengeNotFound)
 	}
 
@@ -72,7 +69,7 @@ func Route(c *fiber.Ctx) error {
 		return utils.Error(c, fiber.StatusConflict, consts.ChallengeAlreadySolved)
 	}
 
-	if res.FirstBlood && role == sqlc.UserRolePlayer {
+	if res.FirstBlood && isNotAuthor {
 		go discord.BroadcastFirstBlood(c.Context(), challenge.Name, uid)
 	}
 

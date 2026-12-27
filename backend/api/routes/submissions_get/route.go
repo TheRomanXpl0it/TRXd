@@ -1,7 +1,7 @@
 package submissions_get
 
 import (
-	"math"
+	"trxd/api/middlewares/guards"
 	"trxd/utils"
 	"trxd/utils/consts"
 
@@ -25,17 +25,12 @@ type Response struct {
 // @Failure 500 {object} models.Error "Possible errors: `Error fetching submissions`"
 // @Router /api/submissions [get]
 func Route(c *fiber.Ctx) error {
-	offset := c.QueryInt("offset", 0)
-	if offset < 0 || offset > math.MaxInt32 {
-		return utils.Error(c, fiber.StatusBadRequest, consts.InvalidParam)
+	offset, limit, valid, err := guards.QueryPaginationParams(c)
+	if !valid {
+		return err
 	}
 
-	limit := c.QueryInt("limit", 0)
-	if limit < 0 || limit > math.MaxInt32 {
-		return utils.Error(c, fiber.StatusBadRequest, consts.InvalidParam)
-	}
-
-	totalUsers, submissionsData, err := GetSubmissions(c.Context(), int32(offset), int32(limit))
+	totalUsers, submissionsData, err := GetSubmissions(c.Context(), offset, limit)
 	if err != nil {
 		return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorFetchingSubmissions, err)
 	}

@@ -10,15 +10,57 @@ import (
 )
 
 func IsPlayer(role sqlc.UserRole) bool {
-	return utils.In(role, []sqlc.UserRole{sqlc.UserRolePlayer, sqlc.UserRoleAuthor, sqlc.UserRoleAdmin})
+	return role == sqlc.UserRolePlayer || role == sqlc.UserRoleAuthor || role == sqlc.UserRoleAdmin
 }
 
 func IsAuthor(role sqlc.UserRole) bool {
-	return utils.In(role, []sqlc.UserRole{sqlc.UserRoleAuthor, sqlc.UserRoleAdmin})
+	return role == sqlc.UserRoleAuthor || role == sqlc.UserRoleAdmin
 }
 
 func IsAdmin(role sqlc.UserRole) bool {
 	return role == sqlc.UserRoleAdmin
+}
+
+func SelfIsPlayer(c *fiber.Ctx) bool {
+	role := c.Locals("role")
+	if role == nil {
+		return false
+	}
+
+	castedRole, ok := role.(sqlc.UserRole)
+	if !ok {
+		return false
+	}
+
+	return IsPlayer(castedRole)
+}
+
+func SelfIsAuthor(c *fiber.Ctx) bool {
+	role := c.Locals("role")
+	if role == nil {
+		return false
+	}
+
+	castedRole, ok := role.(sqlc.UserRole)
+	if !ok {
+		return false
+	}
+
+	return IsAuthor(castedRole)
+}
+
+func SelfIsAdmin(c *fiber.Ctx) bool {
+	role := c.Locals("role")
+	if role == nil {
+		return false
+	}
+
+	castedRole, ok := role.(sqlc.UserRole)
+	if !ok {
+		return false
+	}
+
+	return IsAdmin(castedRole)
 }
 
 func withUser(c *fiber.Ctx, isAllowed func(sqlc.UserRole) bool) error {

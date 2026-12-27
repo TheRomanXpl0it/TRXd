@@ -2,11 +2,10 @@ package challenges_solves
 
 import (
 	"trxd/api/middlewares/auth"
+	"trxd/api/middlewares/guards"
 	"trxd/db"
-	"trxd/db/sqlc"
 	"trxd/utils"
 	"trxd/utils/consts"
-	"trxd/validator"
 
 	"github.com/gofiber/fiber/v2"
 )
@@ -22,15 +21,8 @@ import (
 // @Failure 500 {object} models.Error "Possible errors: `Error fetching challenge`"
 // @Router /api/challenges/:id/solves [get]
 func Route(c *fiber.Ctx) error {
-	role := c.Locals("role").(sqlc.UserRole)
-
-	challIDInt, err := c.ParamsInt("id")
-	if err != nil {
-		return utils.Error(c, fiber.StatusBadRequest, consts.InvalidChallengeID)
-	}
-	challID := int32(challIDInt)
-	valid, err := validator.Var(c, challID, "id")
-	if err != nil || !valid {
+	challID, ok, err := guards.IDParamAndValidate(c, consts.InvalidChallengeID)
+	if !ok {
 		return err
 	}
 
@@ -42,7 +34,7 @@ func Route(c *fiber.Ctx) error {
 		return utils.Error(c, fiber.StatusNotFound, consts.ChallengeNotFound)
 	}
 
-	if chall.Hidden && !auth.IsAuthor(role) {
+	if chall.Hidden && !auth.SelfIsAuthor(c) {
 		return utils.Error(c, fiber.StatusNotFound, consts.ChallengeNotFound)
 	}
 

@@ -4,12 +4,12 @@ import (
 	"errors"
 	"time"
 	"trxd/api/middlewares/auth"
+	"trxd/api/middlewares/guards"
 	"trxd/db"
 	"trxd/db/sqlc"
 	"trxd/instancer"
 	"trxd/utils"
 	"trxd/utils/consts"
-	"trxd/validator"
 
 	"github.com/gofiber/fiber/v2"
 )
@@ -18,8 +18,8 @@ type Data struct {
 	ChallID *int32 `json:"chall_id" validate:"required,id"`
 }
 
-func canRenewInstance(c *fiber.Ctx, chall *db.Chall, role sqlc.UserRole, tid int32, challID int32) (bool, error) {
-	if chall.Hidden && !auth.IsAuthor(role) {
+func canRenewInstance(c *fiber.Ctx, chall *db.Chall, tid int32, challID int32) (bool, error) {
+	if chall.Hidden && !auth.SelfIsAuthor(c) {
 		return false, utils.Error(c, fiber.StatusNotFound, consts.ChallengeNotFound)
 	}
 
@@ -57,19 +57,9 @@ func canRenewInstance(c *fiber.Ctx, chall *db.Chall, role sqlc.UserRole, tid int
 // @Failure 500 {object} models.Error "Possible errors: `Error fetching challenge` | `Error fetching instance` | `global lifetime is missing` | `Error updating instance`"
 // @Router /api/instances [patch]
 func Route(c *fiber.Ctx) error {
-	role := c.Locals("role").(sqlc.UserRole)
-	tid := c.Locals("tid").(int32)
-	if tid == -1 {
-		return utils.Error(c, fiber.StatusForbidden, consts.TeamNotFound)
-	}
-
 	var data Data
-	if err := c.BodyParser(&data); err != nil {
-		return utils.Error(c, fiber.StatusBadRequest, consts.InvalidJSON)
-	}
-
-	valid, err := validator.Struct(c, data)
-	if err != nil || !valid {
+	valid, err := guards.BodyParserAndValidate(c, &data)
+	if !valid {
 		return err
 	}
 
@@ -81,7 +71,8 @@ func Route(c *fiber.Ctx) error {
 		return utils.Error(c, fiber.StatusNotFound, consts.ChallengeNotFound)
 	}
 
-	canRenew, err := canRenewInstance(c, chall, role, tid, *data.ChallID)
+	tid := c.Locals("tid").(int32)
+	canRenew, err := canRenewInstance(c, chall, tid, *data.ChallID)
 	if err != nil || !canRenew {
 		return err
 	}

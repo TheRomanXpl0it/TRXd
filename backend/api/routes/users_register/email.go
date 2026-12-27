@@ -77,7 +77,7 @@ func sendVerificationEmail(c *fiber.Ctx, client *email.Client, registerEmail str
 
 func registerViaMail(c *fiber.Ctx, registerEmail string) error {
 	valid, err := validator.Var(c, registerEmail, "required,user_email")
-	if err != nil || !valid {
+	if !valid {
 		return err
 	}
 
@@ -119,7 +119,7 @@ func registerViaMail(c *fiber.Ctx, registerEmail string) error {
 
 func parseAndValidateToken(c *fiber.Ctx, token string) (string, error) {
 	valid, err := validator.Var(c, token, "required,jwt")
-	if err != nil || !valid {
+	if !valid {
 		return "", err
 	}
 
@@ -138,8 +138,8 @@ func parseAndValidateToken(c *fiber.Ctx, token string) (string, error) {
 		return "", utils.Error(c, fiber.StatusUnauthorized, consts.InvalidToken)
 	}
 
-	valid, err = validator.Var(c, email, "required,user_email")
-	if err != nil || !valid {
+	valid, _ = validator.Var(c, email, "required,user_email")
+	if !valid {
 		return "", utils.Error(c, fiber.StatusUnauthorized, consts.InvalidEmail)
 	}
 
