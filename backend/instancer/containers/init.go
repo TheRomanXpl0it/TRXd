@@ -1,7 +1,7 @@
 package containers
 
 import (
-	"github.com/docker/docker/client"
+	"github.com/moby/moby/client"
 )
 
 var Cli *client.Client
@@ -9,7 +9,7 @@ var Cli *client.Client
 func InitCli() error {
 	var err error
 
-	Cli, err = client.NewClientWithOpts(client.FromEnv, client.WithAPIVersionNegotiation())
+	Cli, err = client.New(client.FromEnv)
 	if err != nil {
 		return err
 	}

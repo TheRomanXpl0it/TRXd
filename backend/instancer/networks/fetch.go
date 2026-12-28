@@ -4,20 +4,17 @@ import (
 	"context"
 	"trxd/instancer/containers"
 
-	"github.com/docker/docker/api/types/filters"
-	"github.com/docker/docker/api/types/network"
+	"github.com/moby/moby/api/types/network"
+	"github.com/moby/moby/client"
 )
 
 func FetchNetwork(ctx context.Context, name string) ([]network.Summary, error) {
-	args := filters.NewArgs()
-	args.Add("name", name)
-
-	summary, err := containers.Cli.NetworkList(ctx, network.ListOptions{
-		Filters: args,
+	res, err := containers.Cli.NetworkList(ctx, client.NetworkListOptions{
+		Filters: make(client.Filters).Add("name", name),
 	})
 	if err != nil {
 		return nil, err
 	}
 
-	return summary, nil
+	return res.Items, nil
 }

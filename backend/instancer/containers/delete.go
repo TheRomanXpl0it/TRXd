@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/docker/docker/api/types/container"
+	"github.com/moby/moby/client"
 )
 
 func KillContainer(ctx context.Context, id string) error {
@@ -12,7 +12,7 @@ func KillContainer(ctx context.Context, id string) error {
 		return nil
 	}
 
-	err := Cli.ContainerRemove(ctx, id, container.RemoveOptions{
+	_, err := Cli.ContainerRemove(ctx, id, client.ContainerRemoveOptions{
 		Force: true,
 	})
 	if err != nil {

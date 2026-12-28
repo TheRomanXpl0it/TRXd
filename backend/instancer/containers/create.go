@@ -5,7 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"io"
-	"strconv"
+	"net/netip"
 	"strings"
 	"trxd/db"
 	"trxd/instancer/infos"
@@ -14,11 +14,10 @@ import (
 	"trxd/utils/consts"
 	"trxd/utils/log"
 
-	"github.com/docker/docker/api/types/container"
-	"github.com/docker/docker/api/types/image"
-	"github.com/docker/docker/api/types/network"
-	"github.com/docker/docker/api/types/registry"
-	"github.com/docker/go-connections/nat"
+	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/network"
+	"github.com/moby/moby/api/types/registry"
+	"github.com/moby/moby/client"
 )
 
 func CreateContainer(ctx context.Context, info *infos.InstanceInfo, image string) (string, error) {
@@ -51,7 +50,12 @@ func CreateContainer(ctx context.Context, info *infos.InstanceInfo, image string
 	}
 
 	var containerID string
-	resp, err := Cli.ContainerCreate(ctx, containerConf, hostConf, networkingConfig, nil, containerInfo.Name)
+	resp, err := Cli.ContainerCreate(ctx, client.ContainerCreateOptions{
+		Config:           containerConf,
+		HostConfig:       hostConf,
+		NetworkingConfig: networkingConfig,
+		Name:             containerInfo.Name,
+	})
 	if err == nil {
 		containerID = resp.ID
 	} else {
@@ -65,7 +69,9 @@ func CreateContainer(ctx context.Context, info *infos.InstanceInfo, image string
 		}
 
 		if info.NetID != "" {
-			err = Cli.NetworkConnect(ctx, info.NetID, containerID, nil)
+			_, err = Cli.NetworkConnect(ctx, info.NetID, client.NetworkConnectOptions{
+				Container: containerID,
+			})
 			if err != nil {
 				if !strings.Contains(err.Error(), "already exists in network") {
 					return "", err
@@ -74,7 +80,7 @@ func CreateContainer(ctx context.Context, info *infos.InstanceInfo, image string
 		}
 	}
 
-	err = Cli.ContainerStart(ctx, containerID, container.StartOptions{})
+	_, err = Cli.ContainerStart(ctx, containerID, client.ContainerStartOptions{})
 	if err != nil {
 		return "", err
 	}
@@ -106,7 +112,7 @@ func ensureImage(ctx context.Context, img string) error {
 		return err
 	}
 
-	reader, err := Cli.ImagePull(ctx, img, image.PullOptions{
+	reader, err := Cli.ImagePull(ctx, img, client.ImagePullOptions{
 		RegistryAuth: registryAuth,
 	})
 	if err != nil {
@@ -176,11 +182,11 @@ func setupContainerConf(info *infos.ContainerInfo) (*container.Config, *containe
 		Env:          info.Env,
 		Image:        info.Image,
 		Labels:       info.Labels,
-		ExposedPorts: nat.PortSet{},
+		ExposedPorts: network.PortSet{},
 	}
 
 	hostConf := &container.HostConfig{
-		PortBindings: nat.PortMap{},
+		PortBindings: network.PortMap{},
 		RestartPolicy: container.RestartPolicy{
 			// TODO: configurable restart policy
 			Name: container.RestartPolicyAlways,
@@ -202,10 +208,13 @@ func setupContainerConf(info *infos.ContainerInfo) (*container.Config, *containe
 	}
 
 	if info.ExternalPortStr != "" {
-		natPort := nat.Port(strconv.Itoa(int(*info.InternalPort)) + "/tcp")
+		natPort, ok := network.PortFrom(uint16(*info.InternalPort), network.TCP)
+		if !ok {
+			return nil, nil, nil, instancer_errors.NewInvalidInstanceError("TODO")
+		}
 		containerConf.ExposedPorts[natPort] = struct{}{}
-		hostConf.PortBindings[natPort] = []nat.PortBinding{{
-			HostIP:   "0.0.0.0",
+		hostConf.PortBindings[natPort] = []network.PortBinding{{
+			HostIP:   netip.IPv4Unspecified(),
 			HostPort: info.ExternalPortStr,
 		}}
 	}

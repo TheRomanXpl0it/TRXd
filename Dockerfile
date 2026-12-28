@@ -11,7 +11,7 @@ ENV VITE_GIT_HASH=${GIT_HASH}
 RUN npm run build
 
 
-FROM golang:1.26-alpine AS backend
+FROM golang:1.27-alpine AS backend
 
 WORKDIR /app
 COPY ./backend/go.mod ./backend/go.sum ./

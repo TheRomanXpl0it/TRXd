@@ -5,7 +5,7 @@ import (
 	"errors"
 	"trxd/instancer/containers"
 
-	"github.com/docker/docker/api/types/network"
+	"github.com/moby/moby/client"
 )
 
 func CreateNetwork(ctx context.Context, name string, disableICC bool) (string, error) {
@@ -32,7 +32,7 @@ func CreateNetwork(ctx context.Context, name string, disableICC bool) (string, e
 			options["com.docker.network.bridge.enable_icc"] = "false"
 		}
 
-		net, err := containers.Cli.NetworkCreate(ctx, name, network.CreateOptions{
+		net, err := containers.Cli.NetworkCreate(ctx, name, client.NetworkCreateOptions{
 			Internal: !disableICC,
 			Options:  options,
 		})

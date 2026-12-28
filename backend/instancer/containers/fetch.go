@@ -4,22 +4,20 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/docker/docker/api/types/container"
-	"github.com/docker/docker/api/types/filters"
+	"github.com/moby/moby/client"
 )
 
 func FetchContainerByName(ctx context.Context, name string) (string, error) {
-	args := filters.NewArgs()
-	args.Add("name", name)
-	summary, err := Cli.ContainerList(ctx, container.ListOptions{
-		Filters: args,
+	res, err := Cli.ContainerList(ctx, client.ContainerListOptions{
+		All:     true, // TODO: verify this
+		Filters: make(client.Filters).Add("name", name),
 	})
 	if err != nil {
 		return "", err
 	}
-	if len(summary) != 1 {
+	if len(res.Items) != 1 {
 		return "", fmt.Errorf("container not found (%s)", name)
 	}
 
-	return summary[0].ID, nil
+	return res.Items[0].ID, nil
 }
