@@ -48,22 +48,8 @@ func TestRoute(t *testing.T) {
 	session.Post("/instances", nil, http.StatusBadRequest)
 	session.CheckResponse(errorf(consts.InvalidJSON))
 
-	session.Get("/challenges", nil, http.StatusOK)
-	body := session.Body()
-
-	var challID1, challID3, challID4, challID5 int32
-	for _, chall := range List(body) {
-		switch Json(chall)["name"] {
-		case "chall-1":
-			challID1 = Int32(Json(chall)["id"])
-		case "chall-3":
-			challID3 = Int32(Json(chall)["id"])
-		case "chall-4":
-			challID4 = Int32(Json(chall)["id"])
-		case "chall-5":
-			challID5 = Int32(Json(chall)["id"])
-		}
-	}
+	ids := session.GetChallengeIDsByNames()
+	challID1, challID3, challID4, challID5 := ids["chall-1"], ids["chall-3"], ids["chall-4"], ids["chall-5"]
 
 	session = test_utils.NewApiTestSession(t, app)
 	session.Post("/login", JSON{"email": "test@test.test", "password": "testpass"}, http.StatusOK)
@@ -102,7 +88,7 @@ func TestRoute(t *testing.T) {
 	session.CheckResponse(errorf(consts.InstanceNotFound))
 
 	session.Post("/instances", JSON{"chall_id": challID3}, http.StatusOK)
-	body = session.Body()
+	body := session.Body()
 	if _, ok := Json(body)["timeout"]; !ok {
 		t.Fatalf("Expected timeout to be present in response: %+v", body)
 	}

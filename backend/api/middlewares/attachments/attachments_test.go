@@ -15,6 +15,18 @@ func errorf(val any) JSON {
 	return JSON{"error": val}
 }
 
+func Json(val any) map[string]any {
+	return val.(map[string]any)
+}
+
+func List(val any) []any {
+	return val.([]any)
+}
+
+func Int32(val any) int32 {
+	return int32(val.(float64))
+}
+
 func TestMain(m *testing.M) {
 	test_utils.Main(m)
 }
@@ -24,9 +36,7 @@ func TestAttachments(t *testing.T) {
 	defer api.Shutdown(app)
 
 	FILE_CONTENT := "test-line 1\n"
-	module := test_utils.GetModuleName(t)
-	dir := "/tmp/" + module + "/" // TODO: add /trxd-tests/
-	test_utils.CreateDir(t, dir)
+	dir := test_utils.CreateModuleDir(t)
 	test_utils.CreateFile(t, dir+"b.txt", FILE_CONTENT)
 	hash := test_utils.HashFile(t, dir, "b.txt")
 
@@ -37,16 +47,16 @@ func TestAttachments(t *testing.T) {
 	session.Post("/api/login", JSON{"email": "admin@email.com", "password": "testpass"}, http.StatusOK)
 	session.Get("/api/challenges", nil, http.StatusOK)
 	body := session.Body()
-
 	var challID1, challID5 int32
-	for _, chall := range body.([]any) {
-		switch chall.(map[string]any)["name"] {
+	for _, chall := range List(body) {
+		switch Json(chall)["name"] {
 		case "chall-1":
-			challID1 = int32(chall.(map[string]any)["id"].(float64))
+			challID1 = Int32(Json(chall)["id"])
 		case "chall-5":
-			challID5 = int32(chall.(map[string]any)["id"].(float64))
+			challID5 = Int32(Json(chall)["id"])
 		}
 	}
+
 	session.PostMultipart("/api/attachments", JSON{"chall_id": challID1}, []string{dir + "b.txt"}, http.StatusOK)
 	session.PostMultipart("/api/attachments", JSON{"chall_id": challID5}, []string{dir + "b.txt"}, http.StatusOK)
 

@@ -69,7 +69,6 @@ func TestRoute(t *testing.T) {
 	session.Get("/scoreboard", nil, http.StatusOK)
 	session.CheckResponse(expected)
 
-	session = test_utils.NewApiTestSession(t, app)
 	session.Post("/register", JSON{"name": "test", "email": "test@test.test", "password": "testpass"}, http.StatusOK)
 	session.Get("/scoreboard", nil, http.StatusOK)
 	session.CheckResponse(expected)
@@ -78,21 +77,8 @@ func TestRoute(t *testing.T) {
 	session = test_utils.NewApiTestSession(t, app)
 	session.Post("/login", JSON{"email": "player@email.com", "password": "testpass"}, http.StatusOK)
 	session.Post("/teams/join", JSON{"name": "C", "password": "testpass"}, http.StatusOK)
-	session.Get("/challenges", nil, http.StatusOK)
-	body := session.Body()
-	var challID1, challID2, challID3, challID4 int32
-	for _, chall := range List(body) {
-		switch Json(chall)["name"] {
-		case "chall-1":
-			challID1 = Int32(Json(chall)["id"])
-		case "chall-2":
-			challID2 = Int32(Json(chall)["id"])
-		case "chall-3":
-			challID3 = Int32(Json(chall)["id"])
-		case "chall-4":
-			challID4 = Int32(Json(chall)["id"])
-		}
-	}
+	ids := session.GetChallengeIDsByNames()
+	challID1, challID2, challID3, challID4 := ids["chall-1"], ids["chall-2"], ids["chall-3"], ids["chall-4"]
 
 	session.Post("/submissions", JSON{"chall_id": challID1, "flag": "flag{test-1}"}, http.StatusOK)
 	session.CheckResponse(JSON{"status": sqlc.SubmissionStatusCorrect, "first_blood": false})

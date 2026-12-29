@@ -100,9 +100,7 @@ func TestRoute(t *testing.T) {
 	app := api.SetupApp(t.Context())
 	defer api.Shutdown(app)
 
-	module := test_utils.GetModuleName(t)
-	dir := "/tmp/" + module + "/"
-	test_utils.CreateDir(t, dir)
+	dir := test_utils.CreateModuleDir(t)
 	test_utils.CreateFile(t, dir+"test1.txt", "test-line 1\ntest-line 2")
 	test_utils.CreateFile(t, dir+"test2.txt", "")
 	test_utils.CreateFile(t, dir+"test3.txt", string([]byte{0, 0, 255, 255, 127, 97}))
@@ -120,15 +118,10 @@ func TestRoute(t *testing.T) {
 	chall := test_utils.CreateChallenge(t, "chall", "cat", 1)
 	challID = chall.ID
 
-	session = test_utils.NewApiTestSession(t, app)
-	session.Post("/login", JSON{"email": "author@test.test", "password": "authorpass"}, http.StatusOK)
 	session.PostMultipart("/attachments", JSON{"chall_id": challID}, []string{dir + "test1.txt", dir + "test2.txt", dir + "test3.txt"}, http.StatusOK)
 	session.CheckResponse(nil)
 
 	for i, test := range testData {
-		session := test_utils.NewApiTestSession(t, app)
-		session.Post("/login", JSON{"email": "author@test.test", "password": "authorpass"}, http.StatusOK)
-
 		if test.testBody != nil {
 			if content, ok := test.testBody["chall_id"]; ok && content == "" {
 				test.testBody["chall_id"] = challID

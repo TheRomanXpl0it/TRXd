@@ -100,9 +100,7 @@ func TestRoute(t *testing.T) {
 
 	longName := strings.Repeat("a", consts.MaxAttachmentNameLen+1)
 
-	module := test_utils.GetModuleName(t)
-	dir := "/tmp/" + module + "/"
-	test_utils.CreateDir(t, dir)
+	dir := test_utils.CreateModuleDir(t)
 	test_utils.CreateFile(t, dir+longName, "a")
 	test_utils.CreateFile(t, dir+"f1.txt", "test-line 1\ntest-line 2")
 	test_utils.CreateFile(t, dir+"f2.txt", "")
@@ -129,9 +127,6 @@ func TestRoute(t *testing.T) {
 	session.CheckResponse(errorf(consts.InvalidFilePath))
 
 	for i, test := range testData {
-		session := test_utils.NewApiTestSession(t, app)
-		session.Post("/login", JSON{"email": "author@test.test", "password": "authorpass"}, http.StatusOK)
-
 		if test.testBody != nil {
 			if content, ok := test.testBody["chall_id"]; ok && content == "" {
 				test.testBody["chall_id"] = challID

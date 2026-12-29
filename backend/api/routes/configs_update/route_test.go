@@ -83,10 +83,10 @@ func TestRoute(t *testing.T) {
 	defer api.Shutdown(app)
 
 	test_utils.RegisterUser(t, "test", "test@test.test", "testpass", sqlc.UserRoleAdmin)
+	session := test_utils.NewApiTestSession(t, app)
+	session.Post("/login", JSON{"email": "test@test.test", "password": "testpass"}, http.StatusOK)
 
 	for _, test := range testData {
-		session := test_utils.NewApiTestSession(t, app)
-		session.Post("/login", JSON{"email": "test@test.test", "password": "testpass"}, http.StatusOK)
 		session.Patch("/configs", test.testBody, test.expectedStatus)
 		session.CheckResponse(test.expectedResponse)
 

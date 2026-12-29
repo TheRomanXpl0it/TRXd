@@ -249,9 +249,6 @@ func TestRoute(t *testing.T) {
 	session.CheckResponse(errorf(consts.InvalidJSON))
 
 	for i, test := range testData {
-		session := test_utils.NewApiTestSession(t, app)
-		session.Post("/login", JSON{"email": "author@test.test", "password": "authorpass"}, http.StatusOK)
-
 		if test.testBody != nil {
 			if content, ok := test.testBody["chall_id"]; ok && content == "" {
 				test.testBody["chall_id"] = challID
@@ -262,8 +259,6 @@ func TestRoute(t *testing.T) {
 		session.CheckResponse(test.expectedResponse)
 
 		if i == len(testData)-1 {
-			session.Get("/challenges", nil, http.StatusOK)
-			body := session.Body()
 			expected := JSON{
 				"attachments": []string{},
 				"author_tags": test.testBody["author_tags"],
@@ -289,6 +284,8 @@ func TestRoute(t *testing.T) {
 				"tags":        test.testBody["tags"],
 				"timeout":     0,
 			}
+			session.Get("/challenges", nil, http.StatusOK)
+			body := session.Body()
 			var challengeBody any
 			for _, v := range List(body) {
 				if Int32(Json(v)["id"]) == challID {
@@ -298,8 +295,6 @@ func TestRoute(t *testing.T) {
 			}
 			test_utils.Compare(t, expected, challengeBody)
 
-			session.Get(fmt.Sprintf("/challenges/%d", challID), nil, http.StatusOK)
-			body = session.Body()
 			expected = JSON{
 				"attachments":   []string{},
 				"author_tags":   test.testBody["author_tags"],
@@ -325,7 +320,8 @@ func TestRoute(t *testing.T) {
 				"score_type":    test.testBody["score_type"],
 				"tags":          test.testBody["tags"],
 			}
-			test_utils.Compare(t, expected, body)
+			session.Get(fmt.Sprintf("/challenges/%d", challID), nil, http.StatusOK)
+			session.CheckResponse(expected)
 		}
 	}
 
@@ -352,13 +348,9 @@ func TestRoute(t *testing.T) {
 		"max_cpu":    "0",
 	}
 
-	session = test_utils.NewApiTestSession(t, app)
-	session.Post("/login", JSON{"email": "author@test.test", "password": "authorpass"}, http.StatusOK)
 	session.Patch("/challenges", testBody, http.StatusOK)
 	session.CheckResponse(nil)
 
-	session.Get("/challenges", nil, http.StatusOK)
-	body := session.Body()
 	expected := JSON{
 		"attachments": []string{},
 		"author_tags": testBody["author_tags"],
@@ -384,6 +376,8 @@ func TestRoute(t *testing.T) {
 		"tags":        testBody["tags"],
 		"timeout":     0,
 	}
+	session.Get("/challenges", nil, http.StatusOK)
+	body := session.Body()
 	var challengeBody any
 	for _, v := range List(body) {
 		if Int32(Json(v)["id"]) == challID {
@@ -393,8 +387,6 @@ func TestRoute(t *testing.T) {
 	}
 	test_utils.Compare(t, expected, challengeBody)
 
-	session.Get(fmt.Sprintf("/challenges/%d", challID), nil, http.StatusOK)
-	body = session.Body()
 	expected = JSON{
 		"attachments":   []string{},
 		"author_tags":   testBody["author_tags"],
@@ -420,5 +412,6 @@ func TestRoute(t *testing.T) {
 		"score_type":    "Dynamic",
 		"tags":          testBody["tags"],
 	}
-	test_utils.Compare(t, expected, body)
+	session.Get(fmt.Sprintf("/challenges/%d", challID), nil, http.StatusOK)
+	session.CheckResponse(expected)
 }

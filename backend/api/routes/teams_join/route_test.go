@@ -91,18 +91,16 @@ func TestRoute(t *testing.T) {
 	app := api.SetupApp(t.Context())
 	defer api.Shutdown(app)
 
-	session := test_utils.NewApiTestSession(t, app)
-	session.Post("/register", JSON{"name": "test", "email": "test@test.test", "password": "testpass"}, http.StatusOK)
-	session.Post("/teams/register", JSON{"name": "test", "password": "testpass"}, http.StatusOK)
-	session = test_utils.NewApiTestSession(t, app)
-	session.Post("/register", JSON{"name": "test2", "email": "test2@test.test", "password": "testpass"}, http.StatusOK)
+	user1 := test_utils.NewApiTestSession(t, app)
+	user1.Post("/register", JSON{"name": "test2", "email": "test2@test.test", "password": "testpass"}, http.StatusOK)
+	user2 := test_utils.NewApiTestSession(t, app)
+	user2.Post("/register", JSON{"name": "test", "email": "test@test.test", "password": "testpass"}, http.StatusOK)
+	user2.Post("/teams/register", JSON{"name": "test", "password": "testpass"}, http.StatusOK)
 
 	for _, test := range testData {
-		session := test_utils.NewApiTestSession(t, app)
+		session := user1
 		if test.secondUser {
-			session.Post("/login", JSON{"email": "test@test.test", "password": "testpass"}, http.StatusOK)
-		} else {
-			session.Post("/login", JSON{"email": "test2@test.test", "password": "testpass"}, http.StatusOK)
+			session = user2
 		}
 		session.Post("/teams/join", test.testBody, test.expectedStatus)
 		session.CheckResponse(test.expectedResponse)

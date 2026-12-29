@@ -258,6 +258,13 @@ func CreateDir(t *testing.T, dir string) {
 	}
 }
 
+func CreateModuleDir(t *testing.T) string {
+	module := GetModuleName(t)
+	dir := "/tmp/trxd-tests/" + module + "/"
+	CreateDir(t, dir)
+	return dir
+}
+
 func CreateFile(t *testing.T, file string, content string) {
 	f, err := os.Create(file)
 	if err != nil {

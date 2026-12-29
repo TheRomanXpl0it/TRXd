@@ -42,19 +42,8 @@ func TestRoute(t *testing.T) {
 	session.Post("/login", JSON{"email": "test3@test.test", "password": "testpass"}, http.StatusOK)
 	session.Post("/teams/register", JSON{"name": "test-team-2", "password": "testpass"}, http.StatusOK)
 
-	session.Get("/challenges", nil, http.StatusOK)
-	body := session.Body()
-	var id1, id3, id5 int32
-	for _, chall := range List(body) {
-		switch Json(chall)["name"] {
-		case "chall-1":
-			id1 = Int32(Json(chall)["id"])
-		case "chall-3":
-			id3 = Int32(Json(chall)["id"])
-		case "chall-5":
-			id5 = Int32(Json(chall)["id"])
-		}
-	}
+	ids := session.GetChallengeIDsByNames()
+	id1, id3, id5 := ids["chall-1"], ids["chall-3"], ids["chall-5"]
 
 	session.Get("/challenges/AAA", nil, http.StatusBadRequest)
 	session.CheckResponse(errorf(consts.InvalidChallengeID))
@@ -195,7 +184,7 @@ func TestRoute(t *testing.T) {
 	session.CheckFilteredResponse(expectedDocker, "id", "timestamp")
 
 	session.Post("/instances", JSON{"chall_id": id3}, http.StatusOK)
-	body = session.Body()
+	body := session.Body()
 	if body == nil {
 		t.Fatal("Expected instance, got nil")
 	}

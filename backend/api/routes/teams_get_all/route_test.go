@@ -64,7 +64,6 @@ func TestRoute(t *testing.T) {
 	session.Get("/teams", nil, http.StatusOK)
 	session.CheckResponse(expected)
 
-	session = test_utils.NewApiTestSession(t, app)
 	session.Post("/register", JSON{"name": "test", "email": "test@test.test", "password": "testpass"}, http.StatusOK)
 	session.Get("/teams", nil, http.StatusOK)
 	session.CheckResponse(expected)

@@ -81,8 +81,6 @@ func TestRoute(t *testing.T) {
 	chall := test_utils.CreateChallenge(t, "chall", "cat", 1)
 
 	for _, test := range testData {
-		session := test_utils.NewApiTestSession(t, app)
-		session.Post("/login", JSON{"email": "test@test.test", "password": "testpass"}, http.StatusOK)
 		if body, ok := test.testBody.(JSON); ok && body != nil {
 			if content, ok := body["chall_id"]; ok && content == "" {
 				test.testBody.(JSON)["chall_id"] = chall.ID

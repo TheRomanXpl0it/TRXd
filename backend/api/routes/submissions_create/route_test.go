@@ -152,25 +152,20 @@ func TestRoute(t *testing.T) {
 
 	session = test_utils.NewApiTestSession(t, app)
 	session.Post("/login", JSON{"email": "test-2@test.test", "password": "testpass"}, http.StatusOK)
-	session.Get("/challenges", nil, http.StatusOK)
-	body := session.Body()
-	var challID5 int32
-	for _, chall := range List(body) {
-		if Json(chall)["name"] == "chall-5" {
-			challID5 = Int32(Json(chall)["id"])
-		}
-	}
-	session = test_utils.NewApiTestSession(t, app)
-	session.Post("/login", JSON{"email": "test-2@test.test", "password": "testpass"}, http.StatusOK)
+	ids := session.GetChallengeIDsByNames()
+	challID5 := ids["chall-5"]
+
 	session.Post("/submissions", JSON{"chall_id": challID5, "flag": "flag{test}"}, http.StatusNotFound)
 	session.CheckResponse(errorf(consts.ChallengeNotFound))
 
+	user1 := test_utils.NewApiTestSession(t, app)
+	user1.Post("/login", JSON{"email": "test@test.test", "password": "testpass"}, http.StatusOK)
+	user2 := test_utils.NewApiTestSession(t, app)
+	user2.Post("/login", JSON{"email": "test-2@test.test", "password": "testpass"}, http.StatusOK)
 	for _, test := range testData {
-		session := test_utils.NewApiTestSession(t, app)
+		session := user1
 		if test.secondUser {
-			session.Post("/login", JSON{"email": "test-2@test.test", "password": "testpass"}, http.StatusOK)
-		} else {
-			session.Post("/login", JSON{"email": "test@test.test", "password": "testpass"}, http.StatusOK)
+			session = user2
 		}
 		if body, ok := test.testBody.(JSON); ok && body != nil {
 			if content, ok := body["chall_id"]; ok && content == "" {

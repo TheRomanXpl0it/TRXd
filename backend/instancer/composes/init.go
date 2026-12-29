@@ -5,6 +5,7 @@ import (
 	"trxd/db"
 	"trxd/instancer/containers"
 
+	// TODO: in the future, when the compose developers will release a version without docker/cli (which is deprecated), update this dependencies plz
 	"github.com/docker/cli/cli/command"
 	"github.com/docker/cli/cli/config/types"
 	"github.com/docker/cli/cli/flags"

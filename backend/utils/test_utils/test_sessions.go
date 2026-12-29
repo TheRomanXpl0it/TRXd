@@ -276,3 +276,21 @@ func (s *apiTestSession) CheckFilteredResponse(expectedResponse any, keysToDelet
 		Fatalf(s.t, "Response body does not match: %v", err)
 	}
 }
+
+func (s *apiTestSession) GetChallengeIDsByNames() map[string]int32 {
+	resp := s.Get("/challenges", nil, http.StatusOK)
+	if resp.StatusCode != http.StatusOK {
+		_, file, line, _ := runtime.Caller(1)
+		s.t.Fatalf("%s:%d: %d -> %s", file, line, resp.StatusCode, fmt.Sprint(s.Body()))
+	}
+	body := s.Body()
+
+	ids := make(map[string]int32)
+	for _, chall := range body.([]any) {
+		name := chall.(map[string]any)["name"].(string)
+		id := int32(chall.(map[string]any)["id"].(float64))
+		ids[name] = id
+	}
+
+	return ids
+}

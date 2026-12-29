@@ -40,15 +40,8 @@ func TestRoute(t *testing.T) {
 	session := test_utils.NewApiTestSession(t, app)
 	session.Post("/register", JSON{"name": "test", "email": "test2@test.test", "password": "testpass"}, http.StatusOK)
 	session.Post("/teams/register", JSON{"name": "test-team", "password": "testpass"}, http.StatusOK)
-	session.Get("/challenges", nil, http.StatusOK)
-	body := session.Body()
-	var id int32
-	for _, chall := range List(body) {
-		if Json(chall)["name"] == "chall-1" {
-			id = Int32(Json(chall)["id"])
-			break
-		}
-	}
+	ids := session.GetChallengeIDsByNames()
+	id := ids["chall-1"]
 
 	expectedPlayer := []JSON{
 		{
@@ -56,28 +49,18 @@ func TestRoute(t *testing.T) {
 		},
 	}
 
-	session = test_utils.NewApiTestSession(t, app)
-	session.Post("/login", JSON{"email": "test2@test.test", "password": "testpass"}, http.StatusOK)
 	session.Get("/challenges/AAA/solves", nil, http.StatusBadRequest)
 	session.CheckResponse(errorf(consts.InvalidChallengeID))
 
-	session = test_utils.NewApiTestSession(t, app)
-	session.Post("/login", JSON{"email": "test2@test.test", "password": "testpass"}, http.StatusOK)
 	session.Get(fmt.Sprintf("/challenges/%d/solves", -1), nil, http.StatusBadRequest)
 	session.CheckResponse(errorf(test_utils.Format(consts.MinError, "id", 0)))
 
-	session = test_utils.NewApiTestSession(t, app)
-	session.Post("/login", JSON{"email": "test2@test.test", "password": "testpass"}, http.StatusOK)
 	session.Get(fmt.Sprintf("/challenges/%d/solves", 99999), nil, http.StatusNotFound)
 	session.CheckResponse(errorf(consts.ChallengeNotFound))
 
-	session = test_utils.NewApiTestSession(t, app)
-	session.Post("/login", JSON{"email": "test2@test.test", "password": "testpass"}, http.StatusOK)
 	session.Get(fmt.Sprintf("/challenges/%d/solves", math.MaxInt32+1), nil, http.StatusBadRequest)
 	session.CheckResponse(errorf(test_utils.Format(consts.MinError, "id", 0)))
 
-	session = test_utils.NewApiTestSession(t, app)
-	session.Post("/login", JSON{"email": "test2@test.test", "password": "testpass"}, http.StatusOK)
 	session.Get(fmt.Sprintf("/challenges/%d/solves", id), nil, http.StatusOK)
 	session.CheckFilteredResponse(expectedPlayer, "id", "timestamp")
 
@@ -97,15 +80,8 @@ func TestRoute(t *testing.T) {
 
 	expectedAuthorHidden := []JSON{}
 
-	session.Get("/challenges", nil, http.StatusOK)
-	body = session.Body()
-	var id5 int32
-	for _, chall := range List(body) {
-		switch Json(chall)["name"] {
-		case "chall-5":
-			id5 = Int32(Json(chall)["id"])
-		}
-	}
+	ids = session.GetChallengeIDsByNames()
+	id5 := ids["chall-5"]
 
 	session.Get(fmt.Sprintf("/challenges/%d/solves", id5), nil, http.StatusOK)
 	session.CheckFilteredResponse(expectedAuthorHidden, "id", "timestamp")

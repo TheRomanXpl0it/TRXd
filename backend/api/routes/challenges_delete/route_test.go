@@ -86,9 +86,6 @@ func TestRoute(t *testing.T) {
 
 	var challID int32
 	for _, test := range testData {
-		session := test_utils.NewApiTestSession(t, app)
-		session.Post("/login", JSON{"email": "author@test.test", "password": "testpass"}, http.StatusOK)
-
 		chall := test_utils.TryCreateChallenge(t, "chall", "cat", 1)
 		if chall != nil {
 			challID = chall.ID
@@ -103,23 +100,13 @@ func TestRoute(t *testing.T) {
 		session.CheckResponse(test.expectedResponse)
 	}
 
-	session = test_utils.NewApiTestSession(t, app)
-	session.Post("/login", JSON{"email": "author@test.test", "password": "testpass"}, http.StatusOK)
 	session.Post("/teams/register", JSON{"name": "team1", "password": "testpass"}, http.StatusOK)
 
-	session.Get("/challenges", nil, http.StatusOK)
-	body := session.Body()
-	for _, chall := range List(body) {
-		if Json(chall)["name"] == "chall-3" {
-			challID = Int32(Json(chall)["id"])
-			break
-		}
-	}
+	ids := session.GetChallengeIDsByNames()
+	challID = ids["chall-3"]
 
 	name := "tmp.txt"
-	module := test_utils.GetModuleName(t)
-	dir := "/tmp/" + module + "/"
-	test_utils.CreateDir(t, dir)
+	dir := test_utils.CreateModuleDir(t)
 	test_utils.CreateFile(t, dir+name, "test file\n")
 	session.PostMultipart("/attachments", JSON{"chall_id": challID}, []string{dir + name}, http.StatusOK)
 	session.Post("/instances", JSON{"chall_id": challID}, http.StatusOK)

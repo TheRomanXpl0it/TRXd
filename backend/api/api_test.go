@@ -49,21 +49,6 @@ func TestPanic(t *testing.T) {
 	session.CheckResponse(errorf(consts.InternalServerError))
 }
 
-// func TestLimit(t *testing.T) {
-// 	app := api.SetupApp(t.Context())
-// 	defer api.Shutdown(app)
-
-// 	session := test_utils.NewApiTestSession(t, app)
-// 	for range limiter.ConfigDefault.Max - 1 {
-// 		session.Get("/info", nil, http.StatusOK)
-// 		session.CheckResponse(nil)
-// 	}
-// 	session.Get("/info", nil, http.StatusTooManyRequests)
-// 	session.CheckResponse(nil)
-// 	session.Get("/info", nil, http.StatusTooManyRequests)
-// 	session.CheckResponse(nil)
-// }
-
 func TestCSRF(t *testing.T) {
 	app := api.SetupApp(t.Context())
 	defer api.Shutdown(app)

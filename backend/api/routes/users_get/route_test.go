@@ -100,23 +100,18 @@ func TestRoute(t *testing.T) {
 	session.Get("/users/AAA", nil, http.StatusBadRequest)
 	session.CheckResponse(errorf(consts.InvalidUserID))
 
-	session = test_utils.NewApiTestSession(t, app)
 	session.Get(fmt.Sprintf("/users/%d", -1), nil, http.StatusBadRequest)
 	session.CheckResponse(errorf(test_utils.Format(consts.MinError, "id", 0)))
 
-	session = test_utils.NewApiTestSession(t, app)
 	session.Get(fmt.Sprintf("/users/%d", 99999), nil, http.StatusNotFound)
 	session.CheckResponse(errorf(consts.UserNotFound))
 
-	session = test_utils.NewApiTestSession(t, app)
 	session.Get(fmt.Sprintf("/users/%d", math.MaxInt32+1), nil, http.StatusBadRequest)
 	session.CheckResponse(errorf(test_utils.Format(consts.MinError, "id", 0)))
 
-	session = test_utils.NewApiTestSession(t, app)
 	session.Get(fmt.Sprintf("/users/%d", idAdmin), nil, http.StatusNotFound)
 	session.CheckResponse(errorf(consts.UserNotFound))
 
-	session = test_utils.NewApiTestSession(t, app)
 	session.Get(fmt.Sprintf("/users/%d", idPlayer), nil, http.StatusOK)
 	session.CheckFilteredResponse(expectedNoAuth, "id", "team_id", "timestamp")
 
@@ -177,13 +172,9 @@ func TestRoute(t *testing.T) {
 	session.Post("/login", JSON{"email": "self@test.com", "password": "testpass"}, http.StatusOK)
 	session.Get(fmt.Sprintf("/users/%d", idAdmin), nil, http.StatusNotFound)
 
-	session = test_utils.NewApiTestSession(t, app)
-	session.Post("/login", JSON{"email": "self@test.com", "password": "testpass"}, http.StatusOK)
 	session.Get(fmt.Sprintf("/users/%d", idPlayer), nil, http.StatusOK)
 	session.CheckFilteredResponse(expectedPlayer, "id", "team_id", "timestamp")
 
-	session = test_utils.NewApiTestSession(t, app)
-	session.Post("/login", JSON{"email": "self@test.com", "password": "testpass"}, http.StatusOK)
 	session.Get(fmt.Sprintf("/users/%d", idSelf), nil, http.StatusOK)
 	session.CheckFilteredResponse(expectedSelf, "id", "joined_at", "team_id", "timestamp")
 

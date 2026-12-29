@@ -153,16 +153,7 @@ func TestRoute(t *testing.T) {
 	session.Post("/register", JSON{"name": "test", "email": "test2@test.test", "password": "testpass"}, http.StatusOK)
 	session.Post("/teams/register", JSON{"name": "test-team", "password": "testpass"}, http.StatusOK)
 	session.Get("/challenges", nil, http.StatusOK)
-	body := session.Body()
-	var challID int32
-	for _, chall := range List(body) {
-		if Json(chall)["name"] == "chall-3" {
-			challID = Int32(Json(chall)["id"])
-			break
-		}
-	}
-	test_utils.DeleteKeys(body, "id")
-	test_utils.Compare(t, expectedPlayer, body)
+	session.CheckFilteredResponse(expectedPlayer, "id")
 
 	expectedAuthor := []JSON{
 		{
@@ -318,9 +309,11 @@ func TestRoute(t *testing.T) {
 
 	session = test_utils.NewApiTestSession(t, app)
 	session.Post("/login", JSON{"email": "admin@email.com", "password": "testpass"}, http.StatusOK)
+	ids := session.GetChallengeIDsByNames()
+	challID := ids["chall-3"]
 	session.Post("/instances", JSON{"chall_id": challID}, http.StatusOK)
 	session.Get("/challenges", nil, http.StatusOK)
-	body = session.Body()
+	body := session.Body()
 	conf, err := db.GetConfig(t.Context(), "instance-lifetime")
 	if err != nil {
 		t.Fatalf("Failed to get config: %v", err)

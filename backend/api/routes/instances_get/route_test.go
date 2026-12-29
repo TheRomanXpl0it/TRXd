@@ -39,18 +39,8 @@ func TestRoute(t *testing.T) {
 	session := test_utils.NewApiTestSession(t, app)
 	session.Post("/login", JSON{"email": "test@test.test", "password": "testpass"}, http.StatusOK)
 	session.Post("/teams/register", JSON{"name": "test-team", "password": "testpass"}, http.StatusOK)
-	session.Get("/challenges", nil, http.StatusOK)
-	body := session.Body()
-
-	var challID3, challID4 int32
-	for _, chall := range List(body) {
-		switch Json(chall)["name"] {
-		case "chall-3":
-			challID3 = Int32(Json(chall)["id"])
-		case "chall-4":
-			challID4 = Int32(Json(chall)["id"])
-		}
-	}
+	ids := session.GetChallengeIDsByNames()
+	challID3, challID4 := ids["chall-3"], ids["chall-4"]
 
 	expected := []JSON{}
 	admin.Get("/instances", nil, http.StatusOK)

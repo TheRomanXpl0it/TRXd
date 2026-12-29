@@ -107,20 +107,10 @@ func TestRoute(t *testing.T) {
 	test_utils.RegisterUser(t, "test", "test@test.test", "testpass", sqlc.UserRoleAuthor)
 	session := test_utils.NewApiTestSession(t, app)
 	session.Post("/login", JSON{"email": "test@test.test", "password": "testpass"}, http.StatusOK)
-	session.Get("/challenges", nil, http.StatusOK)
-	body := session.Body()
-
-	var challID int32
-	for _, chall := range List(body) {
-		if Json(chall)["name"] == "chall-1" {
-			challID = Int32(Json(chall)["id"])
-			break
-		}
-	}
+	ids := session.GetChallengeIDsByNames()
+	challID := ids["chall-1"]
 
 	for _, test := range testData {
-		session := test_utils.NewApiTestSession(t, app)
-		session.Post("/login", JSON{"email": "test@test.test", "password": "testpass"}, http.StatusOK)
 		if body, ok := test.testBody.(JSON); ok && body != nil {
 			if content, ok := body["chall_id"]; ok && content == "" {
 				test.testBody.(JSON)["chall_id"] = challID

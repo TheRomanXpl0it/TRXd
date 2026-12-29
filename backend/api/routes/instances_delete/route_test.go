@@ -43,24 +43,8 @@ func TestRoute(t *testing.T) {
 	session.Post("/login", JSON{"email": "author@test.test", "password": "authorpass"}, http.StatusOK)
 	session.Post("/teams/register", JSON{"name": "author-team", "password": "authorpass"}, http.StatusOK)
 
-	session = test_utils.NewApiTestSession(t, app)
-	session.Post("/login", JSON{"email": "author@test.test", "password": "authorpass"}, http.StatusOK)
-	session.Get("/challenges", nil, http.StatusOK)
-	body := session.Body()
-
-	var challID1, challID3, challID4, challID5 int32
-	for _, chall := range List(body) {
-		switch Json(chall)["name"] {
-		case "chall-1":
-			challID1 = Int32(Json(chall)["id"])
-		case "chall-3":
-			challID3 = Int32(Json(chall)["id"])
-		case "chall-4":
-			challID4 = Int32(Json(chall)["id"])
-		case "chall-5":
-			challID5 = Int32(Json(chall)["id"])
-		}
-	}
+	ids := session.GetChallengeIDsByNames()
+	challID1, challID3, challID4, challID5 := ids["chall-1"], ids["chall-3"], ids["chall-4"], ids["chall-5"]
 
 	session = test_utils.NewApiTestSession(t, app)
 	session.Post("/login", JSON{"email": "test@test.test", "password": "testpass"}, http.StatusOK)
@@ -108,7 +92,7 @@ func TestRoute(t *testing.T) {
 	author.CheckResponse(nil)
 
 	session.Get("/info", nil, http.StatusOK)
-	body = session.Body()
+	body := session.Body()
 	tid := Int32(Json(body)["team_id"])
 
 	author.Delete("/instances", JSON{"chall_id": challID3, "team_id": tid}, http.StatusNotFound)

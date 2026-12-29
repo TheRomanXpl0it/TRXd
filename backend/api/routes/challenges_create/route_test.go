@@ -96,8 +96,6 @@ func TestRoute(t *testing.T) {
 	session.Post("/categories", JSON{"name": "cat"}, http.StatusOK)
 
 	for _, test := range testData {
-		session := test_utils.NewApiTestSession(t, app)
-		session.Post("/login", JSON{"email": "author@test.test", "password": "authorpass"}, http.StatusOK)
 		session.Post("/challenges", test.testBody, test.expectedStatus)
 		session.CheckResponse(test.expectedResponse)
 	}

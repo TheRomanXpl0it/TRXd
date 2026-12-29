@@ -1,5 +1,6 @@
 # TODO
- - bump sqlc version
+ - give if fixed-order config is enabled in /info (only author+)
+ - config to show/hide teams and users lists (both api and frontend)
  - reorganize functions parameters (reorder, make structs, ...), and make some docs for the funcs
  - resolve the TODOs in the code
  - in static.json put generic stuff instead of TRX CTF 2026

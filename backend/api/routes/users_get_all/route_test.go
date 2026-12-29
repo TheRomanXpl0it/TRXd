@@ -86,7 +86,6 @@ func TestRoute(t *testing.T) {
 		},
 	}
 
-	session = test_utils.NewApiTestSession(t, app)
 	session.Post("/register", JSON{"name": "test", "email": "test@test.test", "password": "testpass"}, http.StatusOK)
 	session.Get("/users", nil, http.StatusOK)
 	session.CheckFilteredResponse(expectedPlayer, "id")

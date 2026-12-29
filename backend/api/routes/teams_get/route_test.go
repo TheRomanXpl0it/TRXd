@@ -91,23 +91,18 @@ func TestRoute(t *testing.T) {
 	session.Get("/teams/AAAA", nil, http.StatusBadRequest)
 	session.CheckResponse(errorf(consts.InvalidTeamID))
 
-	session = test_utils.NewApiTestSession(t, app)
 	session.Get(fmt.Sprintf("/teams/%d", -1), nil, http.StatusBadRequest)
 	session.CheckResponse(errorf(test_utils.Format(consts.MinError, "id", 0)))
 
-	session = test_utils.NewApiTestSession(t, app)
 	session.Get(fmt.Sprintf("/teams/%d", 99999), nil, http.StatusNotFound)
 	session.CheckResponse(errorf(consts.TeamNotFound))
 
-	session = test_utils.NewApiTestSession(t, app)
 	session.Get(fmt.Sprintf("/teams/%d", math.MaxInt32+1), nil, http.StatusBadRequest)
 	session.CheckResponse(errorf(test_utils.Format(consts.MinError, "id", 0)))
 
-	session = test_utils.NewApiTestSession(t, app)
 	session.Get(fmt.Sprintf("/teams/%d", A.ID), nil, http.StatusOK)
 	session.CheckFilteredResponse(expectedPlayer, "id", "timestamp", "user_id")
 
-	session = test_utils.NewApiTestSession(t, app)
 	session.Post("/register", JSON{"name": "test", "email": "test@test.test", "password": "testpass"}, http.StatusOK)
 	session.Get(fmt.Sprintf("/teams/%d", A.ID), nil, http.StatusOK)
 	session.CheckFilteredResponse(expectedPlayer, "id", "timestamp", "user_id")
