@@ -132,6 +132,78 @@ test('the instance list reuses dashboard data until the admin requests a refresh
 	await expect.poll(() => requests).toBe(2);
 });
 
+test('deleting a challenge refreshes cached instances and sends only the confirmed delete', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	let reads = 0;
+	let deleted = false;
+	const writes: string[] = [];
+	page.on('request', (request) => {
+		if (request.method() !== 'GET')
+			writes.push(request.method() + ' ' + new URL(request.url()).pathname);
+	});
+	await page.route('**/api/instances', (route) => {
+		reads++;
+		return route.fulfill({ json: deleted ? [] : [{ chall_id: challenge.id, expires_at: null }] });
+	});
+	await page.route('**/api/challenges', (route) => {
+		if (route.request().method() === 'GET') {
+			return route.fulfill({ json: deleted ? [second] : [challenge, second] });
+		}
+		expect(route.request().postDataJSON()).toEqual({ chall_id: challenge.id });
+		deleted = true;
+		return route.fulfill({ body: 'OK' });
+	});
+	await page.goto('/admin');
+	const main = page.getByRole('main');
+	await expect(main.getByRole('link', { name: /Active instance/ })).toContainText('1');
+	const nav = page.getByRole('navigation', { name: 'Admin navigation' });
+	await nav.getByRole('link', { name: 'Manage challenges' }).click();
+	await page.getByRole('button', { name: 'Delete Paper Planes' }).click();
+	const dialog = page.getByRole('dialog');
+	await expect(dialog).toContainText('stop all active instances');
+	await expect(dialog).toContainText('remove its attachments');
+	expect(writes).toEqual([]);
+	await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+	await expect(dialog).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Delete Paper Planes' })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Delete Spare Change' })).toBeVisible();
+	await nav.getByRole('link', { name: 'Instances' }).click();
+	await expect(page.getByText('No active instances found.')).toBeVisible();
+	expect(reads).toBe(2);
+	expect(writes).toEqual(['DELETE /api/challenges']);
+});
+
+test('a deletion conflict lets an author review the remaining attachments on mobile', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 390, height: 780 });
+	await page.route('**/api/info', (route) => route.fulfill({ json: { ...admin, role: 'Author' } }));
+	const message = 'Error deleting challenge: challenge has attachments left';
+	let attempts = 0;
+	await page.route('**/api/challenges', (route) => {
+		if (route.request().method() === 'GET') return route.fulfill({ json: [challenge] });
+		expect(route.request().method()).toBe('DELETE');
+		attempts++;
+		return route.fulfill({ status: 409, json: { error: message } });
+	});
+	await page.goto('/admin/challenges');
+	await page.getByRole('button', { name: 'Delete Paper Planes' }).press('Enter');
+	const dialog = page.getByRole('dialog');
+	await dialog.getByRole('button', { name: 'Delete', exact: true }).press('Enter');
+	await expect(dialog.getByRole('alert')).toContainText(message);
+	await expectLayoutFits(page);
+	await dialog.getByRole('link', { name: 'Review attachments' }).press('Enter');
+	await expect(page).toHaveURL(/\/admin\/challenges\/1\/edit#attachments$/);
+	await expect(page.getByRole('button', { name: 'Attachments', exact: true })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+	await expect(page.getByRole('button', { name: 'Delete attachment notes.txt' })).toBeVisible();
+	expect(attempts).toBe(1);
+});
+
 test('the dashboard drops expired instances without another download', async ({ page }) => {
 	const now = Date.UTC(2026, 3, 25);
 	await page.clock.install({ time: now });

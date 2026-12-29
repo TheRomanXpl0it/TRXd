@@ -4,6 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import InstanceControls from '$lib/components/challenges/InstanceControls.svelte';
 import { ApiError } from '$lib/api';
+import { QueryClient } from '@tanstack/svelte-query';
+import { adminInstancesKey } from '$lib/utils/admin-instances';
 import { renewInstance, startInstance, stopInstance } from '$lib/instances';
 import { loadUser } from '$lib/stores/auth';
 import { toast } from 'svelte-sonner';
@@ -707,6 +709,19 @@ describe('InstanceControls Component', () => {
 		expect(
 			screen.queryByRole('button', { name: /copy instance connection address/i })
 		).not.toBeInTheDocument();
+	});
+
+	it('refreshes both instance views after a concurrent start without replaying it', async () => {
+		const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+		const user = userEvent.setup();
+		vi.mocked(startInstance).mockRejectedValueOnce(new ApiError('Already an active instance', 409));
+		renderWithProviders(InstanceControls, { challenge: { id: 42 }, countdown: 0 });
+		await user.click(screen.getByRole('button', { name: 'Start Instance' }));
+		expect(await screen.findByRole('status')).toHaveTextContent('An instance already exists');
+		expect(invalidate).toHaveBeenCalledWith({ queryKey: adminInstancesKey });
+		expect(invalidate).toHaveBeenCalledWith({ queryKey: ['challenges'] });
+		expect(startInstance).toHaveBeenCalledOnce();
+		invalidate.mockRestore();
 	});
 
 	it('explains a full quota and never resubmits a start request automatically', async () => {

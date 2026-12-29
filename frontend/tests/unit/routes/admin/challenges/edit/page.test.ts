@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '../../../../render';
@@ -165,6 +165,55 @@ describe('Admin Challenge Edit Page', () => {
 		await user.click(screen.getByRole('button', { name: 'Metadata' }));
 		expect(screen.getByLabelText(/challenge name/i)).toHaveValue('Paper Planes revised');
 		expect(getCategories).toHaveBeenCalledTimes(1);
+	});
+
+	it('skips repeated attachment names while keeping valid files with identical content', async () => {
+		const user = userEvent.setup();
+		renderWithProviders(Page, {
+			data: { challenge: { ...base, attachments: ['/files/notes.txt'] } }
+		});
+		await user.click(screen.getByRole('button', { name: 'Attachments' }));
+		const input = screen.getByLabelText('Upload attachments');
+		const drop = screen.getByRole('button', { name: /Drop files here/ });
+		const first = new File(['notes'], 'first.txt');
+		await user.upload(input, first);
+		await fireEvent.drop(drop, {
+			dataTransfer: {
+				files: [
+					new File(['new'], 'notes.txt'),
+					new File(['new'], 'first.txt'),
+					new File(['notes'], 'second.txt'),
+					new File(['new'], 'second.txt')
+				]
+			}
+		});
+		const alert = screen.getByRole('alert');
+		for (const name of ['notes.txt', 'first.txt', 'second.txt']) {
+			expect(alert).toHaveTextContent(name);
+		}
+		expect(drop).toHaveAccessibleDescription(/already uses that name/);
+		expect(screen.getByText('Selected files (2)')).toBeVisible();
+		await user.click(screen.getByRole('button', { name: 'Update challenge' }));
+		const files = vi.mocked(uploadAttachments).mock.calls[0][0].getAll('attachments') as File[];
+		expect(files.map((file) => file.name)).toEqual(['first.txt', 'second.txt']);
+		expect(deleteAttachments).not.toHaveBeenCalled();
+	});
+
+	it('counts Unicode characters in attachment names and allows reselecting a removed file', async () => {
+		const user = userEvent.setup();
+		renderWithProviders(Page, { data: { challenge: base } });
+		await user.click(screen.getByRole('button', { name: 'Attachments' }));
+		const input = screen.getByLabelText('Upload attachments') as HTMLInputElement;
+		const name = '🌙'.repeat(124) + '.txt';
+		const file = new File(['notes'], name);
+		await user.upload(input, [file, new File(['extra'], 'x' + name)]);
+		expect(input.value).toBe('');
+		expect(screen.getByRole('alert')).toHaveTextContent('128 characters or fewer');
+		expect(screen.getByText('Selected files (1)')).toBeVisible();
+		await user.click(screen.getByRole('button', { name: 'Remove ' + name }));
+		await user.upload(input, file);
+		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+		expect(screen.getByText('Selected files (1)')).toBeVisible();
 	});
 
 	it('retries an attachment upload without resubmitting successful flag changes', async () => {

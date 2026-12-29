@@ -120,6 +120,8 @@
 			onInstanceChange?.(updated);
 		} catch (err: any) {
 			if (err?.status === 409) {
+				// Another start may have changed both the player board and the staff list.
+				void queryClient.invalidateQueries({ queryKey: adminInstancesKey });
 				conflict = /maximum|limit/i.test(err.message)
 					? 'Instance limit reached. Stop another instance or wait for an expired slot to be released.'
 					: 'An instance already exists. Check its status before trying again.';

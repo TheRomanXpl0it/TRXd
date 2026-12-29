@@ -17,9 +17,11 @@
 	import PageTitle from '$lib/components/PageTitle.svelte';
 	import { siteContent } from '$lib/site-content';
 	import type { Challenge } from '$lib/types';
+	import { adminInstancesKey } from '$lib/utils/admin-instances';
 	import { AdminListState } from '$lib/utils/admin-list.svelte';
 	import { invalidateResults } from '$lib/utils/challenge-cache';
 	import { ChallengeReorder, getFixedChallengeOrder } from '$lib/utils/challenge-order.svelte';
+	import { userError } from '$lib/utils/errors';
 	import { showSuccess, showError } from '$lib/utils/toast';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
@@ -45,6 +47,7 @@
 		challenge: Challenge;
 	} | null>(null);
 	let position = $state<number>();
+	let deleteError = $state('');
 	const busy = $derived(list.loading || saving);
 	const pending = $derived(list.loading && !list.rows.length);
 	const hidden = $derived(list.rows.filter((item) => item.hidden).length);
@@ -150,17 +153,26 @@
 	async function remove(challenge: Challenge) {
 		if (busy) return;
 		saving = true;
+		deleteError = '';
 		try {
 			await deleteChallenge(challenge.id);
-			dialog = null;
-			selected.delete(challenge.id);
-			invalidateResults(queryClient);
-			void queryClient.invalidateQueries({ queryKey: ['categories'] });
-			showSuccess('Challenge deleted successfully.');
-			await list.refreshAfterRemoval(challenge);
+		} catch (error) {
+			deleteError = userError(error, 'Could not delete the challenge. Please try again.');
+			return;
 		} finally {
+			// Instance cleanup runs before the server attempts the final deletion.
+			queryClient.removeQueries({ queryKey: adminInstancesKey });
 			saving = false;
 		}
+		dialog = null;
+		selected.delete(challenge.id);
+		// A stale board could still expose the deleted challenge and its download links.
+		queryClient.removeQueries({ queryKey: ['challenges'], type: 'inactive' });
+		queryClient.removeQueries({ queryKey: ['challenge-solves', challenge.id] });
+		invalidateResults(queryClient);
+		void queryClient.invalidateQueries({ queryKey: ['categories'] });
+		showSuccess('Challenge deleted successfully.');
+		await list.refreshAfterRemoval(challenge);
 	}
 </script>
 
@@ -242,6 +254,7 @@
 			onselect={toggleSelect}
 			onaction={(action, challenge) => {
 				position = challenge.sort_order;
+				deleteError = '';
 				dialog = { action, challenge };
 			}}
 		/>
@@ -332,10 +345,26 @@
 	>
 		{#snippet description()}
 			{#if deleting}
-				Permanently delete <strong>{challenge.name}</strong>? This cannot be undone.
+				Permanently delete <strong>{challenge.name}</strong>? This will stop all active instances of
+				this challenge and remove its attachments. This cannot be undone.
 			{:else}
 				{action} <strong>{challenge.name}</strong> {challenge.hidden ? 'for' : 'from'} players?
 			{/if}
 		{/snippet}
+		{#if deleting && deleteError}
+			<div role="alert" class="space-y-2 text-sm wrap-anywhere">
+				<p class="text-destructive">{deleteError}</p>
+				{#if /active instances|deleting instances/i.test(deleteError)}
+					<a class="font-medium underline underline-offset-4" href="/admin/instances"
+						>Review active instances</a
+					>
+				{:else if /attachments/i.test(deleteError)}
+					<a
+						class="font-medium underline underline-offset-4"
+						href="/admin/challenges/{challenge.id}/edit#attachments">Review attachments</a
+					>
+				{/if}
+			</div>
+		{/if}
 	</AdminDialog>
 {/if}

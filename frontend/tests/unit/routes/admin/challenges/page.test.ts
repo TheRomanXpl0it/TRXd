@@ -12,6 +12,8 @@ import {
 import { getConfigs, updateConfigs } from '$lib/config';
 import { authState } from '$lib/stores/auth';
 import { uiStore } from '$lib/stores/ui.svelte';
+import { QueryClient } from '@tanstack/svelte-query';
+import { adminInstancesKey } from '$lib/utils/admin-instances';
 
 vi.mock('$lib/config', () => ({
 	getConfigs: vi.fn(),
@@ -366,15 +368,49 @@ describe('Admin Challenges Page', () => {
 		expect(toggle).not.toBeInTheDocument();
 	});
 
-	it('removes a deleted challenge even if the follow-up read fails', async () => {
+	it.each([
+		['Error deleting challenge: challenge has active instances', '/admin/instances'],
+		[
+			'Error deleting challenge: challenge has attachments left',
+			'/admin/challenges/1/edit#attachments'
+		],
+		['Error deleting attachments', '/admin/challenges/1/edit#attachments'],
+		['Error deleting instances', '/admin/instances']
+	])('keeps the challenge and offers a way to review %s', async (message, destination) => {
 		const user = userEvent.setup();
+		vi.mocked(deleteChallenge).mockRejectedValueOnce(new Error(message));
 		renderWithProviders(Page);
 		await user.click(await screen.findByRole('button', { name: 'Delete Web Chall 1' }));
-		expect(await screen.findByRole('dialog')).toHaveTextContent('Web Chall 1');
+		const confirm = screen.getByRole('button', { name: 'Delete' });
+		await user.click(confirm);
+		expect(await screen.findByRole('alert')).toHaveTextContent(message);
+		expect(screen.getByRole('link', { name: /^Review / })).toHaveAttribute('href', destination);
+		expect(confirm).toBeEnabled();
+		expect(deleteChallenge).toHaveBeenCalledOnce();
+		expect(getChallenges).toHaveBeenCalledOnce();
+		await user.click(screen.getByRole('button', { name: 'Cancel' }));
+		expect(await screen.findByRole('link', { name: 'Web Chall 1' })).toBeVisible();
+		await user.click(screen.getByRole('button', { name: 'Delete Crypto Chall 1' }));
+		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+	});
+
+	it('removes a deleted challenge even if the follow-up read fails', async () => {
+		const user = userEvent.setup();
+		const remove = vi.spyOn(QueryClient.prototype, 'removeQueries');
+		renderWithProviders(Page);
+		await user.click(await screen.findByRole('button', { name: 'Delete Web Chall 1' }));
+		const dialog = await screen.findByRole('dialog');
+		expect(dialog).toHaveTextContent('Web Chall 1');
+		expect(dialog).toHaveTextContent('stop all active instances');
+		expect(dialog).toHaveTextContent('remove its attachments');
 		expect(deleteChallenge).not.toHaveBeenCalled();
 		vi.mocked(getChallenges).mockRejectedValueOnce(new Error('Unavailable'));
 		await user.click(screen.getByRole('button', { name: 'Delete' }));
 		expect(deleteChallenge).toHaveBeenCalledWith(1);
+		expect(remove).toHaveBeenCalledWith({ queryKey: adminInstancesKey });
+		expect(remove).toHaveBeenCalledWith({ queryKey: ['challenges'], type: 'inactive' });
+		expect(remove).toHaveBeenCalledWith({ queryKey: ['challenge-solves', 1] });
+		remove.mockRestore();
 		expect(await screen.findByRole('alert')).toHaveTextContent('Unavailable');
 		expect(screen.queryByText('Web Chall 1')).not.toBeInTheDocument();
 		expect(screen.getByText('Crypto Chall 1')).toBeVisible();

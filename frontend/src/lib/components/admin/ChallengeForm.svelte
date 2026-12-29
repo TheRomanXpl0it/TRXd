@@ -88,6 +88,7 @@
 	}
 	onMount(() => {
 		if (challenge && window.location.hash === '#flags') active = sections[1];
+		if (challenge && window.location.hash === '#attachments') active = sections[3];
 		void loadCategories();
 	});
 
