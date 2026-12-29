@@ -51,7 +51,7 @@ func Route(c *fiber.Ctx) error {
 	if err != nil {
 		return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorBeginningTransaction, err)
 	}
-	defer db.Rollback(tx)
+	defer tx.Rollback()
 
 	err = UpdateUser(c.Context(), tx, uid, data.Name, data.Country)
 	if err != nil {

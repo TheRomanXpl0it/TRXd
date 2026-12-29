@@ -106,7 +106,7 @@ func registerAdmin(ctx context.Context, userInfo string) {
 	if err != nil {
 		log.Fatal("Error beginning transaction", "err", err)
 	}
-	defer db.Rollback(tx)
+	defer tx.Rollback()
 
 	user, err := users_register.DBRegisterUser(ctx, tx, name, email, password, sqlc.UserRoleAdmin)
 	if err != nil {

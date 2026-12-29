@@ -74,7 +74,7 @@ func Route(c *fiber.Ctx) error {
 		return utils.Error(c, fiber.StatusNotFound, consts.InstanceNotFound)
 	}
 
-	err = instancer.DeleteInstance(c.Context(), tid, *data.ChallID, instance.DockerID)
+	err = instancer.DeleteInstance(c.Context(), tid, *data.ChallID, instance.DockerID, nil)
 	if err != nil {
 		return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorDeletingInstance, err)
 	}

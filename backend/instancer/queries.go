@@ -79,7 +79,7 @@ func UpdateInstanceExpire(ctx context.Context, tid int32, challID int32, expires
 	return nil
 }
 
-func dbDeleteInstance(ctx context.Context, tid int32, challID int32, sqlTx ...*sqlc.Queries) error {
+func dbDeleteInstance(ctx context.Context, tid int32, challID int32, tx *db.Tx) error {
 	var err error
 
 	params := sqlc.DeleteInstanceParams{
@@ -87,15 +87,22 @@ func dbDeleteInstance(ctx context.Context, tid int32, challID int32, sqlTx ...*s
 		ChallID: challID,
 	}
 
-	if len(sqlTx) > 0 && sqlTx[0] != nil {
-		err = sqlTx[0].DeleteInstance(ctx, params)
-	} else {
-		err = db.Sql.DeleteInstance(ctx, params)
-	}
-
+	err = tx.Queries.DeleteInstance(ctx, params)
 	if err != nil {
 		return err
 	}
 
 	return nil
+}
+
+func GetAllChallengeInstances(ctx context.Context, tx *db.Tx, challID int32) ([]sqlc.Instance, error) {
+	instances, err := tx.Queries.GetAllChallengeInstances(ctx, challID)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return []sqlc.Instance{}, nil
+		}
+		return nil, err
+	}
+
+	return instances, nil
 }

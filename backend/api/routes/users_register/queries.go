@@ -2,7 +2,6 @@ package users_register
 
 import (
 	"context"
-	"database/sql"
 	"trxd/db"
 	"trxd/db/sqlc"
 	"trxd/utils/consts"
@@ -11,7 +10,7 @@ import (
 	"github.com/lib/pq"
 )
 
-func DBRegisterUser(ctx context.Context, tx *sql.Tx, name, email, password string, role ...sqlc.UserRole) (*sqlc.User, error) {
+func DBRegisterUser(ctx context.Context, tx *db.Tx, name, email, password string, role ...sqlc.UserRole) (*sqlc.User, error) {
 	hash, salt, err := crypto_utils.Hash(password)
 	if err != nil {
 		return nil, err
@@ -21,8 +20,7 @@ func DBRegisterUser(ctx context.Context, tx *sql.Tx, name, email, password strin
 		role = append(role, sqlc.UserRolePlayer)
 	}
 
-	sqlTx := db.Sql.WithTx(tx)
-	user, err := sqlTx.RegisterUser(ctx, sqlc.RegisterUserParams{
+	user, err := tx.Queries.RegisterUser(ctx, sqlc.RegisterUserParams{
 		Name:         name,
 		Email:        email,
 		PasswordHash: hash,

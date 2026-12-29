@@ -892,7 +892,7 @@ paths:
             $ref: '#/definitions/models.Error'
         "500":
           description: 'Possible errors: `Error fetching attachment` | `Error deleting
-            attachment`'
+            attachments`'
           schema:
             $ref: '#/definitions/models.Error'
       summary: '[Author+] Deletes attachments for a challenge'
@@ -1095,8 +1095,14 @@ paths:
             fields` | `ChallID must be at least 0`'
           schema:
             $ref: '#/definitions/models.Error'
+        "409":
+          description: 'Possible errors: `Error deleting challenge: challenge has
+            attachments left` | `Error deleting challenge: challenge has active instances`'
+          schema:
+            $ref: '#/definitions/models.Error'
         "500":
-          description: 'Possible errors: `Error deleting challenge`'
+          description: 'Possible errors: `Error deleting instances` | `Error deleting
+            attachments` | `Error deleting challenge`'
           schema:
             $ref: '#/definitions/models.Error'
       summary: '[Author+] Deletes a challenge'

@@ -1,9 +1,12 @@
 package attachments_delete
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"trxd/api/middlewares/guards"
+	"trxd/db"
 	"trxd/utils"
 	"trxd/utils/consts"
 
@@ -25,7 +28,7 @@ type Data struct {
 // @Success 200
 // @Failure 400 {object} models.Error "Possible errors: `Invalid JSON format` | `Missing required fields` | `ChallID must be at least 0` | `Names[i] must not exceed 128`"
 // @Failure 404 {object} models.Error "Possible errors: `Attachment not found`"
-// @Failure 500 {object} models.Error "Possible errors: `Error fetching attachment` | `Error deleting attachment`"
+// @Failure 500 {object} models.Error "Possible errors: `Error fetching attachment` | `Error deleting attachments`"
 // @Router /api/attachments [delete]
 func Route(c *fiber.Ctx) error {
 	var data Data
@@ -48,17 +51,56 @@ func Route(c *fiber.Ctx) error {
 
 		hashes = append(hashes, hash)
 	}
-	for i, name := range *data.Names {
-		err = DeleteAttachment(c.Context(), challID, name)
+
+	err = DeleteAttachments(c.Context(), challID, *data.Names, hashes)
+	if err != nil {
+		return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorDeletingAttachments, err)
+	}
+
+	return c.SendStatus(fiber.StatusOK)
+}
+
+func DeleteAttachments(ctx context.Context, challID int32, names []string, hashes []string) error {
+	if len(names) != len(hashes) {
+		return errors.New("names and hashes must have the same length")
+	}
+
+	for i, name := range names {
+		tx, err := db.BeginTx(ctx)
 		if err != nil {
-			return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorDeletingAttachment, err)
+			return err
+		}
+		defer tx.Rollback()
+
+		err = DBDeleteAttachment(ctx, challID, name)
+		if err != nil {
+			return err
 		}
 
 		err = os.RemoveAll(fmt.Sprintf("attachments/%d/%s", challID, hashes[i]))
 		if err != nil {
-			return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorDeletingAttachment, err)
+			return err
+		}
+
+		err = tx.Commit()
+		if err != nil {
+			return err
 		}
 	}
 
-	return c.SendStatus(fiber.StatusOK)
+	return nil
+}
+
+func DeleteAllAttachments(ctx context.Context, tx *db.Tx, challID int32) error {
+	err := DeleteAllChallengeAttachments(ctx, tx, challID)
+	if err != nil {
+		return err
+	}
+
+	err = os.RemoveAll(fmt.Sprintf("attachments/%d", challID))
+	if err != nil {
+		return err
+	}
+
+	return nil
 }

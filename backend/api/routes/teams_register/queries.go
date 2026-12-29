@@ -24,14 +24,13 @@ func GetTeamFromUser(ctx context.Context, userID int32) (*sqlc.Team, error) {
 	return &team, nil
 }
 
-func RegisterTeam(ctx context.Context, tx *sql.Tx, name string, password string, userID int32) (*sqlc.Team, error) {
+func RegisterTeam(ctx context.Context, tx *db.Tx, name string, password string, userID int32) (*sqlc.Team, error) {
 	hash, salt, err := crypto_utils.Hash(password)
 	if err != nil {
 		return nil, err
 	}
 
-	sqlTx := db.Sql.WithTx(tx)
-	err = sqlTx.RegisterTeam(ctx, sqlc.RegisterTeamParams{
+	err = tx.Queries.RegisterTeam(ctx, sqlc.RegisterTeamParams{
 		ID:           userID,
 		Name:         name,
 		PasswordHash: hash,
@@ -46,7 +45,7 @@ func RegisterTeam(ctx context.Context, tx *sql.Tx, name string, password string,
 		return nil, err
 	}
 
-	team, err := sqlTx.GetTeamByName(ctx, name)
+	team, err := tx.Queries.GetTeamByName(ctx, name)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, fmt.Errorf("[race condition] team %s not found", name)

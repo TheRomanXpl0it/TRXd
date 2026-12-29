@@ -56,7 +56,7 @@ func RegisterUser(c *fiber.Ctx, data Data) (int32, error) {
 	if err != nil {
 		return -1, utils.Error(c, fiber.StatusInternalServerError, consts.ErrorBeginningTransaction, err)
 	}
-	defer db.Rollback(tx)
+	defer tx.Rollback()
 
 	user, err := DBRegisterUser(c.Context(), tx, data.Name, data.Email, data.Password)
 	if err != nil {

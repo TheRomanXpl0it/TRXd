@@ -7,7 +7,7 @@ import (
 	"trxd/db/sqlc"
 )
 
-func UpdateTeam(ctx context.Context, tx *sql.Tx, teamID int32, name string, country *string) error {
+func UpdateTeam(ctx context.Context, tx *db.Tx, teamID int32, name string, country *string) error {
 	params := sqlc.UpdateTeamParams{
 		ID:   teamID,
 		Name: sql.NullString{String: name, Valid: name != ""},
@@ -16,8 +16,7 @@ func UpdateTeam(ctx context.Context, tx *sql.Tx, teamID int32, name string, coun
 		params.Country = sql.NullString{String: *country, Valid: true}
 	}
 
-	sqlTx := db.Sql.WithTx(tx)
-	err := sqlTx.UpdateTeam(ctx, params)
+	err := tx.Queries.UpdateTeam(ctx, params)
 	if err != nil {
 		return err
 	}

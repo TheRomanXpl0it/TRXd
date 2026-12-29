@@ -39,7 +39,7 @@ type CreateInstanceResult struct {
 }
 
 func recoverBrokenInstance(ctx context.Context, tid int32, challID int32, dockerID string) {
-	err := DeleteInstance(ctx, tid, challID, sql.NullString{String: dockerID, Valid: dockerID != ""})
+	err := DeleteInstance(ctx, tid, challID, sql.NullString{String: dockerID, Valid: dockerID != ""}, nil)
 	if err == nil {
 		return
 	}

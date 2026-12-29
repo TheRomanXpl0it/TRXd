@@ -1,4 +1,6 @@
 # TODO
+ - bump sqlc version
+ - reorganize functions parameters (reorder, make structs, ...), and make some docs for the funcs
  - resolve the TODOs in the code
  - in static.json put generic stuff instead of TRX CTF 2026
  - complete the testsuite (in the db (tests.sql)) of the DB functions

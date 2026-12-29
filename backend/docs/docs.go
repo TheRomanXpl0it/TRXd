@@ -120,7 +120,7 @@ const docTemplate = `{
                         }
                     },
                     "500": {
-                        "description": "Possible errors: ` + "`" + `Error fetching attachment` + "`" + ` | ` + "`" + `Error deleting attachment` + "`" + `",
+                        "description": "Possible errors: ` + "`" + `Error fetching attachment` + "`" + ` | ` + "`" + `Error deleting attachments` + "`" + `",
                         "schema": {
                             "$ref": "#/definitions/models.Error"
                         }
@@ -412,8 +412,14 @@ const docTemplate = `{
                             "$ref": "#/definitions/models.Error"
                         }
                     },
+                    "409": {
+                        "description": "Possible errors: ` + "`" + `Error deleting challenge: challenge has attachments left` + "`" + ` | ` + "`" + `Error deleting challenge: challenge has active instances` + "`" + `",
+                        "schema": {
+                            "$ref": "#/definitions/models.Error"
+                        }
+                    },
                     "500": {
-                        "description": "Possible errors: ` + "`" + `Error deleting challenge` + "`" + `",
+                        "description": "Possible errors: ` + "`" + `Error deleting instances` + "`" + ` | ` + "`" + `Error deleting attachments` + "`" + ` | ` + "`" + `Error deleting challenge` + "`" + `",
                         "schema": {
                             "$ref": "#/definitions/models.Error"
                         }

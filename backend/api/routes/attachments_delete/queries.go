@@ -7,7 +7,7 @@ import (
 	"trxd/db/sqlc"
 )
 
-func DeleteAttachment(ctx context.Context, challID int32, name string) error {
+func DBDeleteAttachment(ctx context.Context, challID int32, name string) error {
 	err := db.Sql.DeleteAttachment(ctx, sqlc.DeleteAttachmentParams{
 		ChallID: challID,
 		Name:    name,
@@ -32,4 +32,13 @@ func GetAttachmentHash(ctx context.Context, challID int32, name string) (string,
 	}
 
 	return hash, nil
+}
+
+func DeleteAllChallengeAttachments(ctx context.Context, tx *db.Tx, challID int32) error {
+	err := tx.Queries.DeleteAllChallengeAttachments(ctx, challID)
+	if err != nil {
+		return err
+	}
+
+	return nil
 }

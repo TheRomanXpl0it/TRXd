@@ -112,7 +112,7 @@ CREATE TABLE IF NOT EXISTS attachments (
   name VARCHAR(128) NOT NULL,
   hash VARCHAR(64) NOT NULL,
   UNIQUE (chall_id, hash),
-  FOREIGN KEY(chall_id) REFERENCES challenges(id) ON DELETE CASCADE,
+  FOREIGN KEY(chall_id) REFERENCES challenges(id),
   PRIMARY KEY(chall_id, name)
 );
 
@@ -131,8 +131,8 @@ CREATE TABLE IF NOT EXISTS instances (
   host TEXT NOT NULL,
   port INTEGER UNIQUE CHECK (port BETWEEN 0 AND 65535),
   docker_id VARCHAR(64), -- Docker instance ID (container ID or compose project name)
-  FOREIGN KEY(team_id) REFERENCES teams(id) ON DELETE CASCADE,
-  FOREIGN KEY(chall_id) REFERENCES challenges(id) ON DELETE CASCADE,
+  FOREIGN KEY(team_id) REFERENCES teams(id),
+  FOREIGN KEY(chall_id) REFERENCES challenges(id),
   PRIMARY KEY(chall_id, team_id)
 );
 

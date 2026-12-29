@@ -121,7 +121,7 @@ func RegisterUser(t *testing.T, name, email, password string, role sqlc.UserRole
 	if err != nil {
 		Fatalf(t, "Failed to begin transaction: %v", err)
 	}
-	defer db.Rollback(tx)
+	defer tx.Rollback()
 
 	user, err := users_register.DBRegisterUser(t.Context(), tx, name, email, password, role)
 	if err != nil {
@@ -144,7 +144,7 @@ func RegisterTeam(t *testing.T, name, password string, userID int32) *sqlc.Team 
 	if err != nil {
 		Fatalf(t, "Failed to begin transaction: %v", err)
 	}
-	defer db.Rollback(tx)
+	defer tx.Rollback()
 
 	team, err := teams_register.RegisterTeam(t.Context(), tx, name, password, userID)
 	if err != nil {

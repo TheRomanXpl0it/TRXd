@@ -119,11 +119,9 @@ func reclaimAction(ctx context.Context) time.Duration {
 		log.Error("Failed to begin transaction:", "err", err)
 		return FallbackInterval
 	}
-	defer db.Rollback(tx)
+	defer tx.Rollback()
 
-	sqlTx := db.Sql.WithTx(tx)
-
-	next, err := sqlTx.GetNextInstanceToDelete(ctx)
+	next, err := tx.Queries.GetNextInstanceToDelete(ctx)
 	if err != nil {
 		if err != sql.ErrNoRows {
 			log.Error("Failed to get next instance to delete:", "err", err)
@@ -142,7 +140,7 @@ func reclaimAction(ctx context.Context) time.Duration {
 		return time.Until(next.ExpiresAt)
 	}
 
-	err = DeleteInstance(ctx, next.TeamID, next.ChallID, next.DockerID, sqlTx)
+	err = DeleteInstance(ctx, next.TeamID, next.ChallID, next.DockerID, tx)
 	if err != nil {
 		log.Error("Failed to delete instance:", "err", err)
 	}

@@ -45,3 +45,6 @@ UPDATE instances
 DELETE FROM instances
   WHERE team_id = $1 AND chall_id = $2;
 
+-- name: GetAllChallengeInstances :many
+-- Gets all instances for a challenge
+SELECT * FROM instances WHERE chall_id = $1 FOR UPDATE;

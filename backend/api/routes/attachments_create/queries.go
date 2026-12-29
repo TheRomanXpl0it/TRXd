@@ -11,11 +11,10 @@ func CreateAttachments(ctx context.Context, challID int32, names []string, hashe
 	if err != nil {
 		return err
 	}
-	defer db.Rollback(tx)
+	defer tx.Rollback()
 
-	sqlx := db.Sql.WithTx(tx)
 	for i := range len(names) {
-		err = sqlx.CreateAttachment(ctx, sqlc.CreateAttachmentParams{
+		err = tx.Queries.CreateAttachment(ctx, sqlc.CreateAttachmentParams{
 			ChallID: challID,
 			Name:    names[i],
 			Hash:    hashes[i],

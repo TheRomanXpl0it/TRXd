@@ -184,6 +184,16 @@ func (q *Queries) CreateInstance(ctx context.Context, arg CreateInstanceParams) 
 	return i, err
 }
 
+const deleteAllChallengeAttachments = `-- name: DeleteAllChallengeAttachments :exec
+DELETE FROM attachments WHERE chall_id = $1
+`
+
+// Delete all attachments associated with a challenge
+func (q *Queries) DeleteAllChallengeAttachments(ctx context.Context, challID int32) error {
+	_, err := q.exec(ctx, q.deleteAllChallengeAttachmentsStmt, deleteAllChallengeAttachments, challID)
+	return err
+}
+
 const deleteAttachment = `-- name: DeleteAttachment :exec
 DELETE FROM attachments WHERE chall_id = $1 AND name = $2
 `
@@ -294,6 +304,41 @@ func (q *Queries) GetAdminStats(ctx context.Context) (GetAdminStatsRow, error) {
 		&i.TotalCorrectSubmissions,
 	)
 	return i, err
+}
+
+const getAllChallengeInstances = `-- name: GetAllChallengeInstances :many
+SELECT chall_id, team_id, expires_at, host, port, docker_id FROM instances WHERE chall_id = $1 FOR UPDATE
+`
+
+// Gets all instances for a challenge
+func (q *Queries) GetAllChallengeInstances(ctx context.Context, challID int32) ([]Instance, error) {
+	rows, err := q.query(ctx, q.getAllChallengeInstancesStmt, getAllChallengeInstances, challID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Instance
+	for rows.Next() {
+		var i Instance
+		if err := rows.Scan(
+			&i.ChallID,
+			&i.TeamID,
+			&i.ExpiresAt,
+			&i.Host,
+			&i.Port,
+			&i.DockerID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getAllChallengesInfo = `-- name: GetAllChallengesInfo :many

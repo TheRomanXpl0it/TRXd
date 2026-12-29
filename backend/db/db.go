@@ -209,18 +209,3 @@ func initDB(test ...bool) (bool, error) {
 
 	return true, nil
 }
-
-func BeginTx(ctx context.Context) (*sql.Tx, error) {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return tx, nil
-}
-
-func Rollback(tx *sql.Tx) {
-	if err := tx.Rollback(); err != nil && err != sql.ErrTxDone {
-		log.Error("Failed to rollback transaction", "err", err)
-	}
-}

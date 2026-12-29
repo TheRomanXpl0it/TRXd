@@ -57,6 +57,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.createInstanceStmt, err = db.PrepareContext(ctx, createInstance); err != nil {
 		return nil, fmt.Errorf("error preparing query CreateInstance: %w", err)
 	}
+	if q.deleteAllChallengeAttachmentsStmt, err = db.PrepareContext(ctx, deleteAllChallengeAttachments); err != nil {
+		return nil, fmt.Errorf("error preparing query DeleteAllChallengeAttachments: %w", err)
+	}
 	if q.deleteAttachmentStmt, err = db.PrepareContext(ctx, deleteAttachment); err != nil {
 		return nil, fmt.Errorf("error preparing query DeleteAttachment: %w", err)
 	}
@@ -77,6 +80,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	}
 	if q.getAdminStatsStmt, err = db.PrepareContext(ctx, getAdminStats); err != nil {
 		return nil, fmt.Errorf("error preparing query GetAdminStats: %w", err)
+	}
+	if q.getAllChallengeInstancesStmt, err = db.PrepareContext(ctx, getAllChallengeInstances); err != nil {
+		return nil, fmt.Errorf("error preparing query GetAllChallengeInstances: %w", err)
 	}
 	if q.getAllChallengesInfoStmt, err = db.PrepareContext(ctx, getAllChallengesInfo); err != nil {
 		return nil, fmt.Errorf("error preparing query GetAllChallengesInfo: %w", err)
@@ -306,6 +312,11 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing createInstanceStmt: %w", cerr)
 		}
 	}
+	if q.deleteAllChallengeAttachmentsStmt != nil {
+		if cerr := q.deleteAllChallengeAttachmentsStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing deleteAllChallengeAttachmentsStmt: %w", cerr)
+		}
+	}
 	if q.deleteAttachmentStmt != nil {
 		if cerr := q.deleteAttachmentStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing deleteAttachmentStmt: %w", cerr)
@@ -339,6 +350,11 @@ func (q *Queries) Close() error {
 	if q.getAdminStatsStmt != nil {
 		if cerr := q.getAdminStatsStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing getAdminStatsStmt: %w", cerr)
+		}
+	}
+	if q.getAllChallengeInstancesStmt != nil {
+		if cerr := q.getAllChallengeInstancesStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing getAllChallengeInstancesStmt: %w", cerr)
 		}
 	}
 	if q.getAllChallengesInfoStmt != nil {
@@ -658,161 +674,165 @@ func (q *Queries) queryRow(ctx context.Context, stmt *sql.Stmt, query string, ar
 }
 
 type Queries struct {
-	db                             DBTX
-	tx                             *sql.Tx
-	addTeamMemberStmt              *sql.Stmt
-	categoryExistsStmt             *sql.Stmt
-	challengeExistsStmt            *sql.Stmt
-	changeUserRoleStmt             *sql.Stmt
-	checkFlagsStmt                 *sql.Stmt
-	createAttachmentStmt           *sql.Stmt
-	createCategoryStmt             *sql.Stmt
-	createChallengeStmt            *sql.Stmt
-	createConfigStmt               *sql.Stmt
-	createFlagStmt                 *sql.Stmt
-	createInstanceStmt             *sql.Stmt
-	deleteAttachmentStmt           *sql.Stmt
-	deleteCategoryStmt             *sql.Stmt
-	deleteChallengeStmt            *sql.Stmt
-	deleteFlagStmt                 *sql.Stmt
-	deleteInstanceStmt             *sql.Stmt
-	deleteSubmissionStmt           *sql.Stmt
-	getAdminStatsStmt              *sql.Stmt
-	getAllChallengesInfoStmt       *sql.Stmt
-	getAttachmentHashStmt          *sql.Stmt
-	getBadgesFromTeamStmt          *sql.Stmt
-	getCategoriesStmt              *sql.Stmt
-	getChallAttachmentsStmt        *sql.Stmt
-	getChallengeByIDStmt           *sql.Stmt
-	getChallengeSolvesStmt         *sql.Stmt
-	getConfigStmt                  *sql.Stmt
-	getConfigsStmt                 *sql.Stmt
-	getFlagsByChallengeStmt        *sql.Stmt
-	getHiddenAndAttachmentsStmt    *sql.Stmt
-	getInstanceStmt                *sql.Stmt
-	getInstancesStmt               *sql.Stmt
-	getNextInstanceToDeleteStmt    *sql.Stmt
-	getSubmissionsStmt             *sql.Stmt
-	getTeamByNameStmt              *sql.Stmt
-	getTeamFromUserStmt            *sql.Stmt
-	getTeamMembersStmt             *sql.Stmt
-	getTeamSolvesStmt              *sql.Stmt
-	getTeamsPreviewStmt            *sql.Stmt
-	getTeamsScoreboardStmt         *sql.Stmt
-	getTeamsScoreboardCountStmt    *sql.Stmt
-	getTeamsScoreboardGraphStmt    *sql.Stmt
-	getTotalCategoryChallengesStmt *sql.Stmt
-	getTotalSubmissionsStmt        *sql.Stmt
-	getTotalTeamsStmt              *sql.Stmt
-	getTotalUsersStmt              *sql.Stmt
-	getUserAuthInfoStmt            *sql.Stmt
-	getUserByEmailStmt             *sql.Stmt
-	getUserByTeamIDStmt            *sql.Stmt
-	getUserInfoStmt                *sql.Stmt
-	getUserSolvesStmt              *sql.Stmt
-	getUsersStmt                   *sql.Stmt
-	getVTeamByIDStmt               *sql.Stmt
-	getVUserByIDStmt               *sql.Stmt
-	registerTeamStmt               *sql.Stmt
-	registerUserStmt               *sql.Stmt
-	resetTeamPasswordStmt          *sql.Stmt
-	resetUserPasswordStmt          *sql.Stmt
-	searchTeamsByEmailStmt         *sql.Stmt
-	searchTeamsByNameStmt          *sql.Stmt
-	searchUsersByEmailStmt         *sql.Stmt
-	searchUsersByNameStmt          *sql.Stmt
-	submitStmt                     *sql.Stmt
-	teamExistsStmt                 *sql.Stmt
-	toggleChallengesHiddenStmt     *sql.Stmt
-	updateChallengeStmt            *sql.Stmt
-	updateChallengeOrderStmt       *sql.Stmt
-	updateChallengesCategoryStmt   *sql.Stmt
-	updateConfigStmt               *sql.Stmt
-	updateFlagStmt                 *sql.Stmt
-	updateInstanceDockerIDStmt     *sql.Stmt
-	updateInstanceExpireStmt       *sql.Stmt
-	updateTeamStmt                 *sql.Stmt
-	updateUserStmt                 *sql.Stmt
-	userExistsByEmailStmt          *sql.Stmt
+	db                                DBTX
+	tx                                *sql.Tx
+	addTeamMemberStmt                 *sql.Stmt
+	categoryExistsStmt                *sql.Stmt
+	challengeExistsStmt               *sql.Stmt
+	changeUserRoleStmt                *sql.Stmt
+	checkFlagsStmt                    *sql.Stmt
+	createAttachmentStmt              *sql.Stmt
+	createCategoryStmt                *sql.Stmt
+	createChallengeStmt               *sql.Stmt
+	createConfigStmt                  *sql.Stmt
+	createFlagStmt                    *sql.Stmt
+	createInstanceStmt                *sql.Stmt
+	deleteAllChallengeAttachmentsStmt *sql.Stmt
+	deleteAttachmentStmt              *sql.Stmt
+	deleteCategoryStmt                *sql.Stmt
+	deleteChallengeStmt               *sql.Stmt
+	deleteFlagStmt                    *sql.Stmt
+	deleteInstanceStmt                *sql.Stmt
+	deleteSubmissionStmt              *sql.Stmt
+	getAdminStatsStmt                 *sql.Stmt
+	getAllChallengeInstancesStmt      *sql.Stmt
+	getAllChallengesInfoStmt          *sql.Stmt
+	getAttachmentHashStmt             *sql.Stmt
+	getBadgesFromTeamStmt             *sql.Stmt
+	getCategoriesStmt                 *sql.Stmt
+	getChallAttachmentsStmt           *sql.Stmt
+	getChallengeByIDStmt              *sql.Stmt
+	getChallengeSolvesStmt            *sql.Stmt
+	getConfigStmt                     *sql.Stmt
+	getConfigsStmt                    *sql.Stmt
+	getFlagsByChallengeStmt           *sql.Stmt
+	getHiddenAndAttachmentsStmt       *sql.Stmt
+	getInstanceStmt                   *sql.Stmt
+	getInstancesStmt                  *sql.Stmt
+	getNextInstanceToDeleteStmt       *sql.Stmt
+	getSubmissionsStmt                *sql.Stmt
+	getTeamByNameStmt                 *sql.Stmt
+	getTeamFromUserStmt               *sql.Stmt
+	getTeamMembersStmt                *sql.Stmt
+	getTeamSolvesStmt                 *sql.Stmt
+	getTeamsPreviewStmt               *sql.Stmt
+	getTeamsScoreboardStmt            *sql.Stmt
+	getTeamsScoreboardCountStmt       *sql.Stmt
+	getTeamsScoreboardGraphStmt       *sql.Stmt
+	getTotalCategoryChallengesStmt    *sql.Stmt
+	getTotalSubmissionsStmt           *sql.Stmt
+	getTotalTeamsStmt                 *sql.Stmt
+	getTotalUsersStmt                 *sql.Stmt
+	getUserAuthInfoStmt               *sql.Stmt
+	getUserByEmailStmt                *sql.Stmt
+	getUserByTeamIDStmt               *sql.Stmt
+	getUserInfoStmt                   *sql.Stmt
+	getUserSolvesStmt                 *sql.Stmt
+	getUsersStmt                      *sql.Stmt
+	getVTeamByIDStmt                  *sql.Stmt
+	getVUserByIDStmt                  *sql.Stmt
+	registerTeamStmt                  *sql.Stmt
+	registerUserStmt                  *sql.Stmt
+	resetTeamPasswordStmt             *sql.Stmt
+	resetUserPasswordStmt             *sql.Stmt
+	searchTeamsByEmailStmt            *sql.Stmt
+	searchTeamsByNameStmt             *sql.Stmt
+	searchUsersByEmailStmt            *sql.Stmt
+	searchUsersByNameStmt             *sql.Stmt
+	submitStmt                        *sql.Stmt
+	teamExistsStmt                    *sql.Stmt
+	toggleChallengesHiddenStmt        *sql.Stmt
+	updateChallengeStmt               *sql.Stmt
+	updateChallengeOrderStmt          *sql.Stmt
+	updateChallengesCategoryStmt      *sql.Stmt
+	updateConfigStmt                  *sql.Stmt
+	updateFlagStmt                    *sql.Stmt
+	updateInstanceDockerIDStmt        *sql.Stmt
+	updateInstanceExpireStmt          *sql.Stmt
+	updateTeamStmt                    *sql.Stmt
+	updateUserStmt                    *sql.Stmt
+	userExistsByEmailStmt             *sql.Stmt
 }
 
 func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 	return &Queries{
-		db:                             tx,
-		tx:                             tx,
-		addTeamMemberStmt:              q.addTeamMemberStmt,
-		categoryExistsStmt:             q.categoryExistsStmt,
-		challengeExistsStmt:            q.challengeExistsStmt,
-		changeUserRoleStmt:             q.changeUserRoleStmt,
-		checkFlagsStmt:                 q.checkFlagsStmt,
-		createAttachmentStmt:           q.createAttachmentStmt,
-		createCategoryStmt:             q.createCategoryStmt,
-		createChallengeStmt:            q.createChallengeStmt,
-		createConfigStmt:               q.createConfigStmt,
-		createFlagStmt:                 q.createFlagStmt,
-		createInstanceStmt:             q.createInstanceStmt,
-		deleteAttachmentStmt:           q.deleteAttachmentStmt,
-		deleteCategoryStmt:             q.deleteCategoryStmt,
-		deleteChallengeStmt:            q.deleteChallengeStmt,
-		deleteFlagStmt:                 q.deleteFlagStmt,
-		deleteInstanceStmt:             q.deleteInstanceStmt,
-		deleteSubmissionStmt:           q.deleteSubmissionStmt,
-		getAdminStatsStmt:              q.getAdminStatsStmt,
-		getAllChallengesInfoStmt:       q.getAllChallengesInfoStmt,
-		getAttachmentHashStmt:          q.getAttachmentHashStmt,
-		getBadgesFromTeamStmt:          q.getBadgesFromTeamStmt,
-		getCategoriesStmt:              q.getCategoriesStmt,
-		getChallAttachmentsStmt:        q.getChallAttachmentsStmt,
-		getChallengeByIDStmt:           q.getChallengeByIDStmt,
-		getChallengeSolvesStmt:         q.getChallengeSolvesStmt,
-		getConfigStmt:                  q.getConfigStmt,
-		getConfigsStmt:                 q.getConfigsStmt,
-		getFlagsByChallengeStmt:        q.getFlagsByChallengeStmt,
-		getHiddenAndAttachmentsStmt:    q.getHiddenAndAttachmentsStmt,
-		getInstanceStmt:                q.getInstanceStmt,
-		getInstancesStmt:               q.getInstancesStmt,
-		getNextInstanceToDeleteStmt:    q.getNextInstanceToDeleteStmt,
-		getSubmissionsStmt:             q.getSubmissionsStmt,
-		getTeamByNameStmt:              q.getTeamByNameStmt,
-		getTeamFromUserStmt:            q.getTeamFromUserStmt,
-		getTeamMembersStmt:             q.getTeamMembersStmt,
-		getTeamSolvesStmt:              q.getTeamSolvesStmt,
-		getTeamsPreviewStmt:            q.getTeamsPreviewStmt,
-		getTeamsScoreboardStmt:         q.getTeamsScoreboardStmt,
-		getTeamsScoreboardCountStmt:    q.getTeamsScoreboardCountStmt,
-		getTeamsScoreboardGraphStmt:    q.getTeamsScoreboardGraphStmt,
-		getTotalCategoryChallengesStmt: q.getTotalCategoryChallengesStmt,
-		getTotalSubmissionsStmt:        q.getTotalSubmissionsStmt,
-		getTotalTeamsStmt:              q.getTotalTeamsStmt,
-		getTotalUsersStmt:              q.getTotalUsersStmt,
-		getUserAuthInfoStmt:            q.getUserAuthInfoStmt,
-		getUserByEmailStmt:             q.getUserByEmailStmt,
-		getUserByTeamIDStmt:            q.getUserByTeamIDStmt,
-		getUserInfoStmt:                q.getUserInfoStmt,
-		getUserSolvesStmt:              q.getUserSolvesStmt,
-		getUsersStmt:                   q.getUsersStmt,
-		getVTeamByIDStmt:               q.getVTeamByIDStmt,
-		getVUserByIDStmt:               q.getVUserByIDStmt,
-		registerTeamStmt:               q.registerTeamStmt,
-		registerUserStmt:               q.registerUserStmt,
-		resetTeamPasswordStmt:          q.resetTeamPasswordStmt,
-		resetUserPasswordStmt:          q.resetUserPasswordStmt,
-		searchTeamsByEmailStmt:         q.searchTeamsByEmailStmt,
-		searchTeamsByNameStmt:          q.searchTeamsByNameStmt,
-		searchUsersByEmailStmt:         q.searchUsersByEmailStmt,
-		searchUsersByNameStmt:          q.searchUsersByNameStmt,
-		submitStmt:                     q.submitStmt,
-		teamExistsStmt:                 q.teamExistsStmt,
-		toggleChallengesHiddenStmt:     q.toggleChallengesHiddenStmt,
-		updateChallengeStmt:            q.updateChallengeStmt,
-		updateChallengeOrderStmt:       q.updateChallengeOrderStmt,
-		updateChallengesCategoryStmt:   q.updateChallengesCategoryStmt,
-		updateConfigStmt:               q.updateConfigStmt,
-		updateFlagStmt:                 q.updateFlagStmt,
-		updateInstanceDockerIDStmt:     q.updateInstanceDockerIDStmt,
-		updateInstanceExpireStmt:       q.updateInstanceExpireStmt,
-		updateTeamStmt:                 q.updateTeamStmt,
-		updateUserStmt:                 q.updateUserStmt,
-		userExistsByEmailStmt:          q.userExistsByEmailStmt,
+		db:                                tx,
+		tx:                                tx,
+		addTeamMemberStmt:                 q.addTeamMemberStmt,
+		categoryExistsStmt:                q.categoryExistsStmt,
+		challengeExistsStmt:               q.challengeExistsStmt,
+		changeUserRoleStmt:                q.changeUserRoleStmt,
+		checkFlagsStmt:                    q.checkFlagsStmt,
+		createAttachmentStmt:              q.createAttachmentStmt,
+		createCategoryStmt:                q.createCategoryStmt,
+		createChallengeStmt:               q.createChallengeStmt,
+		createConfigStmt:                  q.createConfigStmt,
+		createFlagStmt:                    q.createFlagStmt,
+		createInstanceStmt:                q.createInstanceStmt,
+		deleteAllChallengeAttachmentsStmt: q.deleteAllChallengeAttachmentsStmt,
+		deleteAttachmentStmt:              q.deleteAttachmentStmt,
+		deleteCategoryStmt:                q.deleteCategoryStmt,
+		deleteChallengeStmt:               q.deleteChallengeStmt,
+		deleteFlagStmt:                    q.deleteFlagStmt,
+		deleteInstanceStmt:                q.deleteInstanceStmt,
+		deleteSubmissionStmt:              q.deleteSubmissionStmt,
+		getAdminStatsStmt:                 q.getAdminStatsStmt,
+		getAllChallengeInstancesStmt:      q.getAllChallengeInstancesStmt,
+		getAllChallengesInfoStmt:          q.getAllChallengesInfoStmt,
+		getAttachmentHashStmt:             q.getAttachmentHashStmt,
+		getBadgesFromTeamStmt:             q.getBadgesFromTeamStmt,
+		getCategoriesStmt:                 q.getCategoriesStmt,
+		getChallAttachmentsStmt:           q.getChallAttachmentsStmt,
+		getChallengeByIDStmt:              q.getChallengeByIDStmt,
+		getChallengeSolvesStmt:            q.getChallengeSolvesStmt,
+		getConfigStmt:                     q.getConfigStmt,
+		getConfigsStmt:                    q.getConfigsStmt,
+		getFlagsByChallengeStmt:           q.getFlagsByChallengeStmt,
+		getHiddenAndAttachmentsStmt:       q.getHiddenAndAttachmentsStmt,
+		getInstanceStmt:                   q.getInstanceStmt,
+		getInstancesStmt:                  q.getInstancesStmt,
+		getNextInstanceToDeleteStmt:       q.getNextInstanceToDeleteStmt,
+		getSubmissionsStmt:                q.getSubmissionsStmt,
+		getTeamByNameStmt:                 q.getTeamByNameStmt,
+		getTeamFromUserStmt:               q.getTeamFromUserStmt,
+		getTeamMembersStmt:                q.getTeamMembersStmt,
+		getTeamSolvesStmt:                 q.getTeamSolvesStmt,
+		getTeamsPreviewStmt:               q.getTeamsPreviewStmt,
+		getTeamsScoreboardStmt:            q.getTeamsScoreboardStmt,
+		getTeamsScoreboardCountStmt:       q.getTeamsScoreboardCountStmt,
+		getTeamsScoreboardGraphStmt:       q.getTeamsScoreboardGraphStmt,
+		getTotalCategoryChallengesStmt:    q.getTotalCategoryChallengesStmt,
+		getTotalSubmissionsStmt:           q.getTotalSubmissionsStmt,
+		getTotalTeamsStmt:                 q.getTotalTeamsStmt,
+		getTotalUsersStmt:                 q.getTotalUsersStmt,
+		getUserAuthInfoStmt:               q.getUserAuthInfoStmt,
+		getUserByEmailStmt:                q.getUserByEmailStmt,
+		getUserByTeamIDStmt:               q.getUserByTeamIDStmt,
+		getUserInfoStmt:                   q.getUserInfoStmt,
+		getUserSolvesStmt:                 q.getUserSolvesStmt,
+		getUsersStmt:                      q.getUsersStmt,
+		getVTeamByIDStmt:                  q.getVTeamByIDStmt,
+		getVUserByIDStmt:                  q.getVUserByIDStmt,
+		registerTeamStmt:                  q.registerTeamStmt,
+		registerUserStmt:                  q.registerUserStmt,
+		resetTeamPasswordStmt:             q.resetTeamPasswordStmt,
+		resetUserPasswordStmt:             q.resetUserPasswordStmt,
+		searchTeamsByEmailStmt:            q.searchTeamsByEmailStmt,
+		searchTeamsByNameStmt:             q.searchTeamsByNameStmt,
+		searchUsersByEmailStmt:            q.searchUsersByEmailStmt,
+		searchUsersByNameStmt:             q.searchUsersByNameStmt,
+		submitStmt:                        q.submitStmt,
+		teamExistsStmt:                    q.teamExistsStmt,
+		toggleChallengesHiddenStmt:        q.toggleChallengesHiddenStmt,
+		updateChallengeStmt:               q.updateChallengeStmt,
+		updateChallengeOrderStmt:          q.updateChallengeOrderStmt,
+		updateChallengesCategoryStmt:      q.updateChallengesCategoryStmt,
+		updateConfigStmt:                  q.updateConfigStmt,
+		updateFlagStmt:                    q.updateFlagStmt,
+		updateInstanceDockerIDStmt:        q.updateInstanceDockerIDStmt,
+		updateInstanceExpireStmt:          q.updateInstanceExpireStmt,
+		updateTeamStmt:                    q.updateTeamStmt,
+		updateUserStmt:                    q.updateUserStmt,
+		userExistsByEmailStmt:             q.userExistsByEmailStmt,
 	}
 }
