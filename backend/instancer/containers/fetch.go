@@ -9,7 +9,7 @@ import (
 
 func FetchContainerByName(ctx context.Context, name string) (string, error) {
 	res, err := Cli.ContainerList(ctx, client.ContainerListOptions{
-		All:     true, // TODO: verify this
+		All:     true,
 		Filters: make(client.Filters).Add("name", name),
 	})
 	if err != nil {

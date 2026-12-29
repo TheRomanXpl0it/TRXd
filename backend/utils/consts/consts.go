@@ -24,6 +24,8 @@ const (
 	PGObjectAlreadyExists          = "42710"
 	PGDatabaseAccessedByOtherUsers = "55006"
 	PGCustomCode                   = "P0001"
+
+	PGCustomMaxInstancesReached = "Team has reached the maximum number of instances"
 )
 
 const (

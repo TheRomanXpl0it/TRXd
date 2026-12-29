@@ -67,14 +67,23 @@ func Verify(password string, saltHex string, hashHex string) (bool, error) {
 	return bytes.Equal(hashed, hash), nil
 }
 
-func HashFile(file io.Reader) (string, error) {
+func HashFile(file io.Reader, filename string) (string, error) {
 	data, err := io.ReadAll(file)
 	if err != nil {
 		return "", err
 	}
 
 	h := md5.New()
-	n, err := h.Write(data)
+
+	n, err := h.Write([]byte(filename))
+	if err != nil {
+		return "", err
+	}
+	if n != len(filename) {
+		return "", io.ErrShortWrite
+	}
+
+	n, err = h.Write(data)
 	if err != nil {
 		return "", err
 	}

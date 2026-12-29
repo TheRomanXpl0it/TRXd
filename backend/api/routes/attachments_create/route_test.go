@@ -108,9 +108,9 @@ func TestRoute(t *testing.T) {
 	test_utils.CreateFile(t, dir+"f2.txt", "")
 	test_utils.CreateFile(t, dir+"f3.txt", string([]byte{0, 0, 255, 255, 127, 97}))
 
-	h1 := test_utils.HashFile(t, dir+"f1.txt")
-	h2 := test_utils.HashFile(t, dir+"f2.txt")
-	h3 := test_utils.HashFile(t, dir+"f3.txt")
+	h1 := test_utils.HashFile(t, dir, "f1.txt")
+	h2 := test_utils.HashFile(t, dir, "f2.txt")
+	h3 := test_utils.HashFile(t, dir, "f3.txt")
 
 	test_utils.RegisterUser(t, "author", "author@test.test", "authorpass", sqlc.UserRoleAuthor)
 

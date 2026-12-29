@@ -1,7 +1,5 @@
 # TODO
- - add shield middlewares
  - resolve the TODOs in the code
- - bump go & libs versions
  - in static.json put generic stuff instead of TRX CTF 2026
  - complete the testsuite (in the db (tests.sql)) of the DB functions
  - better scoreboard query (maybe use views)
@@ -11,6 +9,7 @@
 
 ## Ideas / Features
  - real usage docs
+ - config to also show teams with 0 points in the scoreboard
  - ingress only challenges (verify if useful)
  - instancer container restart policy editable
  - instancer container disk space limit
@@ -19,7 +18,6 @@
  - submissions page filers (first bloods, only wrong, group filter [correct, repeated])
  - extract data for ctftime
  - ban user/team support
- - N instance limit per team
  - scoreboard freeze (idea: use a table or a view to take a snapshot of the scoreboard, update it every time someone solves if not in freeze time (or just prefetch and compute if not exists))
  - telegram bot for first bloods (and webhook generalization) + pipeline tests
  - login via CTFTime

@@ -276,8 +276,8 @@ func CreateFile(t *testing.T, file string, content string) {
 	}
 }
 
-func HashFile(t *testing.T, file string) string {
-	f, err := os.Open(file)
+func HashFile(t *testing.T, dir string, file string) string {
+	f, err := os.Open(dir + "/" + file)
 	if err != nil {
 		Fatalf(t, "Failed to open file %s: %v", file, err)
 	}
@@ -288,7 +288,7 @@ func HashFile(t *testing.T, file string) string {
 		}
 	}()
 
-	hash, err := crypto_utils.HashFile(f)
+	hash, err := crypto_utils.HashFile(f, file)
 	if err != nil {
 		Fatalf(t, "Failed to hash file %s: %v", file, err)
 	}

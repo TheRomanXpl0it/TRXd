@@ -4,7 +4,7 @@ import "fmt"
 
 func IsInstanceError(err error) bool {
 	switch err.(type) {
-	case *InvalidInstanceError, *RaceConditionError, *PortConflictError, *MaxInstancesError:
+	case *InvalidInstanceError, *RaceConditionError, *MaxInstancesError:
 		return true
 	default:
 		return false
@@ -25,6 +25,11 @@ func NewInvalidInstanceError(message string) *InvalidInstanceError {
 	return &InvalidInstanceError{Message: message}
 }
 
+func IsInvalidInstanceError(err error) bool {
+	_, ok := err.(*InvalidInstanceError)
+	return ok
+}
+
 // RaceConditionError represents an error that occurs when a race condition is detected.
 
 type RaceConditionError struct{}
@@ -37,16 +42,9 @@ func NewRaceConditionError() *RaceConditionError {
 	return &RaceConditionError{}
 }
 
-// PortConflictError represents an error that occurs when a port conflict is detected.
-
-type PortConflictError struct{}
-
-func (e *PortConflictError) Error() string {
-	return "port conflict"
-}
-
-func NewPortConflictError() *PortConflictError {
-	return &PortConflictError{}
+func IsRaceConditionError(err error) bool {
+	_, ok := err.(*RaceConditionError)
+	return ok
 }
 
 // MaxInstancesError represents an error that occurs when the maximum number of instances is reached.
@@ -59,4 +57,9 @@ func (e *MaxInstancesError) Error() string {
 
 func NewMaxInstancesError() *MaxInstancesError {
 	return &MaxInstancesError{}
+}
+
+func IsMaxInstancesError(err error) bool {
+	_, ok := err.(*MaxInstancesError)
+	return ok
 }

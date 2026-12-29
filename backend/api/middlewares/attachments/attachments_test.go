@@ -25,10 +25,10 @@ func TestAttachments(t *testing.T) {
 
 	FILE_CONTENT := "test-line 1\n"
 	module := test_utils.GetModuleName(t)
-	dir := "/tmp/" + module + "/"
+	dir := "/tmp/" + module + "/" // TODO: add /trxd-tests/
 	test_utils.CreateDir(t, dir)
 	test_utils.CreateFile(t, dir+"b.txt", FILE_CONTENT)
-	hash := test_utils.HashFile(t, dir+"b.txt")
+	hash := test_utils.HashFile(t, dir, "b.txt")
 
 	session := test_utils.NewApiTestSession(t, app, true)
 	session.Get("/attachments/invalid_file", nil, http.StatusUnauthorized)

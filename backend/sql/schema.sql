@@ -111,6 +111,7 @@ CREATE TABLE IF NOT EXISTS attachments (
   chall_id INTEGER NOT NULL,
   name VARCHAR(128) NOT NULL,
   hash VARCHAR(64) NOT NULL,
+  UNIQUE (chall_id, hash),
   FOREIGN KEY(chall_id) REFERENCES challenges(id) ON DELETE CASCADE,
   PRIMARY KEY(chall_id, name)
 );

@@ -30,6 +30,8 @@ func Route(c *fiber.Ctx) error {
 		return err
 	}
 
+	// TODO: kill all instances before deleting challenge
+
 	err = DeleteChallenge(c.Context(), *data.ChallID)
 	if err != nil {
 		return utils.Error(c, fiber.StatusInternalServerError, consts.ErrorDeletingChallenge, err)

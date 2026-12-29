@@ -107,9 +107,8 @@ func TestRoute(t *testing.T) {
 	test_utils.CreateFile(t, dir+"test2.txt", "")
 	test_utils.CreateFile(t, dir+"test3.txt", string([]byte{0, 0, 255, 255, 127, 97}))
 
-	// h1 := test_utils.HashFile(t, dir+"test1.txt")
-	h2 := test_utils.HashFile(t, dir+"test2.txt")
-	h3 := test_utils.HashFile(t, dir+"test3.txt")
+	h2 := test_utils.HashFile(t, dir, "test2.txt")
+	h3 := test_utils.HashFile(t, dir, "test3.txt")
 
 	test_utils.RegisterUser(t, "author", "author@test.test", "authorpass", sqlc.UserRoleAuthor)
 
@@ -191,7 +190,7 @@ func TestRoute(t *testing.T) {
 		}
 		test_utils.Compare(t, expected, challengeBody)
 
-		hash := test_utils.HashFile(t, dir+test.testBody["names"].([]string)[0])
+		hash := test_utils.HashFile(t, dir, test.testBody["names"].([]string)[0])
 		path := fmt.Sprintf("attachments/%d/%s", challID, hash)
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
 			t.Fatalf("Expected attachment file %s to be deleted", path)

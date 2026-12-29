@@ -38,10 +38,13 @@ func dbCreateInstance(ctx context.Context, teamID, challID int32,
 	})
 	if err != nil {
 		if pqErr, ok := err.(*pq.Error); ok {
-			if pqErr.Code == consts.PGCustomCode {
-				if pqErr.Message == "Team has reached the maximum number of instances" {
+			switch pqErr.Code {
+			case consts.PGCustomCode:
+				if pqErr.Message == consts.PGCustomMaxInstancesReached {
 					return nil, instancer_errors.NewMaxInstancesError()
 				}
+			case consts.PGUniqueViolation:
+				return nil, instancer_errors.NewRaceConditionError()
 			}
 		}
 		return nil, err

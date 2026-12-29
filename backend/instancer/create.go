@@ -151,11 +151,10 @@ func CreateInstance(ctx context.Context, params *CreateInstanceParams) (*CreateI
 
 	creationInfo, err := dbCreateInstance(ctx, params.Tid, params.ChallID, expires_at, params.HashDomain)
 	if err != nil {
+		if instancer_errors.IsRaceConditionError(err) {
+			cleanup = false
+		}
 		return nil, err
-	}
-	if creationInfo == nil {
-		cleanup = false
-		return nil, instancer_errors.NewRaceConditionError()
 	}
 
 	instanceInfo := &infos.InstanceInfo{

@@ -64,7 +64,8 @@ func saveFile(c *fiber.Ctx, file *multipart.FileHeader, dir string) (string, err
 		}
 	}()
 
-	hash, err := crypto_utils.HashFile(f)
+	cleanFilename := filepath.Clean(filepath.Base(file.Filename))
+	hash, err := crypto_utils.HashFile(f, cleanFilename)
 	if err != nil {
 		return "", utils.Error(c, fiber.StatusInternalServerError, consts.ErrorHashingFile, err)
 	}
@@ -77,7 +78,7 @@ func saveFile(c *fiber.Ctx, file *multipart.FileHeader, dir string) (string, err
 		}
 	}
 
-	cleanPath := filepath.Clean(hashedPath + filepath.Base(file.Filename))
+	cleanPath := filepath.Clean(hashedPath + cleanFilename)
 	if !strings.HasPrefix(cleanPath, hashedPath) {
 		return "", utils.Error(c, fiber.StatusBadRequest, consts.InvalidFilePath)
 	}
